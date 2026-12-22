@@ -1,11 +1,12 @@
 import { SegmentedControl } from "@blueprintjs/core";
 import { useState } from "react";
 import { api } from "../api/client";
-import { ACCENT_DARK, ACCENT_LIGHT, Chart, GAIN, GRAY, LOSS } from "../components/Chart";
+import { Chart } from "../components/Chart";
 import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { money, quantity, time } from "../format";
 import { page } from "../glossary";
+import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 import { useStream } from "../stream/store";
 import { Ladder } from "./Ladder";
@@ -29,6 +30,7 @@ function lean(value: number | null | undefined): string {
 
 export function OrderBook() {
   const dark = useDark();
+  const colors = themePalette(dark);
   const status = api.useQuery("get", "/book/status", undefined, { refetchInterval: 10_000 });
   const symbols = (status.data?.books ?? []).map((book) => book.symbol);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -60,16 +62,18 @@ export function OrderBook() {
   const ofi5 = (flows.data ?? []).reduce((sum, point) => sum + point.ofi, 0);
   return (
     <div className="stack">
-      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <h1 className="panel-title" style={{ margin: 0 }}>
           <Explained text={page("Order book")}>Order book</Explained>
         </h1>
-        <SegmentedControl
-          small
-          value={symbol}
-          onValueChange={setChosen}
-          options={symbols.map((value) => ({ label: value, value }))}
-        />
+        {symbols.length > 0 ? (
+          <SegmentedControl
+            small
+            value={symbol}
+            onValueChange={setChosen}
+            options={symbols.map((value) => ({ label: value, value }))}
+          />
+        ) : null}
         <SegmentedControl
           small
           value={String(levels)}
@@ -83,13 +87,7 @@ export function OrderBook() {
       {!book ? (
         <p className="muted">{symbols.length ? "Loading" : "No books followed"}</p>
       ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0,1.2fr) minmax(0,1fr) 280px",
-            gap: 12,
-          }}
-        >
+        <div className="book-grid">
           <section className="panel">
             <PanelTitle>Depth</PanelTitle>
             <Chart
@@ -109,7 +107,7 @@ export function OrderBook() {
                     step: "end",
                     data: cumulative(book.bids),
                     areaStyle: { opacity: 0.2 },
-                    color: GAIN,
+                    color: colors.gain,
                     symbol: "none",
                     name: "Bids",
                   },
@@ -118,7 +116,7 @@ export function OrderBook() {
                     step: "start",
                     data: cumulative(book.asks),
                     areaStyle: { opacity: 0.2 },
-                    color: LOSS,
+                    color: colors.loss,
                     symbol: "none",
                     name: "Asks",
                   },
@@ -186,7 +184,7 @@ export function OrderBook() {
             height={180}
             option={{
               tooltip: { trigger: "axis" },
-              legend: { top: 0, right: 0, textStyle: { color: GRAY } },
+              legend: { top: 0, right: 0, textStyle: { color: colors.muted } },
               grid: { left: 8, right: 16, top: 32, bottom: 8, containLabel: true },
               xAxis: { type: "time" },
               yAxis: [
@@ -198,7 +196,7 @@ export function OrderBook() {
                   type: "line",
                   name: "Imbalance, 10 levels",
                   symbol: "none",
-                  color: dark ? ACCENT_DARK : ACCENT_LIGHT,
+                  color: colors.accent,
                   data: spark((p) => p.imbalance[1]?.value),
                 },
                 {
@@ -207,7 +205,7 @@ export function OrderBook() {
                   symbol: "none",
                   yAxisIndex: 1,
                   data: spark((p) => p.spread_bps),
-                  color: "#898781",
+                  color: colors.muted,
                 },
               ],
             }}

@@ -79,7 +79,12 @@ export function KillSwitch() {
                 />
               </FormGroup>
               <FormGroup label={`Type ${WORD} to confirm`} labelFor="halt-word">
-                <InputGroup id="halt-word" value={typed} onValueChange={setTyped} />
+                <InputGroup
+                  id="halt-word"
+                  value={typed}
+                  onValueChange={setTyped}
+                  placeholder={WORD}
+                />
               </FormGroup>
               {halt.error ? <Callout intent="danger">{detail(halt.error)}</Callout> : null}
             </>
@@ -87,20 +92,23 @@ export function KillSwitch() {
         </DialogBody>
         <DialogFooter
           actions={
-            step === 1 ? (
-              <Button intent="danger" onClick={() => setStep(2)}>
-                Continue
-              </Button>
-            ) : (
-              <Button
-                intent="danger"
-                disabled={typed !== WORD || reason.trim().length < 3}
-                loading={halt.isPending}
-                onClick={() => halt.mutate({ body: { reason: reason.trim() } })}
-              >
-                Sell and halt
-              </Button>
-            )
+            <>
+              <Button onClick={close}>Cancel</Button>
+              {step === 1 ? (
+                <Button intent="danger" onClick={() => setStep(2)}>
+                  Continue
+                </Button>
+              ) : (
+                <Button
+                  intent="danger"
+                  disabled={typed !== WORD || reason.trim().length < 3}
+                  loading={halt.isPending}
+                  onClick={() => halt.mutate({ body: { reason: reason.trim() } })}
+                >
+                  Sell and halt
+                </Button>
+              )}
+            </>
           }
         />
       </Dialog>

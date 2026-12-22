@@ -1,9 +1,10 @@
 import { Callout, HTMLTable, ProgressBar, Tag } from "@blueprintjs/core";
 import { api } from "../api/client";
-import { ACCENT_DARK, ACCENT_LIGHT, Chart, GAIN, GRAY, LOSS } from "../components/Chart";
+import { Chart } from "../components/Chart";
 import { PanelTitle, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { signedPercent } from "../format";
+import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 
 const DAYS = 10;
@@ -168,6 +169,7 @@ export function Promotion() {
 
 export function Tracking({ name }: { name: string }) {
   const dark = useDark();
+  const colors = themePalette(dark);
   const found = api.useQuery("get", "/systematic/strategies/{name}/tracking", {
     params: { path: { name: name as never } },
   });
@@ -221,7 +223,7 @@ export function Tracking({ name }: { name: string }) {
                   const diff = point.paper - (point.model ?? point.paper);
                   return {
                     value: [point.day, diff],
-                    itemStyle: { color: diff >= 0 ? GAIN : LOSS, opacity: 0.25 },
+                    itemStyle: { color: diff >= 0 ? colors.gain : colors.loss, opacity: 0.28 },
                   };
                 }),
               },
@@ -230,14 +232,14 @@ export function Tracking({ name }: { name: string }) {
                 name: "Paper",
                 showSymbol: false,
                 data: points.map((point) => [point.day, point.paper]),
-                color: dark ? ACCENT_DARK : ACCENT_LIGHT,
+                color: colors.accent,
               },
               {
                 type: "line",
                 name: "Backtest",
                 showSymbol: false,
                 data: points.map((point) => [point.day, point.model]),
-                color: GRAY,
+                color: colors.muted,
                 lineStyle: { type: "dashed" },
               },
             ],

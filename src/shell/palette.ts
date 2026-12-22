@@ -40,8 +40,6 @@ export const THEME_PALETTE = {
   },
 } as const;
 
-export const GRAY = "#938f99";
-
 export function themePalette(dark: boolean) {
   return THEME_PALETTE[dark ? "dark" : "light"];
 }

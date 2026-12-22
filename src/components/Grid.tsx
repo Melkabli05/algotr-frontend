@@ -36,8 +36,8 @@ export const darkGrid = base.withPart(colorSchemeDark).withParams({
   rowHoverColor: "rgba(159, 134, 255, 0.10)",
 });
 export const lightGrid = base.withPart(colorSchemeLight).withParams({
-  backgroundColor: "#ffffff",
-  headerBackgroundColor: THEME_PALETTE.light.surfaceLow,
+  backgroundColor: THEME_PALETTE.light.surfaceLow,
+  headerBackgroundColor: THEME_PALETTE.light.surfaceHigh,
   borderColor: THEME_PALETTE.light.rule,
   foregroundColor: THEME_PALETTE.light.ink,
   headerTextColor: THEME_PALETTE.light.muted,

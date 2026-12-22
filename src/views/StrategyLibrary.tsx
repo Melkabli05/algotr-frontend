@@ -21,11 +21,12 @@ import { useNavigate } from "react-router";
 import { api, detail, fetchClient } from "../api/client";
 import { invalidateStrategies } from "../api/invalidation";
 import type { components } from "../api/schema";
-import { ACCENT_DARK, ACCENT_LIGHT, Chart, GRAY } from "../components/Chart";
+import { Chart } from "../components/Chart";
 import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { useDebounced } from "../debounce";
 import { day, percent, time } from "../format";
+import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 import {
   changed,
@@ -455,6 +456,7 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
 
 function PreviewPanel({ found, stale }: { found: Preview; stale: boolean }) {
   const dark = useDark();
+  const colors = themePalette(dark);
   const result = found.result;
   return (
     <section className="panel" style={{ marginTop: 8 }}>
@@ -505,14 +507,14 @@ function PreviewPanel({ found, stale }: { found: Preview; stale: boolean }) {
               type: "line",
               name: "Draft",
               symbol: "none",
-              color: dark ? ACCENT_DARK : ACCENT_LIGHT,
+              color: colors.accent,
               data: result.growth.map((point) => [point.time, point.strategy]),
             },
             {
               type: "line",
               name: "Buy and hold",
               symbol: "none",
-              color: GRAY,
+              color: colors.muted,
               data: result.growth.map((point) => [point.time, point.benchmark]),
             },
           ],

@@ -134,6 +134,15 @@ function RuleLab() {
           </HTMLTable>
         </section>
       ))}
+      {(lab.data?.families ?? []).length === 0 ? (
+        <section className="panel">
+          <p className="muted" style={{ margin: 0 }}>
+            {lab.isLoading
+              ? "Loading rule lab results…"
+              : "No rule lab runs yet — click Run lab to evaluate every variant."}
+          </p>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -168,6 +177,13 @@ function Agents() {
                 <td>{agent.unexplained}</td>
               </tr>
             ))}
+            {(status?.agents ?? []).length === 0 ? (
+              <tr>
+                <td colSpan={6} className="muted">
+                  {agents.isLoading ? "Loading…" : "No agents followed yet"}
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </HTMLTable>
         <p className="muted">
@@ -320,6 +336,13 @@ function Scanner() {
                 </td>
               </tr>
             ))}
+            {!found || found.variants.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="muted">
+                  {evaluation.isLoading ? "Loading…" : "No scanner evaluations yet"}
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </HTMLTable>
         {(found?.notes ?? []).map((note) => (
@@ -354,15 +377,24 @@ function Scanner() {
                   ))}
                 </tr>
               ))}
+              {(shadow.data?.summary ?? []).length === 0 ? (
+                <tr>
+                  <td colSpan={2 + horizons.length} className="muted">
+                    {shadow.isLoading ? "Loading…" : "No shadow picks yet"}
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </HTMLTable>
         </section>
         <section className="panel stack">
           <div className="row">
-            <h2 className="panel-title grow">Sleeve, {sleeve.data?.variant ?? ""}</h2>
+            <h2 className="panel-title grow">
+              {sleeve.data?.variant ? `Sleeve, ${sleeve.data.variant}` : "Sleeve"}
+            </h2>
             {sleeve.data ? <Passed value={sleeve.data.passed} /> : null}
           </div>
-          <HTMLTable compact>
+          <HTMLTable compact style={{ width: "100%" }}>
             <tbody>
               {(sleeve.data?.criteria ?? []).map((item) => (
                 <tr key={item.name}>
@@ -373,6 +405,13 @@ function Scanner() {
                   <td className="muted">{item.detail}</td>
                 </tr>
               ))}
+              {(sleeve.data?.criteria ?? []).length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="muted">
+                    {sleeve.isLoading ? "Loading…" : "No sleeve criteria reported"}
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </HTMLTable>
           <p className="muted num">

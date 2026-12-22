@@ -14,10 +14,11 @@ import {
   toneClass,
 } from "../components/cells";
 import { EquityChart, type Mark, type Point } from "../components/EquityChart";
-import { PanelTitle } from "../components/Explained";
+import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { money, percent, signedMoney, signedPercent, time, tone } from "../format";
+import { page } from "../glossary";
 import { useDark } from "../shell/theme";
 import { useStream } from "../stream/store";
 import { Recovery } from "./Recovery";
@@ -212,7 +213,6 @@ export function Feed() {
           Activity, last 24 hours
         </h2>
         <HTMLSelect
-          minimal
           value={kind}
           onChange={(event) => setKind(event.currentTarget.value as (typeof KINDS)[number])}
           options={KINDS.map((value) => ({
@@ -333,6 +333,11 @@ function Rail({
       </section>
       <section className="panel">
         <PanelTitle>System</PanelTitle>
+        {(status.data?.checks ?? []).length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            {status.isLoading ? "Loading…" : "No checks reported"}
+          </p>
+        ) : null}
         {(status.data?.checks ?? []).map((check) => (
           <div key={check.name} title={check.detail}>
             <span
@@ -361,45 +366,50 @@ export function Dashboard() {
   const invested = rows.reduce((sum, row) => sum + Math.abs(row.value), 0);
   const open = (orders.data ?? []).filter((order) => OPEN.includes(order.status)).length;
   return (
-    <div className="dashboard">
-      <Recovery />
-      <div className="stack">
-        <section className="panel strip" aria-label="Portfolio summary">
-          <Figure
-            lead
-            label="Account value"
-            value={money(data?.equity)}
-            note={signedPercent(data ? data.day_pl_pct / 100 : null)}
-          />
-          <Figure label="Today" value={signedMoney(data?.day_pl)} tone={tone(data?.day_pl)} />
-          <Figure label="Autopilot drawdown" value={percent(automation.data?.book.drawdown)} />
-          <Figure label="Cash" value={money(data?.cash)} />
-          <Figure label="Buying power" value={money(data?.buying_power)} />
-          <Figure label="Positions" value={rows.length} />
-          <Figure label="Open orders" value={open} />
-        </section>
-        <Equity />
-        <section className="panel" aria-labelledby="positions-title">
-          <h2 className="panel-title" id="positions-title">
-            Positions
-          </h2>
-          <Grid
-            rows={rows}
-            columns={POSITION_COLUMNS}
-            rowId={(row) => row.symbol}
-            onRow={(row) => navigate("/positions", { state: { symbol: row.symbol } })}
-            empty="No positions"
-            dark={dark}
-          />
-        </section>
-        <Feed />
+    <div className="stack">
+      <h1 className="panel-title" style={{ margin: 0 }}>
+        <Explained text={page("Dashboard")}>Dashboard</Explained>
+      </h1>
+      <div className="dashboard">
+        <Recovery />
+        <div className="stack">
+          <section className="panel strip" aria-label="Portfolio summary">
+            <Figure
+              lead
+              label="Account value"
+              value={money(data?.equity)}
+              note={signedPercent(data ? data.day_pl_pct / 100 : null)}
+            />
+            <Figure label="Today" value={signedMoney(data?.day_pl)} tone={tone(data?.day_pl)} />
+            <Figure label="Autopilot drawdown" value={percent(automation.data?.book.drawdown)} />
+            <Figure label="Cash" value={money(data?.cash)} />
+            <Figure label="Buying power" value={money(data?.buying_power)} />
+            <Figure label="Positions" value={rows.length} />
+            <Figure label="Open orders" value={open} />
+          </section>
+          <Equity />
+          <section className="panel" aria-labelledby="positions-title">
+            <h2 className="panel-title" id="positions-title">
+              Positions
+            </h2>
+            <Grid
+              rows={rows}
+              columns={POSITION_COLUMNS}
+              rowId={(row) => row.symbol}
+              onRow={(row) => navigate("/positions", { state: { symbol: row.symbol } })}
+              empty="No positions"
+              dark={dark}
+            />
+          </section>
+          <Feed />
+        </div>
+        <Rail
+          equity={data?.equity ?? 0}
+          invested={invested}
+          dayPl={data?.day_pl ?? 0}
+          lastEquity={data?.last_equity ?? 0}
+        />
       </div>
-      <Rail
-        equity={data?.equity ?? 0}
-        invested={invested}
-        dayPl={data?.day_pl ?? 0}
-        lastEquity={data?.last_equity ?? 0}
-      />
     </div>
   );
 }

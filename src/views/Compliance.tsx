@@ -99,7 +99,7 @@ export function Compliance() {
         <Figure lead label="Holdings compliant" value={value ? percent(compliant / value) : "—"} />
         <Figure label="Wash sales this month" value={washesThisMonth.length} />
         <Figure
-          label={`To purify, ${statement?.year ?? ""}`}
+          label={statement?.year ? `To purify, ${statement.year}` : "To purify"}
           value={money(statement ? Number(statement.owed) : null)}
         />
         <Figure
@@ -134,11 +134,11 @@ export function Compliance() {
           dark={dark}
         />
       </section>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+      <div className="grid-2">
         <section className="panel stack">
           <div style={{ display: "flex", alignItems: "center" }}>
             <h2 className="panel-title" style={{ margin: 0, flex: 1 }}>
-              Purification, {statement?.year}
+              {statement?.year ? `Purification, ${statement.year}` : "Purification"}
             </h2>
             <Button
               small
@@ -167,7 +167,7 @@ export function Compliance() {
               Export CSV
             </Button>
           </div>
-          <HTMLTable compact striped>
+          <HTMLTable compact striped style={{ width: "100%" }}>
             <thead>
               <tr>
                 <Th>Source</Th>
@@ -241,7 +241,7 @@ export function Compliance() {
           </div>
           {washes.length === 0 ? <p className="muted">No wash sales</p> : null}
           {washes.length ? (
-            <HTMLTable compact striped>
+            <HTMLTable compact striped style={{ width: "100%" }}>
               <thead>
                 <tr>
                   <Th>Symbol</Th>

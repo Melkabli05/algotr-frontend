@@ -108,7 +108,7 @@ export function chartStyles(
   colours: Colours,
   digits: number,
 ): Partial<Styles> {
-  const { muted, rule, ink, label, gain, loss, accent } = palette(dark, colours);
+  const { muted, rule, ink, label, gain, loss, accent, onPrimary } = palette(dark, colours);
   const axis = {
     axisLine: { color: rule },
     tickLine: { color: rule },
@@ -148,7 +148,7 @@ export function chartStyles(
         upColor: gain,
         downColor: loss,
         noChangeColor: muted,
-        text: { family: FONT, color: "#ffffff" },
+        text: { family: FONT, color: onPrimary },
       },
     },
     tooltip: {

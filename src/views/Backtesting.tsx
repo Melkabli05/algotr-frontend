@@ -14,12 +14,13 @@ import type { ColDef } from "ag-grid-community";
 import { useState } from "react";
 import { api, detail } from "../api/client";
 import type { components } from "../api/schema";
-import { ACCENT_DARK, ACCENT_LIGHT, Chart, GRAY } from "../components/Chart";
+import { Chart } from "../components/Chart";
 import { numClass, percentCell, timeCell, toneClass } from "../components/cells";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Grid } from "../components/Grid";
 import { percent, signedPercent } from "../format";
 import { page } from "../glossary";
+import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 
 type Run = components["schemas"]["BacktestRun"];
@@ -252,7 +253,7 @@ const VARIANTS: ColDef<Variant>[] = [
 
 function Result({ run }: { run: Run }) {
   const dark = useDark();
-  const accent = dark ? ACCENT_DARK : ACCENT_LIGHT;
+  const colors = themePalette(dark);
   if (run.status !== "complete") {
     return (
       <Callout intent={run.status === "failed" ? "danger" : "none"}>
@@ -289,14 +290,14 @@ function Result({ run }: { run: Run }) {
                 type: "line",
                 name: "Variant",
                 symbol: "none",
-                color: accent,
+                color: colors.accent,
                 data: run.growth.map((p) => [p.time, p.strategy]),
               },
               {
                 type: "line",
                 name: "Buy and hold",
                 symbol: "none",
-                color: GRAY,
+                color: colors.muted,
                 data: run.growth.map((p) => [p.time, p.benchmark]),
               },
             ],
@@ -312,9 +313,7 @@ function Result({ run }: { run: Run }) {
           {!passed ? <p className="muted">The best variant does not pass every check.</p> : null}
         </div>
       </section>
-      <div
-        style={{ display: "grid", gridTemplateColumns: "minmax(0,1.2fr) minmax(0,1fr)", gap: 12 }}
-      >
+      <div className="grid-2-wide">
         <section className="panel">
           <PanelTitle>Variants</PanelTitle>
           <Grid
@@ -348,8 +347,8 @@ function Result({ run }: { run: Run }) {
                   left: "center",
                   bottom: 0,
                   itemHeight: 120,
-                  inRange: { color: [dark ? "#2a2a28" : "#f0efea", accent] },
-                  textStyle: { color: GRAY },
+                  inRange: { color: [colors.surfaceHigh, colors.accent] },
+                  textStyle: { color: colors.muted },
                 },
                 series: [
                   {
@@ -367,7 +366,7 @@ function Result({ run }: { run: Run }) {
           ) : null}
         </section>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 12 }}>
+      <div className="grid-2">
         <section className="panel">
           <PanelTitle>Walk-forward folds of the best</PanelTitle>
           <HTMLTable compact striped style={{ width: "100%" }}>

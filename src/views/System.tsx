@@ -111,6 +111,13 @@ function Components() {
                   <td className="right">{item.errors} errors</td>
                 </tr>
               ))}
+              {(connection.data?.streams ?? []).length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="muted">
+                    No streams reported
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </HTMLTable>
         </section>
@@ -129,6 +136,13 @@ function Components() {
                   <td className="num">{feed.detail}</td>
                 </tr>
               ))}
+              {(freshness.data?.feeds ?? []).length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="muted">
+                    No data feeds reported
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </HTMLTable>
         </section>
@@ -179,7 +193,7 @@ export function System() {
       <div className="settings-grid">
         <section className="panel stack">
           <PanelTitle>Checks</PanelTitle>
-          <HTMLTable compact>
+          <HTMLTable compact style={{ width: "100%" }}>
             <tbody>
               {(status.data?.checks ?? []).map((check) => (
                 <tr key={check.name}>
@@ -192,12 +206,19 @@ export function System() {
                   <td>{check.detail}</td>
                 </tr>
               ))}
+              {(status.data?.checks ?? []).length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="muted">
+                    {status.isLoading ? "Loading…" : "No checks reported"}
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </HTMLTable>
         </section>
         <section className="panel stack">
           <PanelTitle>Scheduled jobs</PanelTitle>
-          <HTMLTable compact>
+          <HTMLTable compact style={{ width: "100%" }}>
             <thead>
               <tr>
                 <Th>Part</Th>
@@ -213,6 +234,13 @@ export function System() {
                   <td className="num">{job.next_run ? time(job.next_run) : "paused"}</td>
                 </tr>
               ))}
+              {(jobs.data ?? []).length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="muted">
+                    {jobs.isLoading ? "Loading…" : "No scheduled jobs"}
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </HTMLTable>
         </section>

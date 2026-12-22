@@ -10,7 +10,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
-import { GRAY, themePalette } from "../shell/palette";
+import { themePalette } from "../shell/palette";
 
 export interface Point {
   time: string;
@@ -89,7 +89,7 @@ export function EquityChart({ equity, benchmark = [], marks = [], dark, height =
     );
     if (benchmark.length && equity.length) {
       const spy = made.addSeries(LineSeries, {
-        color: GRAY,
+        color: colors.muted,
         lineWidth: 1,
         priceLineVisible: false,
         lastValueVisible: false,

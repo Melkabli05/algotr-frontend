@@ -14,7 +14,7 @@ import { useNavigate, useParams } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
 import type { components } from "../api/schema";
-import { ACCENT_DARK, ACCENT_LIGHT, Chart, GRAY } from "../components/Chart";
+import { Chart } from "../components/Chart";
 import { numClass, percentCell, toneClass } from "../components/cells";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
@@ -22,6 +22,7 @@ import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
 import { day, money, percent, signedPercent, time } from "../format";
 import { page } from "../glossary";
+import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 import { Promotion, Tracking } from "./Promotion";
 import { Archived, DefinitionActions, LibraryBar, VersionHistory } from "./StrategyLibrary";
@@ -238,10 +239,11 @@ export function StrategyDetail() {
   const research = item.research;
   const record = stats.data?.stats;
   const growth = research?.growth ?? [];
+  const colors = themePalette(dark);
   return (
     <div className="stack">
-      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-        <h1 style={{ margin: 0, fontSize: 18, flex: 1 }}>{item.spec.title}</h1>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <h1 className="panel-title grow">{item.spec.title}</h1>
         <Tag minimal>{standing(item, config)}</Tag>
         <DefinitionActions name={name} />
         {config ? <Pause name={name} config={config} /> : null}
@@ -282,21 +284,21 @@ export function StrategyDetail() {
                 type: "line",
                 name: "Strategy",
                 symbol: "none",
-                color: dark ? ACCENT_DARK : ACCENT_LIGHT,
+                color: colors.accent,
                 data: growth.map((p) => [p.time, p.strategy]),
               },
               {
                 type: "line",
                 name: "Buy and hold",
                 symbol: "none",
-                color: GRAY,
+                color: colors.muted,
                 data: growth.map((p) => [p.time, p.benchmark]),
               },
             ],
           }}
         />
       </section>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+      <div className="grid-2">
         <section className="panel">
           <PanelTitle>Checks</PanelTitle>
           {research?.checks.map((found) => (

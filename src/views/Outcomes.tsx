@@ -1,8 +1,9 @@
 import { HTMLTable, Tag } from "@blueprintjs/core";
 import { api } from "../api/client";
-import { ACCENT_DARK, ACCENT_LIGHT, Chart, GRAY } from "../components/Chart";
+import { Chart } from "../components/Chart";
 import { PanelTitle, Th } from "../components/Explained";
 import { percent, signedPercent } from "../format";
+import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 import { nameOf } from "./xai";
 
@@ -12,6 +13,7 @@ const rate = (value: number | null | undefined) => (value == null ? "—" : perc
 
 export function Outcomes() {
   const dark = useDark();
+  const colors = themePalette(dark);
   const found = api.useQuery("get", "/systematic/outcomes", undefined, { staleTime: 600_000 });
   const data = found.data;
   if (!data) return <p className="muted">{found.isLoading ? "Judging signals…" : "No outcomes"}</p>;
@@ -172,7 +174,7 @@ export function Outcomes() {
                     data: bins
                       .filter((item) => item.source === source)
                       .map((item) => [(item.low + item.high) / 2, item.hit_rate]),
-                    color: index === 0 ? (dark ? ACCENT_DARK : ACCENT_LIGHT) : undefined,
+                    color: index === 0 ? colors.accent : undefined,
                   })),
                 {
                   type: "line" as const,
@@ -181,7 +183,7 @@ export function Outcomes() {
                     [0, 0],
                     [1, 1],
                   ],
-                  color: GRAY,
+                  color: colors.muted,
                   lineStyle: { type: "dashed" as const },
                   symbol: "none",
                 },

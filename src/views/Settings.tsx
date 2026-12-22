@@ -10,6 +10,7 @@ import {
   HTMLTable,
   InputGroup,
   NumericInput,
+  SegmentedControl,
   Switch,
   Tag,
 } from "@blueprintjs/core";
@@ -21,6 +22,7 @@ import type { components } from "../api/schema";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { savedZone, saveZone, time, ZONES, type Zone } from "../format";
 import { page } from "../glossary";
+import { type Theme, useThemeControl } from "../shell/theme";
 
 type Limits = components["schemas"]["RiskLimits"];
 type Config = components["schemas"]["AutomationConfig"];
@@ -400,13 +402,14 @@ function PriceAlerts() {
   return (
     <section className="panel stack">
       <PanelTitle>Price alerts</PanelTitle>
-      <div className="row">
+      <div className="row" style={{ flexWrap: "wrap" }}>
         <InputGroup
           small
           aria-label="Symbol"
+          placeholder="Symbol"
           value={symbol}
           onValueChange={setSymbol}
-          style={{ width: 110 }}
+          style={{ width: 112 }}
         />
         <HTMLSelect
           aria-label="Direction"
@@ -420,10 +423,11 @@ function PriceAlerts() {
         <NumericInput
           small
           aria-label="Price"
+          placeholder="Price"
           min={0}
           value={price ?? ""}
           onValueChange={(value) => setPrice(Number.isFinite(value) && value > 0 ? value : null)}
-          style={{ width: 110 }}
+          style={{ width: 118 }}
         />
         <Button
           small
@@ -435,7 +439,7 @@ function PriceAlerts() {
           Add
         </Button>
       </div>
-      <HTMLTable compact className="num">
+      <HTMLTable compact className="num" style={{ width: "100%" }}>
         <tbody>
           {prices.map((item) => (
             <tr key={item.id}>
@@ -455,7 +459,9 @@ function PriceAlerts() {
           ))}
           {prices.length === 0 ? (
             <tr>
-              <td className="muted">None set; right-click a level on the order book to add one</td>
+              <td colSpan={4} className="muted">
+                None set; right-click a level on the order book to add one
+              </td>
             </tr>
           ) : null}
         </tbody>
@@ -592,7 +598,7 @@ function Universes() {
   return (
     <section className="panel stack">
       <PanelTitle>Universes</PanelTitle>
-      <HTMLTable compact>
+      <HTMLTable compact style={{ width: "100%" }}>
         <thead>
           <tr>
             <Th>Strategy</Th>
@@ -619,9 +625,21 @@ function Universes() {
 
 function Display() {
   const [zone, setZone] = useState<Zone>(savedZone);
+  const [theme, setTheme] = useThemeControl();
   return (
     <section className="panel stack">
       <PanelTitle>Display</PanelTitle>
+      <FormGroup label="Appearance" inline>
+        <SegmentedControl
+          small
+          value={theme}
+          onValueChange={(value) => setTheme(value as Theme)}
+          options={[
+            { value: "dark", label: "Dark" },
+            { value: "light", label: "Light" },
+          ]}
+        />
+      </FormGroup>
       <FormGroup label="Times shown in" labelFor="zone" inline>
         <HTMLSelect
           id="zone"
@@ -638,7 +656,6 @@ function Display() {
           }}
         />
       </FormGroup>
-      <p className="muted">Theme: the button in the top bar.</p>
     </section>
   );
 }
@@ -653,11 +670,9 @@ export function Settings() {
         <RiskLimits />
         <Autopilot />
         <AlertRules />
-        <div className="stack">
-          <PriceAlerts />
-          <Universes />
-          <Display />
-        </div>
+        <PriceAlerts />
+        <Universes />
+        <Display />
       </div>
     </div>
   );

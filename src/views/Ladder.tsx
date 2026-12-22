@@ -55,7 +55,7 @@ function Ticket({
     <PopoverNext
       placement="left"
       content={
-        <div style={{ padding: 10, width: 460 }}>
+        <div style={{ padding: 12, width: 460, maxWidth: "calc(100vw - 32px)" }}>
           <QuickOrder symbol={symbol} mid={mid} initial={{ side, price, qty }} />
         </div>
       }

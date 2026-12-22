@@ -12,11 +12,11 @@ import { HotkeyTip } from "./HotkeyTip";
 import { allowedOnPhone, usePhone } from "./mobile";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
-import { ThemeContext, useTheme } from "./theme";
+import { ThemeActionContext, ThemeContext, useTheme } from "./theme";
 import { TicketContext, type TicketStart } from "./ticket";
 
 export function Shell() {
-  const [theme, toggleTheme] = useTheme();
+  const [theme, toggleTheme, setTheme] = useTheme();
   const phone = usePhone();
   const { pathname } = useLocation();
   useEffect(() => {
@@ -34,42 +34,44 @@ export function Shell() {
   );
   return (
     <ThemeContext.Provider value={theme}>
-      <TicketContext.Provider value={open}>
-        <div className="shell">
-          <EnvTint />
-          <Hotkeys />
-          <Sidebar />
-          <TopBar theme={theme} toggleTheme={toggleTheme} />
-          <main className="shell-main">
-            <CriticalStrip />
-            <StaleBanner />
-            {phone && !allowedOnPhone(pathname) ? (
-              <Callout intent="primary" icon="mobile-phone" title="Not on a phone">
-                This view changes orders, strategies or settings, which the phone view leaves to the
-                desktop. The phone shows the command center, positions, the dashboard, signals and
-                alerts, and keeps the kill switch.
-              </Callout>
-            ) : (
-              <ErrorBoundary resetKey={pathname}>
-                <Outlet />
-              </ErrorBoundary>
-            )}
-          </main>
-          <Footer />
-          <HotkeyTip combo="b">
-            <Button
-              className="ticket-button m3-fab"
-              intent="primary"
-              large
-              icon="plus"
-              text="New order"
-              onClick={() => open()}
-              aria-label="New order"
-            />
-          </HotkeyTip>
-          <OrderTicket isOpen={ticket} onClose={() => setTicket(false)} initial={start} />
-        </div>
-      </TicketContext.Provider>
+      <ThemeActionContext.Provider value={setTheme}>
+        <TicketContext.Provider value={open}>
+          <div className="shell">
+            <EnvTint />
+            <Hotkeys />
+            <Sidebar />
+            <TopBar theme={theme} toggleTheme={toggleTheme} />
+            <main className="shell-main">
+              <CriticalStrip />
+              <StaleBanner />
+              {phone && !allowedOnPhone(pathname) ? (
+                <Callout intent="primary" icon="mobile-phone" title="Not on a phone">
+                  This view changes orders, strategies or settings, which the phone view leaves to
+                  the desktop. The phone shows the command center, positions, the dashboard, signals
+                  and alerts, and keeps the kill switch.
+                </Callout>
+              ) : (
+                <ErrorBoundary resetKey={pathname}>
+                  <Outlet />
+                </ErrorBoundary>
+              )}
+            </main>
+            <Footer />
+            <HotkeyTip combo="b">
+              <Button
+                className="ticket-button m3-fab"
+                intent="primary"
+                large
+                icon="plus"
+                text="New order"
+                onClick={() => open()}
+                aria-label="New order"
+              />
+            </HotkeyTip>
+            <OrderTicket isOpen={ticket} onClose={() => setTicket(false)} initial={start} />
+          </div>
+        </TicketContext.Provider>
+      </ThemeActionContext.Provider>
     </ThemeContext.Provider>
   );
 }

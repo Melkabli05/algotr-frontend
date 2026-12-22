@@ -123,6 +123,7 @@ function Price({
         fill
         min={0}
         minorStepSize={0.0001}
+        placeholder={label}
         value={value ?? ""}
         onValueChange={(next) => onChange(Number.isFinite(next) ? next : null)}
       />
@@ -396,7 +397,7 @@ export function OrderTicket({
         </span>
       }
       icon="exchange"
-      style={{ width: 560 }}
+      style={{ width: 560, maxWidth: "calc(100vw - 32px)" }}
     >
       <DialogBody className="ticket-body">
         {env === "paper" ? (
@@ -593,7 +594,12 @@ export function OrderTicket({
             labelFor="ticket-confirm"
             style={{ marginTop: 12 }}
           >
-            <InputGroup id="ticket-confirm" value={typed} onValueChange={setTyped} />
+            <InputGroup
+              id="ticket-confirm"
+              value={typed}
+              onValueChange={setTyped}
+              placeholder={`${qty} or CONFIRM`}
+            />
           </FormGroup>
         ) : null}
       </DialogBody>
@@ -601,6 +607,7 @@ export function OrderTicket({
         actions={
           <>
             {live ? <span className="env env-live env-small">REAL CAPITAL</span> : null}
+            <Button onClick={onClose}>Cancel</Button>
             <Button
               intent={side === "buy" ? "success" : "danger"}
               disabled={!verdict?.allowed || !confirmed}

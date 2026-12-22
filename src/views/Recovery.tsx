@@ -88,19 +88,27 @@ export function Recovery() {
             The autopilot starts trading again at its next run, with its drawdown measured from
             today. Type RESUME to confirm.
           </p>
-          <InputGroup value={typed} onValueChange={setTyped} aria-label="Type RESUME" />
+          <InputGroup
+            value={typed}
+            onValueChange={setTyped}
+            aria-label="Type RESUME"
+            placeholder="RESUME"
+          />
           {resume.isError ? <Callout intent="danger">{detail(resume.error)}</Callout> : null}
         </DialogBody>
         <DialogFooter
           actions={
-            <Button
-              intent="primary"
-              disabled={typed !== "RESUME"}
-              loading={resume.isPending}
-              onClick={() => resume.mutate({})}
-            >
-              Resume
-            </Button>
+            <>
+              <Button onClick={() => setAsked(false)}>Cancel</Button>
+              <Button
+                intent="primary"
+                disabled={typed !== "RESUME"}
+                loading={resume.isPending}
+                onClick={() => resume.mutate({})}
+              >
+                Resume
+              </Button>
+            </>
           }
         />
       </Dialog>

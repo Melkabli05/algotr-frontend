@@ -3,12 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
-import { Chart, GAIN, GRAY, LOSS } from "../components/Chart";
+import { Chart } from "../components/Chart";
 import { numClass } from "../components/cells";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Grid } from "../components/Grid";
 import { percent, signedPercent } from "../format";
 import { page } from "../glossary";
+import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 import { ConfidenceBadge, confidenceOf, useConfidence } from "./confidence";
 import { Outcomes } from "./Outcomes";
@@ -138,6 +139,8 @@ export function Detail({
   explanations: Explanations;
   traded: boolean;
 }) {
+  const dark = useDark();
+  const colors = themePalette(dark);
   const client = useQueryClient();
   const feedback = api.useQuery("get", "/systematic/signals/feedback");
   const give = api.useMutation("post", "/systematic/signals/feedback", {
@@ -253,23 +256,21 @@ export function Detail({
                 stack: "w",
                 data: bars.map((bar) => ({
                   value: Math.abs(bar.value),
-                  itemStyle: { color: bar.value >= 0 ? GAIN : LOSS },
+                  itemStyle: { color: bar.value >= 0 ? colors.gain : colors.loss },
                 })),
                 label: {
                   show: true,
                   position: "right",
                   formatter: (params: { dataIndex: number }) =>
                     signedPercent(bars[params.dataIndex]?.value ?? 0, 1),
-                  color: GRAY,
+                  color: colors.muted,
                 },
               },
             ],
           }}
         />
       </section>
-      <div
-        style={{ display: "grid", gridTemplateColumns: "minmax(0,1.3fr) minmax(0,1fr)", gap: 12 }}
-      >
+      <div className="grid-2-wide">
         <section className="panel">
           <PanelTitle>Features</PanelTitle>
           <HTMLTable compact striped style={{ width: "100%" }}>
@@ -317,7 +318,9 @@ export function Detail({
               tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
               xAxis: { type: "value", splitNumber: 3 },
               yAxis: { type: "category", data: importance.map((item) => nameOf(item.group)) },
-              series: [{ type: "bar", data: importance.map((item) => item.value), color: GRAY }],
+              series: [
+                { type: "bar", data: importance.map((item) => item.value), color: colors.accent },
+              ],
             }}
           />
         </section>
@@ -369,16 +372,9 @@ export function Signals() {
         <Explained text={page("Signals and explanations")}>Signals and explanations</Explained>
       </h1>
       <DriftBanner />
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 520px) minmax(0, 1fr)",
-          gap: 12,
-          alignItems: "start",
-        }}
-      >
+      <div className="signals-grid">
         <section className="panel stack">
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <HTMLSelect
               value={model}
               onChange={(event) => setModel(event.currentTarget.value)}

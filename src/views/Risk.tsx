@@ -2,12 +2,13 @@ import { HTMLSelect, HTMLTable } from "@blueprintjs/core";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
-import { ACCENT_DARK, ACCENT_LIGHT, Chart, GRAY, LOSS } from "../components/Chart";
+import { Chart } from "../components/Chart";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Loadable } from "../components/Loadable";
 import { money, percent, time } from "../format";
 import { page } from "../glossary";
+import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 import { Storyboard } from "./Storyboard";
 
@@ -42,34 +43,20 @@ function KillPanel() {
   return (
     <section className="panel">
       <PanelTitle>Kill switch</PanelTitle>
-      <ol
-        style={{ display: "flex", gap: 4, listStyle: "none", margin: 0, padding: 0 }}
-        aria-label="Kill switch steps"
-      >
-        {STEPS.map((step, index) => (
-          <li
-            key={step.state}
-            aria-current={index === at ? "step" : undefined}
-            style={{
-              flex: 1,
-              padding: "8px 6px",
-              textAlign: "center",
-              border: "1px solid var(--rule)",
-              background:
-                index === at
-                  ? index >= 3
-                    ? "var(--loss)"
-                    : index >= 1
-                      ? "var(--warn)"
-                      : "var(--gain)"
-                  : "transparent",
-              color: index === at ? "#0b0b0a" : undefined,
-              fontWeight: index === at ? 600 : 400,
-            }}
-          >
-            {step.label}
-          </li>
-        ))}
+      <ol className="kill-steps" aria-label="Kill switch steps">
+        {STEPS.map((step, index) => {
+          const active = index === at;
+          const tone = index >= 3 ? "bad" : index >= 1 ? "warn" : "ok";
+          return (
+            <li
+              key={step.state}
+              aria-current={active ? "step" : undefined}
+              className={`kill-step${active ? ` kill-step-${tone}` : ""}`}
+            >
+              {step.label}
+            </li>
+          );
+        })}
       </ol>
       {config ? (
         <p className="muted" style={{ marginBottom: 0 }}>
@@ -103,7 +90,8 @@ export function Risk() {
       </div>
     );
   const events = data.events.filter((event) => severity === "all" || event.severity === severity);
-  const accent = dark ? ACCENT_DARK : ACCENT_LIGHT;
+  const colors = themePalette(dark);
+  const accent = colors.accent;
   const sectorCap = data.limits.find((limit) => limit.name === "Sector")?.threshold;
   const positionCap = data.limits.find((limit) => limit.name === "Position size")?.threshold;
   return (
@@ -170,7 +158,7 @@ export function Risk() {
           </tbody>
         </HTMLTable>
       </section>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+      <div className="grid-2">
         <section className="panel">
           <h2 className="panel-title">By sector, cap {percent(sectorCap, 0)} for stocks</h2>
           <Chart
@@ -197,7 +185,7 @@ export function Risk() {
                     ? {
                         symbol: "none",
                         data: [{ xAxis: sectorCap }],
-                        lineStyle: { color: LOSS },
+                        lineStyle: { color: colors.loss },
                         label: { formatter: "cap" },
                       }
                     : undefined,
@@ -223,7 +211,11 @@ export function Risk() {
                 data: data.strategies.map((item) => item.name),
               },
               series: [
-                { type: "bar", data: data.strategies.map((item) => item.share), color: GRAY },
+                {
+                  type: "bar",
+                  data: data.strategies.map((item) => item.share),
+                  color: colors.muted,
+                },
               ],
             }}
           />
@@ -253,7 +245,7 @@ export function Risk() {
                     ? {
                         symbol: "none",
                         data: [{ xAxis: positionCap }],
-                        lineStyle: { color: LOSS },
+                        lineStyle: { color: colors.loss },
                         label: { formatter: "limit" },
                       }
                     : undefined,
@@ -284,7 +276,7 @@ export function Risk() {
                       <td
                         key={data.correlation.symbols[column]}
                         style={{
-                          background: `color-mix(in srgb, ${value >= 0 ? accent : "#3987e5"} ${Math.round(Math.abs(value) * 60)}%, transparent)`,
+                          background: `color-mix(in srgb, ${value >= 0 ? accent : colors.loss} ${Math.round(Math.abs(value) * 55)}%, transparent)`,
                         }}
                       >
                         {value.toFixed(2)}

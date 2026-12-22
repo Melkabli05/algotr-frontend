@@ -2,10 +2,11 @@ import { HTMLSelect, HTMLTable, Tag } from "@blueprintjs/core";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
-import { ACCENT_DARK, ACCENT_LIGHT, Chart, LOSS } from "../components/Chart";
+import { Chart } from "../components/Chart";
 import { Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { percent, quantity, time } from "../format";
+import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 
 type Event = components["schemas"]["RiskEvent"];
@@ -18,6 +19,7 @@ const HOURS = [
 
 function Timeline({ events, since }: { events: Event[]; since: number }) {
   const dark = useDark();
+  const colors = themePalette(dark);
   const shown = events.filter((event) => new Date(event.time).getTime() >= since);
   const levels = { critical: 3, warning: 2, info: 1 } as Record<string, number>;
   return (
@@ -34,6 +36,7 @@ function Timeline({ events, since }: { events: Event[]; since: number }) {
               : "";
           },
         },
+        grid: { left: 68, containLabel: false },
         xAxis: { type: "time", min: since, max: Date.now() },
         yAxis: {
           type: "value",
@@ -54,7 +57,7 @@ function Timeline({ events, since }: { events: Event[]; since: number }) {
               const level = levels[event.severity] ?? 1;
               return {
                 value: [new Date(event.time).getTime(), level],
-                itemStyle: { color: level === 3 ? LOSS : dark ? ACCENT_DARK : ACCENT_LIGHT },
+                itemStyle: { color: level === 3 ? colors.loss : colors.accent },
               };
             }),
           },
@@ -184,7 +187,7 @@ export function Storyboard({ events }: { events: Event[] }) {
                     ]
                   : [],
                 lineStyle: { type: "dashed" as const },
-                color: dark ? "#8f8e88" : "#6b6b66",
+                color: themePalette(dark).muted,
               },
             ],
           }}
