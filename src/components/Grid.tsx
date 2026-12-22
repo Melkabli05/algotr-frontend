@@ -20,8 +20,8 @@ const base = themeQuartz.withParams({
   fontSize: 13,
   headerFontSize: 12,
   headerFontWeight: 600,
-  rowHeight: 34,
-  headerHeight: 36,
+  rowHeight: 38,
+  headerHeight: 40,
   spacing: 6,
   wrapperBorderRadius: 12,
 });
@@ -33,7 +33,7 @@ export const darkGrid = base.withPart(colorSchemeDark).withParams({
   foregroundColor: THEME_PALETTE.dark.ink,
   headerTextColor: THEME_PALETTE.dark.muted,
   accentColor: THEME_PALETTE.dark.accent,
-  rowHoverColor: "rgba(159, 134, 255, 0.10)",
+  rowHoverColor: "rgba(230, 224, 233, 0.08)",
 });
 export const lightGrid = base.withPart(colorSchemeLight).withParams({
   backgroundColor: THEME_PALETTE.light.surfaceLow,
@@ -42,7 +42,7 @@ export const lightGrid = base.withPart(colorSchemeLight).withParams({
   foregroundColor: THEME_PALETTE.light.ink,
   headerTextColor: THEME_PALETTE.light.muted,
   accentColor: THEME_PALETTE.light.accent,
-  rowHoverColor: "rgba(100, 66, 214, 0.06)",
+  rowHoverColor: "rgba(29, 27, 32, 0.06)",
 });
 
 const RIGHT = "ag-right-aligned-cell";

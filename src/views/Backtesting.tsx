@@ -156,7 +156,7 @@ function Form() {
             checked={event}
             onChange={() => setEvent(!event)}
             label="Then check the best in Nautilus"
-            style={{ margin: 0 }}
+            style={{ margin: "0 0 6px" }}
           />
         )}
         <Button

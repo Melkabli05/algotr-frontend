@@ -46,25 +46,27 @@ function DriftBanner() {
       : "No adverse drift in the last 30 days";
   return (
     <Callout intent={state} icon={state === "success" ? "tick-circle" : "warning-sign"} compact>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span>Drift · {line}</span>
-        <Button
-          small
-          minimal
-          icon="refresh"
-          loading={check.isPending}
-          onClick={() => check.mutate({})}
-        >
-          Check now
-        </Button>
-        <Button
-          small
-          minimal
-          onClick={() => setOpen(!open)}
-          rightIcon={open ? "chevron-up" : "chevron-down"}
-        >
-          Streams
-        </Button>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ flex: 1 }}>Drift · {line}</span>
+        <div className="row">
+          <Button
+            small
+            minimal
+            icon="refresh"
+            loading={check.isPending}
+            onClick={() => check.mutate({})}
+          >
+            Check now
+          </Button>
+          <Button
+            small
+            minimal
+            onClick={() => setOpen(!open)}
+            rightIcon={open ? "chevron-up" : "chevron-down"}
+          >
+            Streams
+          </Button>
+        </div>
       </div>
       <Collapse isOpen={open}>
         <HTMLTable compact style={{ width: "100%" }}>
@@ -90,6 +92,13 @@ function DriftBanner() {
                 </tr>
               );
             })}
+            {streams.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="muted">
+                  No drift streams reported
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </HTMLTable>
       </Collapse>
@@ -414,7 +423,12 @@ export function Signals() {
             traded={overview.data?.ensemble_active ?? false}
           />
         ) : (
-          <p className="muted">No decision chosen</p>
+          <section className="panel">
+            <PanelTitle>Decision detail</PanelTitle>
+            <p className="muted" style={{ margin: 0 }}>
+              Select a decision to inspect its SHAP attribution and features.
+            </p>
+          </section>
         )}
       </div>
       <h2 className="panel-title" style={{ margin: "8px 0 0" }}>

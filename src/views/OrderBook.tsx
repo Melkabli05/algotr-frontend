@@ -62,8 +62,8 @@ export function OrderBook() {
   const ofi5 = (flows.data ?? []).reduce((sum, point) => sum + point.ofi, 0);
   return (
     <div className="stack">
-      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-        <h1 className="panel-title" style={{ margin: 0 }}>
+      <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
+        <h1 className="panel-title grow">
           <Explained text={page("Order book")}>Order book</Explained>
         </h1>
         {symbols.length > 0 ? (
@@ -80,12 +80,16 @@ export function OrderBook() {
           onValueChange={(value) => setLevels(Number(value))}
           options={DEPTHS.map((value) => ({ label: `${value} levels`, value: String(value) }))}
         />
-        <span className="muted">
-          Alpaca has books for coins only; a stock has one best bid and ask.
-        </span>
       </div>
       {!book ? (
-        <p className="muted">{symbols.length ? "Loading" : "No books followed"}</p>
+        <section className="panel stack" style={{ gap: 6 }}>
+          <p style={{ margin: 0, fontWeight: 500 }}>
+            {symbols.length ? "Loading order book…" : "No books followed"}
+          </p>
+          <p className="muted" style={{ margin: 0 }}>
+            Alpaca has books for coins only; a stock has one best bid and ask.
+          </p>
+        </section>
       ) : (
         <div className="book-grid">
           <section className="panel">
