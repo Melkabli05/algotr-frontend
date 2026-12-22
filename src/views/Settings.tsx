@@ -16,6 +16,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, detail } from "../api/client";
+import { invalidateSettings } from "../api/invalidation";
 import type { components } from "../api/schema";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { savedZone, saveZone, time, ZONES, type Zone } from "../format";
@@ -186,7 +187,7 @@ function RiskLimits() {
   const [confirming, setConfirming] = useState(false);
   useEffect(() => setDraft(limits.data), [limits.data]);
   const done = () => {
-    client.invalidateQueries();
+    void invalidateSettings(client);
     setConfirming(false);
   };
   const save = api.useMutation("put", "/settings/limits", { onSuccess: done });
@@ -239,7 +240,7 @@ function Autopilot() {
   useEffect(() => setDraft(automation.data?.config), [automation.data]);
   const save = api.useMutation("put", "/systematic/automation", {
     onSuccess: () => {
-      client.invalidateQueries();
+      void invalidateSettings(client);
       setConfirming(false);
     },
   });
@@ -478,7 +479,7 @@ function AlertRules() {
   const [draft, setDraft] = useState<AlertSettings>();
   useEffect(() => setDraft(settings.data?.settings), [settings.data]);
   const save = api.useMutation("put", "/alerts/settings", {
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: () => void invalidateSettings(client),
   });
   const test = api.useMutation("post", "/alerts/test", {
     onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/alerts"] }),

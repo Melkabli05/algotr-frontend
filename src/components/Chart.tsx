@@ -23,13 +23,14 @@ echarts.use([
   SVGRenderer,
 ]);
 
+import { GRAY as NEUTRAL_GRAY, THEME_PALETTE, themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 
-export const GAIN = "#3fbf5f";
-export const LOSS = "#f0605d";
-export const ACCENT_DARK = "#ff9f1a";
-export const ACCENT_LIGHT = "#b86e00";
-export const GRAY = "#898781";
+export const GAIN = THEME_PALETTE.dark.gain;
+export const LOSS = THEME_PALETTE.dark.loss;
+export const ACCENT_DARK = THEME_PALETTE.dark.accent;
+export const ACCENT_LIGHT = THEME_PALETTE.light.accent;
+export const GRAY = NEUTRAL_GRAY;
 
 export function Chart({
   option,
@@ -41,8 +42,7 @@ export function Chart({
   label: string;
 }) {
   const dark = useDark();
-  const text = dark ? "#8f8e88" : "#6b6b66";
-  const rule = dark ? "#2a2a28" : "#e2e2df";
+  const { muted: text, rule } = themePalette(dark);
   const themed: EChartsOption = {
     backgroundColor: "transparent",
     textStyle: { fontFamily: "IBM Plex Mono, monospace", fontSize: 11, color: text },

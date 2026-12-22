@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const DELAY_MS = 400;
 
@@ -10,5 +10,5 @@ export function useDebounced<T>(value: T, delay = DELAY_MS): T {
     const timer = setTimeout(() => setFound(key), delay);
     return () => clearTimeout(timer);
   }, [key, delay]);
-  return JSON.parse(found) as T;
+  return useMemo(() => JSON.parse(found) as T, [found]);
 }

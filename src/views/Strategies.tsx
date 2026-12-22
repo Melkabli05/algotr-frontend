@@ -12,6 +12,7 @@ import type { ColDef } from "ag-grid-community";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api, detail } from "../api/client";
+import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
 import type { components } from "../api/schema";
 import { ACCENT_DARK, ACCENT_LIGHT, Chart, GRAY } from "../components/Chart";
 import { numClass, percentCell, toneClass } from "../components/cells";
@@ -147,7 +148,7 @@ function Pause({ name, config }: { name: string; config: Config }) {
   const paused = (config.paused ?? []).includes(name as never);
   const save = api.useMutation("put", "/systematic/automation", {
     onSuccess: () => {
-      client.invalidateQueries();
+      void invalidateAutomation(client);
       setOpen(false);
     },
   });
@@ -394,7 +395,8 @@ function RunNow() {
   const automation = api.useQuery("get", "/systematic/automation");
   const run = api.useMutation("post", "/systematic/automation/run", {
     onSuccess: () => {
-      client.invalidateQueries();
+      void invalidateAutomation(client);
+      void invalidateTrading(client);
       setAsked(false);
     },
   });

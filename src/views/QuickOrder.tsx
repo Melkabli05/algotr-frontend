@@ -2,6 +2,7 @@ import { Button, ControlGroup, HTMLSelect, InputGroup } from "@blueprintjs/core"
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { detail, fetchClient } from "../api/client";
+import { invalidateTrading } from "../api/invalidation";
 import { useEnv } from "../shell/env";
 
 export function parseQuick(
@@ -81,7 +82,7 @@ export function QuickOrder({
       setMessage({ ok: true, text: `Sent: ${side} ${parsed.qty} ${target}` });
       setQty("");
       setTyped("");
-      client.invalidateQueries();
+      void invalidateTrading(client);
       onDone?.();
     }
   };

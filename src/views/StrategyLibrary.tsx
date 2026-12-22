@@ -19,6 +19,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, detail, fetchClient } from "../api/client";
+import { invalidateStrategies } from "../api/invalidation";
 import type { components } from "../api/schema";
 import { ACCENT_DARK, ACCENT_LIGHT, Chart, GRAY } from "../components/Chart";
 import { Th } from "../components/Explained";
@@ -26,20 +27,22 @@ import { Figure } from "../components/Figure";
 import { useDebounced } from "../debounce";
 import { day, percent, time } from "../format";
 import { useDark } from "../shell/theme";
+import {
+  changed,
+  type Draft,
+  described,
+  parseStrategyFile,
+  rewordedOnly,
+  SIGNALS,
+  type Signal,
+  STRATEGY_LABELS,
+  type StrategyFile,
+} from "./strategyUtils";
 
-export type Draft = components["schemas"]["StrategyDraft"];
-type Signal = Draft["signal"];
-type StrategyFile = components["schemas"]["StrategyFile"];
+export { changed, type Draft, described, rewordedOnly, SIGNALS };
+
 type Preview = components["schemas"]["StrategyPreview"];
 type SymbolCheck = components["schemas"]["SymbolCheck"];
-
-const WORDING: (keyof Draft)[] = ["title", "description", "note"];
-
-export function rewordedOnly(before: Draft, after: Draft): boolean {
-  const rule = (draft: Draft) =>
-    JSON.stringify(Object.entries(draft).filter(([key]) => !WORDING.includes(key as keyof Draft)));
-  return rule(before) === rule(after);
-}
 
 function symbolTag(found: SymbolCheck | undefined) {
   if (!found) return {};
@@ -49,13 +52,6 @@ function symbolTag(found: SymbolCheck | undefined) {
     title: `${found.reason} · ${history}`,
   };
 }
-
-export const SIGNALS: Record<Signal, string> = {
-  sma: "Price above its average",
-  momentum: "Dual momentum",
-  donchian: "Donchian breakout",
-  multitrend: "Multi-speed trend",
-};
 
 const BLANK: Draft = {
   name: "",
@@ -100,7 +96,7 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
     enabled: mode.kind === "create",
   });
   const done = (name: string) => {
-    client.invalidateQueries();
+    void invalidateStrategies(client);
     onClose();
     navigate(`/strategies/${name}`);
   };
@@ -546,7 +542,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [copy, setCopy] = useState(false);
   const run = api.useMutation("post", "/strategies/import", {
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: () => void invalidateStrategies(client),
   });
   const read = async (chosen: File | undefined) => {
     setProblem(null);
@@ -554,11 +550,9 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     run.reset();
     if (!chosen) return;
     setFileName(chosen.name);
-    try {
-      setFile(JSON.parse(await chosen.text()) as StrategyFile);
-    } catch {
-      setProblem("The file is not JSON");
-    }
+    const result = parseStrategyFile(await chosen.text());
+    if (result.ok) setFile(result.file);
+    else setProblem(result.error);
   };
   return (
     <Dialog isOpen onClose={onClose} title="Import strategies">
@@ -658,7 +652,7 @@ export function Archived() {
     { enabled: open },
   );
   const restore = api.useMutation("post", "/strategies/{name}/restore", {
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: () => void invalidateStrategies(client),
   });
   const archived = (listed.data ?? []).filter((item) => item.archived);
   return (
@@ -712,7 +706,7 @@ export function DefinitionActions({ name }: { name: string }) {
   const [exportError, setExportError] = useState<string | null>(null);
   const archive = api.useMutation("post", "/strategies/{name}/archive", {
     onSuccess: () => {
-      client.invalidateQueries();
+      void invalidateStrategies(client);
       navigate("/strategies");
     },
   });
@@ -762,48 +756,6 @@ export function DefinitionActions({ name }: { name: string }) {
       </Dialog>
     </>
   );
-}
-
-const LABELS: [keyof Draft, string][] = [
-  ["title", "Title"],
-  ["universe", "Universe"],
-  ["signal", "Signal"],
-  ["window", "Window, days"],
-  ["lookbacks", "Lookbacks, days"],
-  ["top_n", "Holdings"],
-  ["target_vol", "Target volatility"],
-  ["vol_window", "Volatility window, days"],
-  ["trade_rate", "Traded each day"],
-  ["band", "No-trade band"],
-  ["fee_bps", "Cost per trade, bps"],
-  ["fills", "Fills"],
-  ["proxy", "Long-history proxy"],
-  ["note", "Note"],
-];
-
-const SHARES = new Set<keyof Draft>(["target_vol", "trade_rate", "band"]);
-
-export function described(key: keyof Draft, value: unknown): string {
-  if (value == null || (Array.isArray(value) && value.length === 0)) return "—";
-  if (Array.isArray(value)) return value.join(", ");
-  if (SHARES.has(key)) return `${Math.round(Number(value) * 100)}%`;
-  if (key === "signal") return SIGNALS[value as Signal] ?? String(value);
-  if (key === "fills") return value === "close" ? "Close" : "Next open";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  return String(value);
-}
-
-type Change = components["schemas"]["FieldChange"];
-
-export function changed(changes: Change[]): string {
-  const label = (field: string) =>
-    LABELS.find(([key]) => key === field)?.[1] ?? field.replace(/_/g, " ");
-  return changes
-    .map((item) => {
-      const field = item.field as keyof Draft;
-      return `${label(item.field)} ${described(field, item.before)} → ${described(field, item.after)}`;
-    })
-    .join(" · ");
 }
 
 export function VersionHistory({ name }: { name: string }) {
@@ -860,7 +812,7 @@ export function VersionHistory({ name }: { name: string }) {
           {version.data ? (
             <HTMLTable compact style={{ width: "100%" }}>
               <tbody>
-                {LABELS.map(([key, label]) => (
+                {STRATEGY_LABELS.map(([key, label]) => (
                   <tr key={key}>
                     <td>{label}</td>
                     <td className="num">{described(key, version.data[key])}</td>

@@ -10,6 +10,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, detail } from "../api/client";
+import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
 import { useCommand } from "./commands";
 import { HotkeyTip } from "./HotkeyTip";
 
@@ -25,11 +26,14 @@ export function KillSwitch() {
   const halt = api.useMutation("post", "/systematic/automation/halt", {
     onSuccess: () => {
       setStep(0);
-      client.invalidateQueries();
+      void invalidateAutomation(client);
+      void invalidateTrading(client);
     },
   });
   const resume = api.useMutation("post", "/systematic/automation/resume", {
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: () => {
+      void invalidateAutomation(client);
+    },
   });
   const close = () => {
     setStep(0);

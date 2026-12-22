@@ -34,8 +34,36 @@ type Listener = () => void;
 type Handler = (update: OrderUpdate) => void;
 
 const KEPT = 100;
-const RETRY_MS = 2000;
+const RETRY_BASE_MS = 1000;
+const RETRY_MAX_MS = 30_000;
 const NOTIFY_MS = 200;
+
+export function retryDelay(attempt: number, random = Math.random()): number {
+  const base = Math.min(RETRY_BASE_MS * 2 ** attempt, RETRY_MAX_MS);
+  const jitter = 0.8 + random * 0.4;
+  return Math.round(base * jitter);
+}
+
+export function parseStreamMessage(
+  raw: unknown,
+): ({ type: string; symbol: string } & Record<string, unknown>) | null {
+  try {
+    const parsed: unknown = JSON.parse(String(raw));
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "type" in parsed &&
+      typeof (parsed as { type: unknown }).type === "string" &&
+      "symbol" in parsed &&
+      typeof (parsed as { symbol: unknown }).symbol === "string"
+    ) {
+      return parsed as { type: string; symbol: string } & Record<string, unknown>;
+    }
+  } catch {
+    // Ignore malformed frames rather than crashing the stream loop.
+  }
+  return null;
+}
 
 export class StreamStore {
   private state: StreamState = {
@@ -50,7 +78,9 @@ export class StreamStore {
   private watched = new Map<string, number>();
   private socket: WebSocket | null = null;
   private stopped = false;
+  private attempt = 0;
   private pending: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   onOrder: Handler = () => {};
 
   constructor(private readonly url: string) {}
@@ -82,27 +112,61 @@ export class StreamStore {
     const found = this.tradeListeners.get(symbol) ?? new Set();
     found.add(listener);
     this.tradeListeners.set(symbol, found);
-    return () => found.delete(listener);
+    return () => {
+      found.delete(listener);
+      if (found.size === 0) this.tradeListeners.delete(symbol);
+    };
   };
 
   start(): void {
     this.stopped = false;
+    if (this.retryTimer != null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    const previous = this.socket;
     const socket = new WebSocket(this.url);
     this.socket = socket;
+    previous?.close();
     socket.onopen = () => {
+      if (this.socket !== socket) return;
+      this.attempt = 0;
       this.set({ connected: true });
       this.sendWatch();
     };
-    socket.onmessage = (message) => this.handle(JSON.parse(String(message.data)));
+    socket.onmessage = (message) => {
+      if (this.socket !== socket) return;
+      const parsed = parseStreamMessage(message.data);
+      if (parsed) this.handle(parsed);
+    };
     socket.onclose = () => {
+      if (this.socket !== socket) return;
       this.set({ connected: false });
-      if (!this.stopped) setTimeout(() => this.start(), RETRY_MS);
+      if (!this.stopped) {
+        const wait = retryDelay(this.attempt);
+        this.attempt += 1;
+        this.retryTimer = setTimeout(() => {
+          this.retryTimer = null;
+          this.start();
+        }, wait);
+      }
     };
   }
 
   stop(): void {
     this.stopped = true;
-    this.socket?.close();
+    this.attempt = 0;
+    if (this.retryTimer != null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    if (this.pending != null) {
+      clearTimeout(this.pending);
+      this.pending = null;
+    }
+    const current = this.socket;
+    this.socket = null;
+    current?.close();
   }
 
   handle(event: { type: string; symbol: string } & Record<string, unknown>): void {

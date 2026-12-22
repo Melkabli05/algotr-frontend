@@ -10,6 +10,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
+import { GRAY, themePalette } from "../shell/palette";
 
 export interface Point {
   time: string;
@@ -61,25 +62,24 @@ export function EquityChart({ equity, benchmark = [], marks = [], dark, height =
   const chart = useRef<IChartApi | null>(null);
   useEffect(() => {
     if (!box.current) return;
-    const text = dark ? "#8f8e88" : "#6b6b66";
-    const rule = dark ? "#2a2a28" : "#e2e2df";
+    const colors = themePalette(dark);
     const made = createChart(box.current, {
       height,
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: text,
+        textColor: colors.muted,
         fontFamily: "IBM Plex Mono, monospace",
         fontSize: 11,
         attributionLogo: false,
       },
-      grid: { vertLines: { visible: false }, horzLines: { color: rule } },
-      rightPriceScale: { borderColor: rule },
-      timeScale: { borderColor: rule, timeVisible: true },
+      grid: { vertLines: { visible: false }, horzLines: { color: colors.rule } },
+      rightPriceScale: { borderColor: colors.rule },
+      timeScale: { borderColor: colors.rule, timeVisible: true },
     });
     chart.current = made;
     const line = made.addSeries(LineSeries, {
-      color: dark ? "#ff9f1a" : "#b86e00",
+      color: colors.accent,
       lineWidth: 2,
       priceLineVisible: false,
       title: "Account",
@@ -89,7 +89,7 @@ export function EquityChart({ equity, benchmark = [], marks = [], dark, height =
     );
     if (benchmark.length && equity.length) {
       const spy = made.addSeries(LineSeries, {
-        color: "#898781",
+        color: GRAY,
         lineWidth: 1,
         priceLineVisible: false,
         lastValueVisible: false,
@@ -107,9 +107,9 @@ export function EquityChart({ equity, benchmark = [], marks = [], dark, height =
     const shade = made.addSeries(
       AreaSeries,
       {
-        lineColor: dark ? "#f0605d" : "#d03b3b",
-        topColor: "rgba(208, 59, 59, 0.05)",
-        bottomColor: "rgba(208, 59, 59, 0.35)",
+        lineColor: colors.loss,
+        topColor: colors.drawdownTop,
+        bottomColor: colors.drawdownBottom,
         lineWidth: 1,
         priceLineVisible: false,
         priceFormat: { type: "percent" },
@@ -128,7 +128,7 @@ export function EquityChart({ equity, benchmark = [], marks = [], dark, height =
         time: seconds(mark.time),
         position: mark.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
         shape: mark.side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
-        color: mark.side === "buy" ? "#3fbf5f" : "#f0605d",
+        color: mark.side === "buy" ? colors.gain : colors.loss,
         text: mark.text,
       }))
       .sort((a, b) => a.time - b.time);

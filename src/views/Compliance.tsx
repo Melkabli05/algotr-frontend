@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
+import { invalidateCompliance } from "../api/invalidation";
 import { Explained, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
@@ -54,7 +55,7 @@ export function Compliance() {
     params: { query: { method: "fifo" } },
   });
   const rescan = api.useMutation("post", "/scanner/run", {
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: () => void invalidateCompliance(client),
   });
   const [onlyHeld, setOnlyHeld] = useState(false);
   const rows = useMemo<Screened[]>(() => {

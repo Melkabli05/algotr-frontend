@@ -1,6 +1,7 @@
 import { Button, Callout, HTMLTable, Tag } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, detail } from "../api/client";
+import { invalidateLedger } from "../api/invalidation";
 import { Explained, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { money, quantity, signedMoney, time } from "../format";
@@ -24,7 +25,7 @@ const TRIGGER = {
 export function Reconciliation() {
   const client = useQueryClient();
   const found = api.useQuery("get", "/ledger/comparison", undefined, { refetchInterval: 30_000 });
-  const done = { onSuccess: () => client.invalidateQueries() };
+  const done = { onSuccess: () => void invalidateLedger(client) };
   const sync = api.useMutation("post", "/ledger/sync", done);
   const adopt = api.useMutation("post", "/ledger/adopt/{symbol}", done);
   const data = found.data;

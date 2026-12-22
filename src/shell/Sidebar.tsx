@@ -1,35 +1,43 @@
-import { Menu, MenuItem, Tag } from "@blueprintjs/core";
+import { Menu, MenuDivider, MenuItem, Tag } from "@blueprintjs/core";
 import type { IconName } from "@blueprintjs/icons";
+import { Fragment } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api } from "../api/client";
 import { page } from "../glossary";
+import { emit } from "./commands";
 import { allowedOnPhone, usePhone } from "./mobile";
 
 interface Item {
   path: string;
   label: string;
   icon: IconName;
+  group: "Desk" | "Intelligence" | "Controls";
 }
 
 export const VIEWS: Item[] = [
-  { path: "/", label: "Command center", icon: "console" },
-  { path: "/dashboard", label: "Dashboard", icon: "dashboard" },
-  { path: "/markets", label: "Markets", icon: "timeline-line-chart" },
-  { path: "/positions", label: "Positions", icon: "th-list" },
-  { path: "/orders", label: "Orders", icon: "exchange" },
-  { path: "/blotter", label: "Trade blotter", icon: "th-derived" },
-  { path: "/book", label: "Order book", icon: "layers" },
-  { path: "/strategies", label: "Strategies", icon: "layout-auto" },
-  { path: "/signals", label: "Signals and XAI", icon: "predictive-analysis" },
-  { path: "/backtesting", label: "Backtesting", icon: "history" },
-  { path: "/research", label: "Research", icon: "lab-test" },
-  { path: "/risk", label: "Risk", icon: "shield" },
-  { path: "/compliance", label: "Compliance", icon: "endorsed" },
-  { path: "/automation", label: "Automation", icon: "automatic-updates" },
-  { path: "/reconciliation", label: "Reconciliation", icon: "comparison" },
-  { path: "/audit", label: "Audit log", icon: "manual" },
-  { path: "/system", label: "System", icon: "pulse" },
-  { path: "/settings", label: "Settings", icon: "cog" },
+  { path: "/", label: "Command center", icon: "console", group: "Desk" },
+  { path: "/dashboard", label: "Dashboard", icon: "dashboard", group: "Desk" },
+  { path: "/markets", label: "Markets", icon: "timeline-line-chart", group: "Desk" },
+  { path: "/positions", label: "Positions", icon: "th-list", group: "Desk" },
+  { path: "/orders", label: "Orders", icon: "exchange", group: "Desk" },
+  { path: "/blotter", label: "Trade blotter", icon: "th-derived", group: "Desk" },
+  { path: "/book", label: "Order book", icon: "layers", group: "Desk" },
+  { path: "/strategies", label: "Strategies", icon: "layout-auto", group: "Intelligence" },
+  {
+    path: "/signals",
+    label: "Signals and XAI",
+    icon: "predictive-analysis",
+    group: "Intelligence",
+  },
+  { path: "/backtesting", label: "Backtesting", icon: "history", group: "Intelligence" },
+  { path: "/research", label: "Research", icon: "lab-test", group: "Intelligence" },
+  { path: "/risk", label: "Risk", icon: "shield", group: "Controls" },
+  { path: "/compliance", label: "Compliance", icon: "endorsed", group: "Controls" },
+  { path: "/automation", label: "Automation", icon: "automatic-updates", group: "Controls" },
+  { path: "/reconciliation", label: "Reconciliation", icon: "comparison", group: "Controls" },
+  { path: "/audit", label: "Audit log", icon: "manual", group: "Controls" },
+  { path: "/system", label: "System", icon: "pulse", group: "Controls" },
+  { path: "/settings", label: "Settings", icon: "cog", group: "Controls" },
 ];
 
 function useBadges(): Record<string, { text: string; intent: "warning" | "danger" | "none" }> {
@@ -66,27 +74,69 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const badges = useBadges();
   const phone = usePhone();
+  const visible = VIEWS.filter((item) => !phone || allowedOnPhone(item.path));
   return (
     <nav className="shell-side" aria-label="Views">
-      <Menu style={{ background: "transparent", minWidth: 180 }}>
-        {VIEWS.filter((item) => !phone || allowedOnPhone(item.path)).map((item) => {
+      {!phone ? (
+        <div className="drawer-brand">
+          <div className="drawer-identity">
+            <span className="drawer-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                <path
+                  d="M4 16.5L9.5 11L13.5 14.5L20 7.5"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M15.5 7.5H20V12"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <span className="drawer-wordmark">algotr</span>
+          </div>
+          <button
+            type="button"
+            className="drawer-search-tile"
+            aria-label="Quick search"
+            title="Quick search (Ctrl+K)"
+            onClick={() => emit("palette")}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="2" />
+              <path d="M16 16L20 20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+      ) : null}
+      <Menu>
+        {visible.map((item, index) => {
           const badge = badges[item.path];
+          const prev = visible[index - 1];
+          const showGroup = !phone && (!prev || prev.group !== item.group);
           return (
-            <MenuItem
-              key={item.path}
-              icon={item.icon}
-              text={item.label}
-              htmlTitle={page(item.label)}
-              active={item.path === "/" ? pathname === "/" : pathname.startsWith(item.path)}
-              onClick={() => navigate(item.path)}
-              labelElement={
-                badge ? (
-                  <Tag minimal round intent={badge.intent === "none" ? undefined : badge.intent}>
-                    {badge.text}
-                  </Tag>
-                ) : undefined
-              }
-            />
+            <Fragment key={item.path}>
+              {showGroup ? <MenuDivider className="drawer-section" title={item.group} /> : null}
+              <MenuItem
+                icon={item.icon}
+                text={item.label}
+                htmlTitle={page(item.label)}
+                active={item.path === "/" ? pathname === "/" : pathname.startsWith(item.path)}
+                onClick={() => navigate(item.path)}
+                labelElement={
+                  badge ? (
+                    <Tag minimal round intent={badge.intent === "none" ? undefined : badge.intent}>
+                      {badge.text}
+                    </Tag>
+                  ) : undefined
+                }
+              />
+            </Fragment>
           );
         })}
       </Menu>

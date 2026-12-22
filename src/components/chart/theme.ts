@@ -5,37 +5,19 @@ import type {
   TooltipLegend,
   TooltipLegendChild,
 } from "klinecharts";
+import { THEME_PALETTE } from "../../shell/palette";
 import type { Colours } from "./layout";
 
 const FONT = "IBM Plex Mono, monospace";
 
-const SURFACES = {
-  dark: {
-    muted: "#8f8e88",
-    rule: "#2a2a28",
-    panel: "#141413",
-    ink: "#e8e8e4",
-    label: "#2a2a28",
-    gain: "#3fbf5f",
-    loss: "#f0605d",
-  },
-  light: {
-    muted: "#6b6b66",
-    rule: "#e2e2df",
-    panel: "#ffffff",
-    ink: "#1c1c1a",
-    label: "#1c1c1a",
-    gain: "#0ca30c",
-    loss: "#d03b3b",
-  },
-};
+const SURFACES = THEME_PALETTE;
 
 const BLUE_ORANGE = {
   dark: { gain: "#4c9aff", loss: "#f08a24" },
   light: { gain: "#1d6fd6", loss: "#c25e00" },
 };
 
-export const ACCENT = "#ff9f1a";
+export const ACCENT = THEME_PALETTE.dark.accent;
 
 export function palette(dark: boolean, colours: Colours) {
   const surface = SURFACES[dark ? "dark" : "light"];
@@ -126,7 +108,7 @@ export function chartStyles(
   colours: Colours,
   digits: number,
 ): Partial<Styles> {
-  const { muted, rule, ink, label, gain, loss } = palette(dark, colours);
+  const { muted, rule, ink, label, gain, loss, accent } = palette(dark, colours);
   const axis = {
     axisLine: { color: rule },
     tickLine: { color: rule },
@@ -186,14 +168,14 @@ export function chartStyles(
     },
     xAxis: axis,
     yAxis: axis,
-    separator: { color: rule, activeBackgroundColor: `${ACCENT}33` },
+    separator: { color: rule, activeBackgroundColor: `${accent}33` },
     crosshair: {
       horizontal: { line: { color: muted }, text: crosshairText },
       vertical: { line: { color: muted }, text: crosshairText },
     },
     overlay: {
-      point: { color: ACCENT, borderColor: ACCENT, activeColor: ACCENT, activeBorderColor: ACCENT },
-      line: { color: ACCENT },
+      point: { color: accent, borderColor: accent, activeColor: accent, activeBorderColor: accent },
+      line: { color: accent },
       text: { color: ink, family: FONT, backgroundColor: SURFACES[dark ? "dark" : "light"].panel },
     },
   } as unknown as Partial<Styles>;

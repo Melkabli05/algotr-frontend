@@ -1,6 +1,7 @@
 import { Button, Callout } from "@blueprintjs/core";
 import { useCallback, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
+import { ErrorBoundary } from "../components/ErrorBoundary";
 import { OrderTicket } from "../views/OrderTicket";
 import { useFocusedSymbol } from "./commands";
 import { EnvTint } from "./EnvTint";
@@ -49,17 +50,19 @@ export function Shell() {
                 alerts, and keeps the kill switch.
               </Callout>
             ) : (
-              <Outlet />
+              <ErrorBoundary resetKey={pathname}>
+                <Outlet />
+              </ErrorBoundary>
             )}
           </main>
           <Footer />
           <HotkeyTip combo="b">
             <Button
-              className="ticket-button"
+              className="ticket-button m3-fab"
               intent="primary"
               large
               icon="plus"
-              text="Order"
+              text="New order"
               onClick={() => open()}
               aria-label="New order"
             />

@@ -13,6 +13,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, detail } from "../api/client";
+import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { explain, page } from "../glossary";
@@ -165,7 +166,7 @@ function Lifecycle({ setAsk }: { setAsk: (ask: Ask) => void }) {
                               params: { path: { name: item.name } },
                               body: { reason },
                             });
-                            await client.invalidateQueries();
+                            await invalidateAutomation(client);
                           },
                         })
                       }
@@ -235,7 +236,7 @@ function Safety({ setAsk }: { setAsk: (ask: Ask) => void }) {
         : "Trading may resume once no other switch or breaker stops it.",
       run: async (reason) => {
         await toggle.mutateAsync({ params: { path: { name } }, body: { engaged: on, reason } });
-        await client.invalidateQueries();
+        await Promise.all([invalidateAutomation(client), invalidateTrading(client)]);
       },
     });
   return (
@@ -347,7 +348,7 @@ function Safety({ setAsk }: { setAsk: (ask: Ask) => void }) {
                               params: { path: { name: item.name } },
                               body: { reason },
                             });
-                            await client.invalidateQueries();
+                            await invalidateAutomation(client);
                           },
                         })
                       }
@@ -445,7 +446,7 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
                               params: { path: { model_id: item.model_id } },
                               body: { reason },
                             });
-                            await client.invalidateQueries();
+                            await invalidateAutomation(client);
                           },
                         })
                       }

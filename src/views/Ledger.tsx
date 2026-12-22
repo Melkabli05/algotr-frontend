@@ -2,13 +2,14 @@ import { Button, Callout, HTMLTable, NumericInput, Tag } from "@blueprintjs/core
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, detail } from "../api/client";
+import { invalidateLedger } from "../api/invalidation";
 import { Th } from "../components/Explained";
 import { money, quantity, time } from "../format";
 
 export function Reconciliation() {
   const client = useQueryClient();
   const status = api.useQuery("get", "/ledger/status", undefined, { refetchInterval: 60_000 });
-  const done = { onSuccess: () => client.invalidateQueries() };
+  const done = { onSuccess: () => void invalidateLedger(client) };
   const sync = api.useMutation("post", "/ledger/sync", done);
   const adopt = api.useMutation("post", "/ledger/adopt/{symbol}", done);
   const found = status.data?.reconciliation;

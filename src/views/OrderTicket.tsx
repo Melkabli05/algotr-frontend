@@ -15,6 +15,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, detail } from "../api/client";
+import { invalidateTrading } from "../api/invalidation";
 import type { components } from "../api/schema";
 import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
@@ -364,7 +365,7 @@ export function OrderTicket({
   };
   const done = {
     onSuccess: () => {
-      client.invalidateQueries();
+      void invalidateTrading(client);
       setTyped("");
       onClose();
     },

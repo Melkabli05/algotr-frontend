@@ -18,6 +18,7 @@ import { AgGridReact } from "ag-grid-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "react-router";
 import { api, detail, fetchClient } from "../api/client";
+import { invalidateTrading } from "../api/invalidation";
 import { numClass } from "../components/cells";
 import { Explained, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
@@ -78,7 +79,7 @@ function BulkClose({ symbols, onDone }: { symbols: string[]; onDone: () => void 
       if (found) failed.push(`${symbol}: ${detail(found)}`);
     }
     setBusy(false);
-    client.invalidateQueries();
+    void invalidateTrading(client);
     if (failed.length) setError(failed.join("; "));
     else {
       setOpen(false);

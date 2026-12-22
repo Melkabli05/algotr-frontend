@@ -19,6 +19,7 @@ import type { ColDef, GridApi } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { useMemo, useRef, useState } from "react";
 import { api, detail } from "../api/client";
+import { invalidateTrading } from "../api/invalidation";
 import type { components } from "../api/schema";
 import { moneyCell, numClass, quantityCell, timeCell } from "../components/cells";
 import { Explained, Th } from "../components/Explained";
@@ -102,7 +103,7 @@ function ChangeOrder({ order, onClose }: { order: Order | null; onClose: () => v
   const client = useQueryClient();
   const change = api.useMutation("patch", "/orders/{order_id}", {
     onSuccess: () => {
-      client.invalidateQueries();
+      void invalidateTrading(client);
       onClose();
     },
   });
@@ -160,7 +161,7 @@ function CancelAll({ count }: { count: number }) {
   const client = useQueryClient();
   const cancel = api.useMutation("delete", "/orders", {
     onSuccess: () => {
-      client.invalidateQueries();
+      void invalidateTrading(client);
       setOpen(false);
       setTyped("");
     },
@@ -289,7 +290,9 @@ export function Orders() {
   const algos = api.useQuery("get", "/orders/algo");
   const client = useQueryClient();
   const cancel = api.useMutation("delete", "/orders/{order_id}", {
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: () => {
+      void invalidateTrading(client);
+    },
   });
   const [open, setOpen] = useState<Order | null>(null);
   const [changing, setChanging] = useState<Order | null>(null);

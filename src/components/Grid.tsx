@@ -6,31 +6,44 @@ import {
   type GetRowIdParams,
   ModuleRegistry,
   type RowClickedEvent,
-  themeBalham,
+  themeQuartz,
 } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { useMemo } from "react";
 import { explain } from "../glossary";
+import { THEME_PALETTE } from "../shell/palette";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
-const base = themeBalham.withParams({
-  fontFamily: "IBM Plex Sans, system-ui, sans-serif",
-  fontSize: 12,
-  headerFontSize: 11,
-  rowHeight: 26,
-  headerHeight: 28,
-  spacing: 4,
-  wrapperBorderRadius: 0,
+const base = themeQuartz.withParams({
+  fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
+  fontSize: 13,
+  headerFontSize: 12,
+  headerFontWeight: 600,
+  rowHeight: 34,
+  headerHeight: 36,
+  spacing: 6,
+  wrapperBorderRadius: 12,
 });
 
 export const darkGrid = base.withPart(colorSchemeDark).withParams({
-  backgroundColor: "#141413",
-  headerBackgroundColor: "#141413",
-  borderColor: "#2a2a28",
-  accentColor: "#ff9f1a",
+  backgroundColor: THEME_PALETTE.dark.panel,
+  headerBackgroundColor: THEME_PALETTE.dark.surfaceHigh,
+  borderColor: THEME_PALETTE.dark.rule,
+  foregroundColor: THEME_PALETTE.dark.ink,
+  headerTextColor: THEME_PALETTE.dark.muted,
+  accentColor: THEME_PALETTE.dark.accent,
+  rowHoverColor: "rgba(159, 134, 255, 0.10)",
 });
-export const lightGrid = base.withPart(colorSchemeLight).withParams({ accentColor: "#b86e00" });
+export const lightGrid = base.withPart(colorSchemeLight).withParams({
+  backgroundColor: "#ffffff",
+  headerBackgroundColor: THEME_PALETTE.light.surfaceLow,
+  borderColor: THEME_PALETTE.light.rule,
+  foregroundColor: THEME_PALETTE.light.ink,
+  headerTextColor: THEME_PALETTE.light.muted,
+  accentColor: THEME_PALETTE.light.accent,
+  rowHoverColor: "rgba(100, 66, 214, 0.06)",
+});
 
 const RIGHT = "ag-right-aligned-cell";
 

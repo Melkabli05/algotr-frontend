@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, detail } from "../api/client";
+import { invalidateAutomation } from "../api/invalidation";
 import { percent, time } from "../format";
 
 const CRITICAL = new Set(["defensive", "flatten"]);
@@ -24,7 +25,7 @@ export function Recovery() {
   const [typed, setTyped] = useState("");
   const resume = api.useMutation("post", "/systematic/automation/resume", {
     onSuccess: () => {
-      client.invalidateQueries();
+      void invalidateAutomation(client);
       setAsked(false);
       setTyped("");
     },
