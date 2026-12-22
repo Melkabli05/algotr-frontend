@@ -120,6 +120,13 @@ function Watchlist({ chosen, onPick }: { chosen: string; onPick: (symbol: string
               </tr>
             );
           })}
+          {(symbols.data ?? []).length === 0 ? (
+            <tr>
+              <td colSpan={2} className="muted">
+                {symbols.isLoading ? "Loading…" : "No watchlist symbols"}
+              </td>
+            </tr>
+          ) : null}
         </tbody>
       </HTMLTable>
     </section>
@@ -152,7 +159,7 @@ function SymbolNews({ symbol }: { symbol: string }) {
             </Tag>
           ) : null}
         </div>
-        <HTMLTable compact>
+        <HTMLTable compact style={{ width: "100%" }}>
           <tbody>
             {(verdict.data?.reasons ?? []).map((reason) => (
               <tr key={reason.check}>
@@ -163,12 +170,19 @@ function SymbolNews({ symbol }: { symbol: string }) {
                 <td className="muted">{reason.detail}</td>
               </tr>
             ))}
+            {(verdict.data?.reasons ?? []).length === 0 ? (
+              <tr>
+                <td colSpan={3} className="muted">
+                  {verdict.isLoading ? "Loading…" : "No scanner verdict"}
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </HTMLTable>
       </section>
       <section className="panel stack">
         <PanelTitle>Headlines</PanelTitle>
-        <HTMLTable compact>
+        <HTMLTable compact style={{ width: "100%" }}>
           <tbody>
             {(news.data?.headlines ?? []).slice(0, 10).map((item) => {
               const score = item.sentiment?.score;
@@ -190,9 +204,15 @@ function SymbolNews({ symbol }: { symbol: string }) {
                 </tr>
               );
             })}
+            {(news.data?.headlines ?? []).length === 0 ? (
+              <tr>
+                <td colSpan={3} className="muted">
+                  {news.isLoading ? "Loading…" : "No headlines"}
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </HTMLTable>
-        {news.data && !news.data.headlines.length ? <p className="muted">No headlines</p> : null}
       </section>
     </div>
   );
@@ -411,7 +431,9 @@ export function Markets() {
       <section className="panel stack">
         <div className="row">
           <h2 className="panel-title grow">
-            Scanner, {scan.data?.session ?? ""} · {scan.data?.variant ?? ""}
+            {scan.data?.session
+              ? `Scanner, ${scan.data.session}${scan.data.variant ? ` · ${scan.data.variant}` : ""}`
+              : "Scanner"}
           </h2>
         </div>
         {funnel ? (
@@ -434,7 +456,9 @@ export function Markets() {
         />
       </section>
       <section className="panel stack">
-        <h2 className="panel-title">Crypto, {coins.data?.as_of ?? ""}</h2>
+        <h2 className="panel-title">
+          {coins.data?.as_of ? `Crypto, ${coins.data.as_of}` : "Crypto"}
+        </h2>
         <Grid
           rows={coins.data?.rows}
           columns={COINS}

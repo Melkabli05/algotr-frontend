@@ -606,7 +606,11 @@ export function OrderTicket({
       <DialogFooter
         actions={
           <>
-            {live ? <span className="env env-live env-small">REAL CAPITAL</span> : null}
+            {live ? (
+              <span className="env env-live env-small" style={{ marginRight: "auto" }}>
+                REAL CAPITAL
+              </span>
+            ) : null}
             <Button onClick={onClose}>Cancel</Button>
             <Button
               intent={side === "buy" ? "success" : "danger"}

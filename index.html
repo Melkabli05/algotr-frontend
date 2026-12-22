@@ -9,6 +9,16 @@
     <title>algotr</title>
   </head>
   <body class="bp6-dark">
+    <script>
+      try {
+        if (localStorage.getItem("algotr-theme") === "light") {
+          document.body.classList.remove("bp6-dark");
+          document.documentElement.style.colorScheme = "light";
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.content = "#fef7ff";
+        }
+      } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

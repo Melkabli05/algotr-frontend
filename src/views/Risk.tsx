@@ -83,9 +83,11 @@ export function Risk() {
           <Explained text={page("Risk")}>Risk</Explained>
         </h1>
         <KillPanel />
-        <Loadable query={summary} rows={6} isEmpty empty="No risk data">
-          {null}
-        </Loadable>
+        <section className="panel">
+          <Loadable query={summary} rows={6} isEmpty empty="No risk data">
+            {null}
+          </Loadable>
+        </section>
         <Storyboard events={[]} />
       </div>
     );

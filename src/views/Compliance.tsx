@@ -113,7 +113,13 @@ export function Compliance() {
           <h2 className="panel-title" style={{ margin: 0, flex: 1 }}>
             Shariah screening
           </h2>
-          <Button small active={onlyHeld} onClick={() => setOnlyHeld(!onlyHeld)}>
+          <Button
+            small
+            outlined={!onlyHeld}
+            active={onlyHeld}
+            icon={onlyHeld ? "tick" : undefined}
+            onClick={() => setOnlyHeld(!onlyHeld)}
+          >
             Holdings only
           </Button>
           <Button small icon="refresh" loading={rescan.isPending} onClick={() => rescan.mutate({})}>

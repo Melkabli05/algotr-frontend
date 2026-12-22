@@ -146,6 +146,7 @@ export function TopBar({
           >
             <Button
               small
+              minimal
               active={frame === item.value}
               aria-disabled={locked(item.value)}
               aria-pressed={frame === item.value}
@@ -209,6 +210,7 @@ export function TopBar({
           >
             <Button
               small
+              minimal
               active={scale === item.value}
               aria-pressed={scale === item.value}
               aria-label={item.label}

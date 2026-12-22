@@ -28,8 +28,16 @@ function Components() {
     refetchInterval: 15_000,
   });
   const data = health.data;
+  if (health.isLoading || health.isError)
+    return (
+      <section className="panel">
+        <Loadable query={health} rows={6}>
+          {null}
+        </Loadable>
+      </section>
+    );
   return (
-    <Loadable query={health} rows={6}>
+    <>
       <section className="panel strip">
         <Figure
           lead
@@ -175,7 +183,7 @@ function Components() {
           <p className="muted">Models run on the CPU; there is no GPU to report.</p>
         </section>
       </div>
-    </Loadable>
+    </>
   );
 }
 
