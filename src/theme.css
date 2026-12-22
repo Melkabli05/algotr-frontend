@@ -17,6 +17,7 @@
   --md-sys-color-secondary-container: #e8def8;
   --md-sys-color-on-secondary-container: #1d192b;
   --md-sys-color-tertiary: #7d5260;
+  --md-sys-color-on-tertiary: #ffffff;
   --md-sys-color-tertiary-container: #ffd8e4;
   --md-sys-color-on-tertiary-container: #31111d;
   --md-sys-color-error: #b3261e;
@@ -33,22 +34,53 @@
   --md-sys-color-on-surface-variant: #49454f;
   --md-sys-color-outline: #79747e;
   --md-sys-color-outline-variant: #cac4d0;
+  --md-sys-color-inverse-surface: #322f35;
+  --md-sys-color-inverse-on-surface: #f5eff7;
+  --md-sys-color-inverse-primary: #d0bcff;
   --md-sys-color-scrim: rgba(20, 18, 24, 0.44);
 
-  /* M3 Expressive Shape Scale */
+  /* Official m3.material.io Shape Scale */
+  --md-sys-shape-corner-none: 0px;
+  --md-sys-shape-corner-extra-small: 4px;
   --md-sys-shape-corner-small: 8px;
-  --md-sys-shape-corner-medium: 14px;
-  --md-sys-shape-corner-large: 20px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
   --md-sys-shape-corner-extra-large: 28px;
   --md-sys-shape-corner-full: 9999px;
 
-  /* M3 Elevation Shadows */
-  --md-sys-elevation-1: 0 1px 2px rgba(20, 18, 24, 0.08), 0 1px 3px 1px rgba(20, 18, 24, 0.05);
-  --md-sys-elevation-2: 0 1px 2px rgba(20, 18, 24, 0.1), 0 2px 6px 2px rgba(20, 18, 24, 0.08);
-  --md-sys-elevation-3: 0 4px 12px 3px rgba(20, 18, 24, 0.12), 0 1px 3px rgba(20, 18, 24, 0.14);
+  /* Official m3.material.io Type Scale */
+  --md-sys-typescale-headline-small-size: 24px;
+  --md-sys-typescale-headline-small-line-height: 32px;
+  --md-sys-typescale-title-large-size: 22px;
+  --md-sys-typescale-title-large-line-height: 28px;
+  --md-sys-typescale-title-medium-size: 16px;
+  --md-sys-typescale-title-medium-line-height: 24px;
+  --md-sys-typescale-title-small-size: 14px;
+  --md-sys-typescale-title-small-line-height: 20px;
+  --md-sys-typescale-body-medium-size: 14px;
+  --md-sys-typescale-body-medium-line-height: 20px;
+  --md-sys-typescale-body-small-size: 12px;
+  --md-sys-typescale-body-small-line-height: 16px;
+  --md-sys-typescale-label-large-size: 14px;
+  --md-sys-typescale-label-medium-size: 12px;
+  --md-sys-typescale-label-small-size: 11px;
 
-  /* M3 Standard Motion */
-  --md-sys-motion-standard: 180ms cubic-bezier(0.2, 0, 0, 1);
+  /* Official m3.material.io Elevation Shadows */
+  --md-sys-elevation-1: 0 1px 2px rgba(20, 18, 24, 0.1), 0 1px 3px 1px rgba(20, 18, 24, 0.06);
+  --md-sys-elevation-2: 0 1px 2px rgba(20, 18, 24, 0.12), 0 2px 6px 2px rgba(20, 18, 24, 0.08);
+  --md-sys-elevation-3: 0 4px 12px 3px rgba(20, 18, 24, 0.14), 0 1px 3px rgba(20, 18, 24, 0.16);
+
+  /* Official m3.material.io Motion & State Layer Tokens */
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-sys-motion-duration-short2: 100ms;
+  --md-sys-motion-duration-short4: 200ms;
+  --md-sys-motion-duration-medium2: 300ms;
+  --md-sys-motion-standard: var(--md-sys-motion-duration-short4)
+    var(--md-sys-motion-easing-standard);
+  --md-sys-state-hover-opacity: 8%;
+  --md-sys-state-focus-opacity: 10%;
+  --md-sys-state-pressed-opacity: 12%;
 
   /* Trading Domain Semantic Tokens */
   --gain: #146c2e;
@@ -98,6 +130,7 @@
   --md-sys-color-secondary-container: #4a4458;
   --md-sys-color-on-secondary-container: #e8def8;
   --md-sys-color-tertiary: #efb8c8;
+  --md-sys-color-on-tertiary: #492532;
   --md-sys-color-tertiary-container: #633b48;
   --md-sys-color-on-tertiary-container: #ffd8e4;
   --md-sys-color-error: #f2b8b5;
@@ -113,12 +146,15 @@
   --md-sys-color-on-surface: #e6e0e9;
   --md-sys-color-on-surface-variant: #cac4d0;
   --md-sys-color-outline: #938f99;
-  --md-sys-color-outline-variant: #3b3842;
+  --md-sys-color-outline-variant: #49454f;
+  --md-sys-color-inverse-surface: #e6e0e9;
+  --md-sys-color-inverse-on-surface: #322f35;
+  --md-sys-color-inverse-primary: #6442d6;
   --md-sys-color-scrim: rgba(0, 0, 0, 0.62);
 
-  --md-sys-elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.25), 0 1px 2px rgba(0, 0, 0, 0.35);
-  --md-sys-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.4);
-  --md-sys-elevation-3: 0 6px 16px 4px rgba(0, 0, 0, 0.36), 0 2px 4px rgba(0, 0, 0, 0.44);
+  --md-sys-elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.38);
+  --md-sys-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.42);
+  --md-sys-elevation-3: 0 6px 16px 4px rgba(0, 0, 0, 0.38), 0 2px 4px rgba(0, 0, 0, 0.46);
 
   /* Trading Domain Dark Semantic Tokens */
   --gain: #6dd58c;
@@ -206,7 +242,7 @@ body.bp6-dark {
 .shell {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
-  grid-template-rows: 56px 1fr 30px;
+  grid-template-rows: 60px 1fr 30px;
   height: 100vh;
   background: var(--page);
 }
@@ -318,12 +354,12 @@ body.bp6-dark {
 .shell-side .bp6-menu-item {
   display: flex;
   align-items: center;
-  min-height: 36px;
-  padding: 6px 14px;
+  min-height: 40px;
+  padding: 6px 16px;
   margin-bottom: 2px;
   border-radius: var(--md-sys-shape-corner-full);
   color: var(--md-sys-color-on-surface-variant);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   transition:
     background-color var(--md-sys-motion-standard),
@@ -332,12 +368,24 @@ body.bp6-dark {
 
 .shell-side .bp6-menu-item .bp6-menu-item-icon {
   color: var(--md-sys-color-on-surface-variant);
-  margin-right: 10px;
+  margin-right: 12px;
 }
 
 .shell-side .bp6-menu-item:hover {
-  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-hover-opacity),
+    transparent
+  );
   color: var(--md-sys-color-on-surface);
+}
+
+.shell-side .bp6-menu-item:active {
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-pressed-opacity),
+    transparent
+  );
 }
 
 .shell-side .bp6-menu-item:hover .bp6-menu-item-icon {
@@ -402,6 +450,8 @@ body.bp6-dark {
 .env {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -470,17 +520,18 @@ body.bp6-dark {
 
 .panel-title {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-size: var(--md-sys-typescale-title-small-size);
+  line-height: var(--md-sys-typescale-title-small-line-height);
   font-weight: 600;
   letter-spacing: -0.005em;
   color: var(--md-sys-color-on-surface);
 }
 
 h1.panel-title {
-  font-size: 26px;
+  font-size: var(--md-sys-typescale-headline-small-size);
+  line-height: var(--md-sys-typescale-headline-small-line-height);
   font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  letter-spacing: -0.02em;
   color: var(--md-sys-color-on-surface);
 }
 
@@ -556,14 +607,29 @@ h1.panel-title {
   transition:
     background-color var(--md-sys-motion-standard),
     border-color var(--md-sys-motion-standard),
+    box-shadow var(--md-sys-motion-standard),
     transform var(--md-sys-motion-standard);
 }
 
 .tile-link:hover {
-  border-color: color-mix(in srgb, var(--md-sys-color-primary) 45%, var(--rule));
-  background-color: color-mix(in srgb, var(--md-sys-color-primary) 4%, var(--panel));
+  border-color: color-mix(in srgb, var(--md-sys-color-outline) 45%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-hover-opacity),
+    var(--panel)
+  );
+  box-shadow: var(--md-sys-elevation-1);
   text-decoration: none;
   color: inherit;
+}
+
+.tile-link:active {
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-pressed-opacity),
+    var(--panel)
+  );
+  box-shadow: none;
 }
 
 .tile-link:focus-visible {
@@ -657,7 +723,18 @@ h1.panel-title {
   box-shadow: none;
   background-color: color-mix(
     in srgb,
-    var(--md-sys-color-on-surface) 10%,
+    var(--md-sys-color-on-surface) var(--md-sys-state-hover-opacity),
+    var(--md-sys-color-surface-container-highest)
+  );
+}
+
+.bp6-button:active:not(:disabled):not(.bp6-disabled),
+.bp6-dark .bp6-button:active:not(:disabled):not(.bp6-disabled) {
+  background-image: none;
+  box-shadow: none;
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-pressed-opacity),
     var(--md-sys-color-surface-container-highest)
   );
 }
@@ -685,7 +762,20 @@ h1.panel-title {
 
 .bp6-button.bp6-outlined:hover:not(:disabled):not(.bp6-disabled),
 .bp6-dark .bp6-button.bp6-outlined:hover:not(:disabled):not(.bp6-disabled) {
-  background-color: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-primary) var(--md-sys-state-hover-opacity),
+    transparent
+  );
+}
+
+.bp6-button.bp6-outlined:active:not(:disabled):not(.bp6-disabled),
+.bp6-dark .bp6-button.bp6-outlined:active:not(:disabled):not(.bp6-disabled) {
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-primary) var(--md-sys-state-pressed-opacity),
+    transparent
+  );
 }
 
 .bp6-button.bp6-minimal,
@@ -702,8 +792,21 @@ h1.panel-title {
 
 .bp6-button.bp6-minimal:hover:not(:disabled):not(.bp6-disabled),
 .bp6-dark .bp6-button.bp6-minimal:hover:not(:disabled):not(.bp6-disabled) {
-  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 9%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-hover-opacity),
+    transparent
+  );
   color: var(--md-sys-color-on-surface);
+}
+
+.bp6-button.bp6-minimal:active:not(:disabled):not(.bp6-disabled),
+.bp6-dark .bp6-button.bp6-minimal:active:not(:disabled):not(.bp6-disabled) {
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-pressed-opacity),
+    transparent
+  );
 }
 
 .bp6-button.bp6-minimal.bp6-active,
@@ -745,6 +848,14 @@ h1.panel-title {
 :is(body, body.bp6-dark)
   .bp6-button.bp6-intent-primary:not(.bp6-minimal):not(.bp6-outlined):hover:not(:disabled) {
   background-color: var(--bp-intent-primary-hover);
+  background-image: none;
+  box-shadow: var(--md-sys-elevation-1);
+  color: var(--md-sys-color-on-primary);
+}
+
+:is(body, body.bp6-dark)
+  .bp6-button.bp6-intent-primary:not(.bp6-minimal):not(.bp6-outlined):active:not(:disabled) {
+  background-color: var(--bp-intent-primary-active);
   background-image: none;
   box-shadow: none;
   color: var(--md-sys-color-on-primary);
@@ -830,30 +941,44 @@ h1.panel-title {
   border-color: color-mix(in srgb, var(--warn) 55%, var(--rule));
 }
 
+/* M3 Top App Bar Standard Icon Buttons (borderless 40x40 circular state layers) */
 :is(body, body.bp6-dark) .shell-top .bp6-button.bp6-minimal {
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 8px;
   border-radius: var(--md-sys-shape-corner-full);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 0;
 }
 
 :is(body, body.bp6-dark) .shell-top .bp6-button.bp6-minimal:hover:not(:disabled) {
-  border-color: var(--md-sys-color-outline);
-  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-hover-opacity),
+    transparent
+  );
 }
 
+:is(body, body.bp6-dark) .shell-top .bp6-button.bp6-minimal:active:not(:disabled) {
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-pressed-opacity),
+    transparent
+  );
+}
+
+/* Official M3 Extended FAB (56dp height, 16dp large corner radius, Level 3 elevation) */
 :is(body, body.bp6-dark) .bp6-button.m3-fab:not(.bp6-minimal):not(.bp6-outlined) {
-  height: 52px;
-  min-height: 52px;
+  height: 56px;
+  min-height: 56px;
   padding: 0 22px 0 18px;
-  border-radius: 18px;
+  border-radius: var(--md-sys-shape-corner-large);
   background-color: var(--md-sys-color-primary);
   color: var(--md-sys-color-on-primary);
   box-shadow: var(--md-sys-elevation-3);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--md-sys-typescale-label-large-size);
   letter-spacing: 0.005em;
-  gap: 8px;
+  gap: 10px;
   transition:
     background-color var(--md-sys-motion-standard),
     box-shadow var(--md-sys-motion-standard),
@@ -873,6 +998,7 @@ h1.panel-title {
 }
 
 :is(body, body.bp6-dark) .bp6-button.m3-fab:not(.bp6-minimal):not(.bp6-outlined):active {
+  background-color: var(--bp-intent-primary-active);
   transform: translateY(0);
 }
 
@@ -886,11 +1012,11 @@ h1.panel-title {
 .bp6-button.bp6-disabled,
 .bp6-dark .bp6-button:disabled,
 .bp6-dark .bp6-button.bp6-disabled {
-  opacity: 0.42;
+  opacity: 0.38;
   cursor: not-allowed;
 }
 
-/* M3 Segmented Button Groups & Segmented Controls */
+/* M3 Outlined Segmented Buttons (full-pill outline, divided segments, secondary-container selection) */
 .bp6-button-group {
   gap: 4px;
 }
@@ -900,30 +1026,40 @@ h1.panel-title {
 }
 
 :is(body, body.bp6-dark) .bp6-segmented-control {
-  background-color: var(--md-sys-color-surface-container-low);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: transparent;
+  border: 1px solid var(--md-sys-color-outline);
   border-radius: var(--md-sys-shape-corner-full);
-  padding: 3px;
-  gap: 2px;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+:is(body, body.bp6-dark) .bp6-segmented-control > .bp6-button {
+  border-radius: 0;
+  border: 0;
+  min-height: 32px;
+  padding: 4px 14px;
+}
+
+:is(body, body.bp6-dark) .bp6-segmented-control > .bp6-button + .bp6-button {
+  border-left: 1px solid var(--md-sys-color-outline);
 }
 
 :is(body, body.bp6-dark) .bp6-segmented-control > .bp6-button.bp6-minimal {
-  border-radius: var(--md-sys-shape-corner-full);
-  min-height: 28px;
-  padding: 3px 12px;
-  color: var(--md-sys-color-on-surface-variant);
+  color: var(--md-sys-color-on-surface);
   background-color: transparent;
 }
 
 :is(body, body.bp6-dark) .bp6-segmented-control > .bp6-button.bp6-minimal:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-hover-opacity),
+    transparent
+  );
   color: var(--md-sys-color-on-surface);
 }
 
 :is(body, body.bp6-dark) .bp6-segmented-control > .bp6-button:not(.bp6-minimal) {
-  border-radius: var(--md-sys-shape-corner-full);
-  min-height: 28px;
-  padding: 3px 12px;
   background-color: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
   font-weight: 600;
@@ -964,17 +1100,17 @@ h1.panel-title {
   color: var(--md-sys-color-on-secondary-container);
 }
 
-/* M3 Outlined Text Fields & Selects */
+/* Official M3 Outlined Text Fields & Selects (4px extra-small corner, 1px outline, 2px primary focus) */
 .bp6-input,
 .bp6-dark .bp6-input,
 .bp6-html-select select,
 .bp6-dark .bp6-html-select select {
-  border-radius: var(--md-sys-shape-corner-small);
+  border-radius: var(--md-sys-shape-corner-extra-small);
   background-color: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface);
-  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 13.5px;
   transition:
     box-shadow var(--md-sys-motion-standard),
     background-color var(--md-sys-motion-standard);
@@ -984,7 +1120,7 @@ h1.panel-title {
 .bp6-dark .bp6-input:hover,
 .bp6-html-select select:hover,
 .bp6-dark .bp6-html-select select:hover {
-  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-on-surface);
 }
 
 .bp6-input:focus,
@@ -992,7 +1128,7 @@ h1.panel-title {
 .bp6-html-select select:focus,
 .bp6-dark .bp6-html-select select:focus {
   box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
-  background-color: var(--panel);
+  background-color: var(--md-sys-color-surface);
   outline: none;
 }
 
@@ -1004,7 +1140,7 @@ h1.panel-title {
 
 .bp6-form-group label.bp6-label,
 .bp6-dark .bp6-form-group label.bp6-label {
-  font-size: 12px;
+  font-size: var(--md-sys-typescale-label-medium-size);
   font-weight: 500;
   color: var(--md-sys-color-on-surface-variant);
   margin-bottom: 6px;
@@ -1029,23 +1165,23 @@ h1.panel-title {
 /* M3 TextArea, TagInput & FileInput */
 :is(body, body.bp6-dark) .bp6-text-area,
 :is(body, body.bp6-dark) .bp6-tag-input {
-  border-radius: var(--md-sys-shape-corner-small);
+  border-radius: var(--md-sys-shape-corner-extra-small);
   background-color: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface);
-  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
   font-family: var(--font-sans);
 }
 
 :is(body, body.bp6-dark) .bp6-tag-input.bp6-active {
   box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
-  background-color: var(--panel);
+  background-color: var(--md-sys-color-surface);
 }
 
 :is(body, body.bp6-dark) .bp6-file-upload-input {
-  border-radius: var(--md-sys-shape-corner-small);
+  border-radius: var(--md-sys-shape-corner-extra-small);
   background-color: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface-variant);
-  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
 }
 
 :is(body, body.bp6-dark) .bp6-file-upload-input::after {
@@ -1094,23 +1230,37 @@ h1.panel-title {
   background-color: var(--md-sys-color-primary);
 }
 
-/* M3 Switch, Checkbox & Radio (unchecked before checked for clean specificity order) */
+/* Official M3 Switch (outline smaller unselected thumb -> larger on-primary selected thumb), Checkbox & Radio */
 .bp6-control.bp6-switch .bp6-control-indicator,
 .bp6-dark .bp6-control.bp6-switch .bp6-control-indicator {
   border-radius: var(--md-sys-shape-corner-full);
   background-color: var(--md-sys-color-surface-container-highest);
-  box-shadow: inset 0 0 0 1.5px var(--md-sys-color-outline);
+  box-shadow: inset 0 0 0 2px var(--md-sys-color-outline);
+  transition:
+    background-color var(--md-sys-motion-standard),
+    box-shadow var(--md-sys-motion-standard);
+}
+
+.bp6-control.bp6-switch .bp6-control-indicator::before,
+.bp6-dark .bp6-control.bp6-switch .bp6-control-indicator::before {
+  background-color: var(--md-sys-color-outline);
+  box-shadow: none;
+  transform: scale(0.76);
+  transition:
+    transform var(--md-sys-motion-standard),
+    background-color var(--md-sys-motion-standard),
+    left var(--md-sys-motion-standard);
 }
 
 :is(body, body.bp6-dark) .bp6-control.bp6-checkbox .bp6-control-indicator,
 :is(body, body.bp6-dark) .bp6-control.bp6-radio .bp6-control-indicator {
   background-color: transparent;
   background-image: none;
-  box-shadow: inset 0 0 0 1.5px var(--md-sys-color-outline);
+  box-shadow: inset 0 0 0 2px var(--md-sys-color-outline);
 }
 
 :is(body, body.bp6-dark) .bp6-control.bp6-checkbox .bp6-control-indicator {
-  border-radius: 4px;
+  border-radius: var(--md-sys-shape-corner-extra-small);
 }
 
 .bp6-control.bp6-switch input:checked ~ .bp6-control-indicator,
@@ -1122,6 +1272,7 @@ h1.panel-title {
 .bp6-control.bp6-switch input:checked ~ .bp6-control-indicator::before,
 .bp6-dark .bp6-control.bp6-switch input:checked ~ .bp6-control-indicator::before {
   background-color: var(--md-sys-color-on-primary);
+  transform: scale(1);
 }
 
 :is(body, body.bp6-dark) .bp6-control.bp6-checkbox input:checked ~ .bp6-control-indicator,
@@ -1238,15 +1389,16 @@ h1.panel-title {
 .bp6-dark .bp6-dialog-header {
   background-color: transparent;
   box-shadow: none;
-  border-bottom: 1px solid var(--rule);
-  padding: 18px 24px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+  padding: 22px 24px 14px;
   border-radius: 0;
 }
 
 :is(body, body.bp6-dark) .bp6-dialog-header .bp6-heading {
   font-family: var(--font-sans);
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--md-sys-typescale-title-large-size);
+  line-height: var(--md-sys-typescale-title-large-line-height);
+  font-weight: 500;
   color: var(--md-sys-color-on-surface);
 }
 
@@ -1261,7 +1413,11 @@ h1.panel-title {
 .bp6-dark .bp6-dialog-footer {
   background-color: transparent;
   box-shadow: none;
-  padding: 8px 24px 10px;
+  padding: 8px 24px 16px;
+}
+
+.bp6-dialog-footer-actions {
+  gap: 8px;
 }
 
 /* M3 Side Sheets (Drawers) */
@@ -1316,16 +1472,23 @@ h1.panel-title {
   fill-opacity: 1;
 }
 
+/* Official M3 Plain Tooltips (inverse-surface + inverse-on-surface + 4px corner) */
 :is(body, body.bp6-dark) .bp6-tooltip .bp6-popover-content {
-  border-radius: var(--md-sys-shape-corner-small);
-  background-color: var(--md-sys-color-surface-container-highest);
-  color: var(--md-sys-color-on-surface);
-  border: 1px solid var(--rule);
-  font-size: 12px;
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  background-color: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  border: 0;
+  box-shadow: var(--md-sys-elevation-2);
+  font-size: var(--md-sys-typescale-body-small-size);
+  padding: 6px 10px;
 }
 
 :is(body, body.bp6-dark) .bp6-tooltip .bp6-popover-arrow-fill {
-  fill: var(--md-sys-color-surface-container-highest);
+  fill: var(--md-sys-color-inverse-surface);
+}
+
+:is(body, body.bp6-dark) .bp6-tooltip .bp6-popover-arrow-border {
+  fill: var(--md-sys-color-inverse-surface);
 }
 
 /* M3 Command Palette (Omnibar Search View) */
@@ -1334,16 +1497,29 @@ h1.panel-title {
   background-color: var(--md-sys-color-surface-container-high);
   border: 1px solid var(--rule);
   box-shadow: var(--md-sys-elevation-3);
+  max-width: calc(100vw - 24px);
   overflow: hidden;
+}
+
+:is(body, body.bp6-dark) .bp6-omnibar .bp6-input-group {
+  display: flex;
+  align-items: center;
+}
+
+:is(body, body.bp6-dark) .bp6-omnibar .bp6-input-group > .bp6-icon:first-child {
+  top: 50%;
+  left: 18px;
+  margin: 0;
+  transform: translateY(-50%);
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 :is(body, body.bp6-dark) .bp6-omnibar .bp6-input {
   background-color: transparent;
   box-shadow: none;
-  border-bottom: 1px solid var(--rule);
   border-radius: 0;
-  padding: 14px 20px;
-  height: 52px;
+  padding: 14px 20px 14px 48px;
+  height: 54px;
   font-size: 15px;
   color: var(--md-sys-color-on-surface);
 }
@@ -1355,6 +1531,7 @@ h1.panel-title {
 
 :is(body, body.bp6-dark) .bp6-omnibar .bp6-menu {
   background-color: transparent;
+  border-top: 1px solid var(--rule);
   padding: 8px 10px 12px;
   max-height: 360px;
   overflow-y: auto;
@@ -1363,8 +1540,8 @@ h1.panel-title {
 }
 
 :is(body, body.bp6-dark) .bp6-omnibar .bp6-menu-item {
-  border-radius: var(--md-sys-shape-corner-full);
-  padding: 8px 16px;
+  border-radius: var(--md-sys-shape-corner-large);
+  padding: 10px 16px;
   color: var(--md-sys-color-on-surface);
 }
 
@@ -1374,12 +1551,12 @@ h1.panel-title {
   font-weight: 600;
 }
 
-/* M3 Snackbar (Toasts) */
+/* Official M3 Snackbar (Toasts: inverse-surface + 4px extra-small corner + Level 3 elevation) */
 :is(body, body.bp6-dark) .bp6-toast {
-  border-radius: var(--md-sys-shape-corner-medium);
-  background-color: var(--md-sys-color-surface-container-highest);
-  color: var(--md-sys-color-on-surface);
-  border: 1px solid var(--rule);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  background-color: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  border: 0;
   box-shadow: var(--md-sys-elevation-3);
   font-family: var(--font-sans);
 }
@@ -2318,21 +2495,82 @@ body.env-live-page {
   }
 }
 
-@media (max-width: 900px) {
+/* Official M3 Medium Window Size Class (701px–900px): 76px M3 Navigation Rail */
+@media (max-width: 900px) and (min-width: 701px) {
   .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: 76px minmax(0, 1fr);
   }
 
   .shell-side {
+    display: flex;
+    align-items: center;
+    padding: 12px 8px 16px;
+  }
+
+  .drawer-brand {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 0 12px;
+  }
+
+  .drawer-wordmark {
     display: none;
   }
 
-  .shell-top,
-  .shell-main,
-  .shell-foot {
-    grid-column: 1;
+  .shell-side .bp6-menu {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
   }
 
+  .shell-side .drawer-section.bp6-menu-header {
+    width: 36px;
+    margin: 8px 0;
+    padding: 0;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .shell-side .drawer-section > .bp6-heading {
+    display: none;
+  }
+
+  .shell-side .bp6-menu-item {
+    justify-content: center;
+    width: 56px;
+    min-height: 36px;
+    padding: 0;
+    margin-bottom: 4px;
+  }
+
+  .shell-side .bp6-menu-item .bp6-menu-item-icon {
+    margin: 0;
+  }
+
+  .shell-side .bp6-menu-item .bp6-fill,
+  .shell-side .bp6-menu-item .bp6-menu-item-label {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .shell-top {
+    gap: 12px;
+    padding: 0 14px;
+  }
+
+  .shell-top .figure {
+    white-space: nowrap;
+  }
+
+  .shell-top .figure:nth-of-type(3) {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
   .dashboard,
   .markets {
     grid-template-columns: minmax(0, 1fr);

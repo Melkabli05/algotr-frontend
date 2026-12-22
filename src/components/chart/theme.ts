@@ -17,8 +17,6 @@ const BLUE_ORANGE = {
   light: { gain: "#1d6fd6", loss: "#c25e00" },
 };
 
-export const ACCENT = THEME_PALETTE.dark.accent;
-
 export function palette(dark: boolean, colours: Colours) {
   const surface = SURFACES[dark ? "dark" : "light"];
   const pair = colours === "blue" ? BLUE_ORANGE[dark ? "dark" : "light"] : surface;

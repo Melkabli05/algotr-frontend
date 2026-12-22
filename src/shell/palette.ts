@@ -9,7 +9,7 @@ export const THEME_PALETTE = {
     surfaceLow: "#1d1b20",
     panel: "#211f26",
     surfaceHigh: "#2b2930",
-    rule: "#3b3842",
+    rule: "#49454f",
     muted: "#cac4d0",
     ink: "#e6e0e9",
     label: "#36343b",

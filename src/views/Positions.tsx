@@ -103,15 +103,24 @@ function BulkClose({ symbols, onDone }: { symbols: string[]; onDone: () => void 
         <DialogBody>
           <p>Market orders sell all of {symbols.join(", ")}.</p>
           <FormGroup label={`Type ${phrase} to confirm`} labelFor="close-phrase">
-            <InputGroup id="close-phrase" value={typed} onValueChange={setTyped} autoFocus />
+            <InputGroup
+              id="close-phrase"
+              placeholder={phrase}
+              value={typed}
+              onValueChange={setTyped}
+              autoFocus
+            />
           </FormGroup>
           {error ? <Callout intent="danger">{error}</Callout> : null}
         </DialogBody>
         <DialogFooter
           actions={
-            <Button intent="danger" disabled={typed !== phrase} loading={busy} onClick={submit}>
-              Close
-            </Button>
+            <>
+              <Button onClick={() => setOpen(false)}>Cancel</Button>
+              <Button intent="danger" disabled={typed !== phrase} loading={busy} onClick={submit}>
+                Close
+              </Button>
+            </>
           }
         />
       </Dialog>

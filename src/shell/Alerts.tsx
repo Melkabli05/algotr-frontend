@@ -1,5 +1,6 @@
 import { Button, Menu, MenuDivider, MenuItem, PopoverNext } from "@blueprintjs/core";
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { api } from "../api/client";
 import { time } from "../format";
 import { toaster } from "../toaster";
@@ -28,6 +29,7 @@ function seenAt(): number {
 }
 
 export function Alerts() {
+  const navigate = useNavigate();
   const [seen, setSeen] = useState(seenAt);
   const mute = api.useMutation("post", "/alerts/mute");
   const found = api.useQuery(
@@ -100,7 +102,7 @@ export function Alerts() {
             </MenuItem>
           ))}
           <MenuDivider />
-          <MenuItem icon="cog" text="Alert settings" href="/ui/settings" />
+          <MenuItem icon="cog" text="Alert settings" onClick={() => navigate("/settings")} />
         </Menu>
       }
     >

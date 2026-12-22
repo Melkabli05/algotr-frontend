@@ -23,7 +23,7 @@ export function IndicatorSettings({
       isOpen={name != null}
       onClose={onClose}
       title={info ? `${info.label} settings` : "Settings"}
-      style={{ width: 360 }}
+      style={{ width: 360, maxWidth: "calc(100vw - 32px)" }}
     >
       <DialogBody>
         {values.length ? (
@@ -61,6 +61,7 @@ export function IndicatorSettings({
       <DialogFooter
         actions={
           <>
+            <Button onClick={onClose}>Cancel</Button>
             <Button text="Reset" onClick={() => name && onReset(name)} />
             <Button
               intent="primary"

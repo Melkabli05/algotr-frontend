@@ -148,7 +148,12 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
         ? "Duplicate strategy"
         : "New strategy";
   return (
-    <Dialog isOpen onClose={onClose} title={title} style={{ width: 640 }}>
+    <Dialog
+      isOpen
+      onClose={onClose}
+      title={title}
+      style={{ width: 640, maxWidth: "calc(100vw - 32px)" }}
+    >
       <DialogBody>
         {mode.kind === "create" ? (
           <FormGroup label="Start from" labelFor="strategy-template">
@@ -746,13 +751,16 @@ export function DefinitionActions({ name }: { name: string }) {
         </DialogBody>
         <DialogFooter
           actions={
-            <Button
-              intent="danger"
-              loading={archive.isPending}
-              onClick={() => archive.mutate({ params: { path: { name } } })}
-            >
-              Archive
-            </Button>
+            <>
+              <Button onClick={() => setArchiving(false)}>Cancel</Button>
+              <Button
+                intent="danger"
+                loading={archive.isPending}
+                onClick={() => archive.mutate({ params: { path: { name } } })}
+              >
+                Archive
+              </Button>
+            </>
           }
         />
       </Dialog>
@@ -824,6 +832,7 @@ export function VersionHistory({ name }: { name: string }) {
             </HTMLTable>
           ) : null}
         </DialogBody>
+        <DialogFooter actions={<Button onClick={() => setShown(null)}>Close</Button>} />
       </Dialog>
     </section>
   );

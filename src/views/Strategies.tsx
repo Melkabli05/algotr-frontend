@@ -176,13 +176,16 @@ function Pause({ name, config }: { name: string; config: Config }) {
         </DialogBody>
         <DialogFooter
           actions={
-            <Button
-              intent="primary"
-              loading={save.isPending}
-              onClick={() => save.mutate({ body: { ...config, paused: next as never } })}
-            >
-              {paused ? "Resume" : "Pause"}
-            </Button>
+            <>
+              <Button onClick={() => setOpen(false)}>Cancel</Button>
+              <Button
+                intent="primary"
+                loading={save.isPending}
+                onClick={() => save.mutate({ body: { ...config, paused: next as never } })}
+              >
+                {paused ? "Resume" : "Pause"}
+              </Button>
+            </>
           }
         />
       </Dialog>
@@ -424,9 +427,12 @@ function RunNow() {
         </DialogBody>
         <DialogFooter
           actions={
-            <Button intent="primary" loading={run.isPending} onClick={() => run.mutate({})}>
-              Run
-            </Button>
+            <>
+              <Button onClick={() => setAsked(false)}>Cancel</Button>
+              <Button intent="primary" loading={run.isPending} onClick={() => run.mutate({})}>
+                Run
+              </Button>
+            </>
           }
         />
       </Dialog>

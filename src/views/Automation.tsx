@@ -63,31 +63,40 @@ function ReasonDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }
       <DialogBody>
         <p>{ask?.note}</p>
         <FormGroup label="Reason, kept in the audit log" labelFor="automation-reason">
-          <InputGroup id="automation-reason" value={reason} onValueChange={setReason} autoFocus />
+          <InputGroup
+            id="automation-reason"
+            placeholder="Why this change is made"
+            value={reason}
+            onValueChange={setReason}
+            autoFocus
+          />
         </FormGroup>
         {error ? <Callout intent="danger">{detail(error)}</Callout> : null}
       </DialogBody>
       <DialogFooter
         actions={
-          <Button
-            intent={ask?.intent}
-            disabled={reason.trim().length < 3}
-            loading={busy}
-            onClick={async () => {
-              if (!ask) return;
-              setBusy(true);
-              try {
-                await ask.run(reason.trim());
-                close();
-              } catch (found) {
-                setError(found);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {ask?.action}
-          </Button>
+          <>
+            <Button onClick={close}>Cancel</Button>
+            <Button
+              intent={ask?.intent}
+              disabled={reason.trim().length < 3}
+              loading={busy}
+              onClick={async () => {
+                if (!ask) return;
+                setBusy(true);
+                try {
+                  await ask.run(reason.trim());
+                  close();
+                } catch (found) {
+                  setError(found);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {ask?.action}
+            </Button>
+          </>
         }
       />
     </Dialog>

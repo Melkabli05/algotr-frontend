@@ -135,19 +135,22 @@ function ChangeOrder({ order, onClose }: { order: Order | null; onClose: () => v
       </DialogBody>
       <DialogFooter
         actions={
-          <Button
-            intent="primary"
-            disabled={qty == null && price == null}
-            loading={change.isPending}
-            onClick={() =>
-              change.mutate({
-                params: { path: { order_id: order.id } },
-                body: { qty: qty ?? undefined, limit_price: price ?? undefined },
-              })
-            }
-          >
-            Change
-          </Button>
+          <>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button
+              intent="primary"
+              disabled={qty == null && price == null}
+              loading={change.isPending}
+              onClick={() =>
+                change.mutate({
+                  params: { path: { order_id: order.id } },
+                  body: { qty: qty ?? undefined, limit_price: price ?? undefined },
+                })
+              }
+            >
+              Change
+            </Button>
+          </>
         }
       />
     </Dialog>
@@ -177,7 +180,13 @@ function CancelAll({ count }: { count: number }) {
         <DialogBody>
           <p>Stops every iceberg and algorithm order, then cancels every open order.</p>
           <FormGroup label="Type CANCEL ALL to confirm" labelFor="cancel-all">
-            <InputGroup id="cancel-all" value={typed} onValueChange={setTyped} autoFocus />
+            <InputGroup
+              id="cancel-all"
+              placeholder="CANCEL ALL"
+              value={typed}
+              onValueChange={setTyped}
+              autoFocus
+            />
           </FormGroup>
           {cancel.isError ? (
             <Callout intent="danger">The orders could not be canceled</Callout>
@@ -185,14 +194,17 @@ function CancelAll({ count }: { count: number }) {
         </DialogBody>
         <DialogFooter
           actions={
-            <Button
-              intent="danger"
-              disabled={typed !== "CANCEL ALL"}
-              loading={cancel.isPending}
-              onClick={() => cancel.mutate({})}
-            >
-              Cancel all
-            </Button>
+            <>
+              <Button onClick={() => setOpen(false)}>Cancel</Button>
+              <Button
+                intent="danger"
+                disabled={typed !== "CANCEL ALL"}
+                loading={cancel.isPending}
+                onClick={() => cancel.mutate({})}
+              >
+                Cancel all
+              </Button>
+            </>
           }
         />
       </Dialog>
