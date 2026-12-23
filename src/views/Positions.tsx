@@ -23,9 +23,11 @@ import { numClass } from "../components/cells";
 import { Explained, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { aligned, darkGrid, lightGrid } from "../components/Grid";
+import { Loadable } from "../components/Loadable";
 import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
 import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
 import { money, quantity, signedMoney, time, tone } from "../format";
+import { matchesPhrase } from "../forms/validation";
 import { page } from "../glossary";
 import { focusSymbol, useCommand } from "../shell/commands";
 import { EnvChip } from "../shell/EnvChip";
@@ -115,12 +117,35 @@ function BulkClose({ symbols, onDone }: { symbols: string[]; onDone: () => void 
       >
         <DialogBody>
           <p>Market orders sell all of {symbols.join(", ")}.</p>
-          <FormGroup label={`Type ${phrase} to confirm`} labelFor="close-phrase">
+          <FormGroup
+            label={`Type ${phrase} to confirm`}
+            labelFor="close-phrase"
+            intent={
+              typed.trim().length === 0
+                ? "none"
+                : matchesPhrase(typed, phrase)
+                  ? "success"
+                  : "danger"
+            }
+            helperText={
+              matchesPhrase(typed, phrase)
+                ? "Confirmation matches."
+                : "Case-insensitive exact phrase required."
+            }
+          >
             <InputGroup
               id="close-phrase"
               placeholder={phrase}
               value={typed}
+              intent={typed.trim().length > 0 && !matchesPhrase(typed, phrase) ? "danger" : "none"}
               onValueChange={setTyped}
+              inputRef={(el) => {
+                if (el)
+                  el.setAttribute(
+                    "aria-invalid",
+                    typed.trim().length > 0 && !matchesPhrase(typed, phrase) ? "true" : "false",
+                  );
+              }}
               autoFocus
             />
           </FormGroup>
@@ -130,7 +155,12 @@ function BulkClose({ symbols, onDone }: { symbols: string[]; onDone: () => void 
           actions={
             <>
               <Button onClick={() => setOpen(false)}>Cancel</Button>
-              <Button intent="danger" disabled={typed !== phrase} loading={busy} onClick={submit}>
+              <Button
+                intent="danger"
+                disabled={!matchesPhrase(typed, phrase)}
+                loading={busy}
+                onClick={submit}
+              >
                 Close
               </Button>
             </>
@@ -237,61 +267,77 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
           </div>
           <section>
             <h3 className="panel-title">Open lots</h3>
-            <HTMLTable compact striped className="table-full">
-              <thead>
-                <tr>
-                  <Th>Opened</Th>
-                  <Th>Qty</Th>
-                  <Th>Unit cost</Th>
-                  <Th>Basis</Th>
-                  <Th>Wash sale</Th>
-                  <Th>P&L</Th>
-                </tr>
-              </thead>
-              <tbody className="num">
-                {(lots.data ?? []).map((lot) => (
-                  <tr key={lot.id}>
-                    <td>{time(lot.opened)}</td>
-                    <td>{quantity(lot.qty)}</td>
-                    <td>{money(lot.unit_cost)}</td>
-                    <td>{money(lot.basis)}</td>
-                    <td>{lot.wash ? money(lot.wash) : "—"}</td>
-                    <td className={tone(lot.unrealized)}>{signedMoney(lot.unrealized)}</td>
+            <Loadable
+              query={lots}
+              rows={3}
+              isEmpty={(lots.data ?? []).length === 0}
+              empty="No open lots"
+              emptyIcon="layers"
+            >
+              <HTMLTable compact striped className="table-full">
+                <thead>
+                  <tr>
+                    <Th>Opened</Th>
+                    <Th>Qty</Th>
+                    <Th>Unit cost</Th>
+                    <Th>Basis</Th>
+                    <Th>Wash sale</Th>
+                    <Th>P&L</Th>
                   </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
+                </thead>
+                <tbody className="num">
+                  {(lots.data ?? []).map((lot) => (
+                    <tr key={lot.id}>
+                      <td>{time(lot.opened)}</td>
+                      <td>{quantity(lot.qty)}</td>
+                      <td>{money(lot.unit_cost)}</td>
+                      <td>{money(lot.basis)}</td>
+                      <td>{lot.wash ? money(lot.wash) : "—"}</td>
+                      <td className={tone(lot.unrealized)}>{signedMoney(lot.unrealized)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </HTMLTable>
+            </Loadable>
           </section>
           <section>
             <h3 className="panel-title">Trades</h3>
-            <HTMLTable compact striped className="table-full">
-              <thead>
-                <tr>
-                  <Th>Time</Th>
-                  <Th>Side</Th>
-                  <Th>Qty</Th>
-                  <Th>Price</Th>
-                  <Th>Value</Th>
-                  <Th>Fee (coin)</Th>
-                  <Th>Env</Th>
-                </tr>
-              </thead>
-              <tbody className="num">
-                {(fills.data ?? []).map((fill) => (
-                  <tr key={fill.id}>
-                    <td>{time(fill.time)}</td>
-                    <td>{fill.side}</td>
-                    <td>{quantity(fill.qty)}</td>
-                    <td>{money(fill.price)}</td>
-                    <td>{money(fill.value)}</td>
-                    <td>{fill.fee_qty == null ? "—" : quantity(fill.fee_qty)}</td>
-                    <td>
-                      <EnvChip />
-                    </td>
+            <Loadable
+              query={fills}
+              rows={3}
+              isEmpty={(fills.data ?? []).length === 0}
+              empty="No trades recorded"
+              emptyIcon="exchange"
+            >
+              <HTMLTable compact striped className="table-full">
+                <thead>
+                  <tr>
+                    <Th>Time</Th>
+                    <Th>Side</Th>
+                    <Th>Qty</Th>
+                    <Th>Price</Th>
+                    <Th>Value</Th>
+                    <Th>Fee (coin)</Th>
+                    <Th>Env</Th>
                   </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
+                </thead>
+                <tbody className="num">
+                  {(fills.data ?? []).map((fill) => (
+                    <tr key={fill.id}>
+                      <td>{time(fill.time)}</td>
+                      <td>{fill.side}</td>
+                      <td>{quantity(fill.qty)}</td>
+                      <td>{money(fill.price)}</td>
+                      <td>{money(fill.value)}</td>
+                      <td>{fill.fee_qty == null ? "—" : quantity(fill.fee_qty)}</td>
+                      <td>
+                        <EnvChip />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </HTMLTable>
+            </Loadable>
           </section>
           {book.data ? (
             <section>

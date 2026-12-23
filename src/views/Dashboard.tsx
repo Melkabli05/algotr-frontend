@@ -1,7 +1,7 @@
-import { HTMLSelect } from "@blueprintjs/core";
+import { Button, HTMLSelect, SegmentedControl } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useMemo } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
 import {
@@ -17,6 +17,7 @@ import type { Mark, Point } from "../components/EquityChart";
 import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
+import { Loadable } from "../components/Loadable";
 import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
 import {
   computeLiveEquityFromStream,
@@ -29,6 +30,7 @@ import { money, percent, signedMoney, signedPercent, time, tone } from "../forma
 import { page } from "../glossary";
 import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
+import { useTicket } from "../shell/ticket";
 import { useStream } from "../stream/store";
 import { Recovery } from "./Recovery";
 
@@ -227,22 +229,37 @@ export function Feed() {
           aria-label="Event type"
         />
       </div>
-      {events.length === 0 ? <p className="muted">No activity</p> : null}
-      <ul className="feed">
-        {events.map((event) => (
-          <li key={`${event.time}-${event.title}`}>
-            <span className="num muted">{time(event.time)}</span>
-            <span
-              className={
-                event.level === "info" ? undefined : event.level === "error" ? "loss" : "warn-text"
-              }
-            >
-              {event.title}
-              {event.detail ? <span className="muted"> · {event.detail}</span> : null}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <Loadable
+        query={activity}
+        rows={3}
+        isEmpty={events.length === 0}
+        empty={
+          kind === "all"
+            ? "No activity in the last 24 hours"
+            : `No ${kind} events in the last 24 hours`
+        }
+        emptyIcon="timeline-events"
+      >
+        <ul className="feed">
+          {events.map((event) => (
+            <li key={`${event.time}-${event.title}`}>
+              <span className="num muted">{time(event.time)}</span>
+              <span
+                className={
+                  event.level === "info"
+                    ? undefined
+                    : event.level === "error"
+                      ? "loss"
+                      : "warn-text"
+                }
+              >
+                {event.title}
+                {event.detail ? <span className="muted"> · {event.detail}</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Loadable>
     </section>
   );
 }
@@ -297,60 +314,78 @@ function Rail({
   const state = automation.data?.kill_state ?? "normal";
   const loss = lastEquity ? Math.max(0, -dayPl / lastEquity) : 0;
   const running = (overview.data?.strategies ?? []).filter((item) => item.active);
+  const elevated = Boolean(automation.data?.halted) || state !== "normal";
   return (
-    <aside className="stack" aria-label="Live status">
-      <section className="panel">
-        <PanelTitle>Kill switch</PanelTitle>
-        <div className="status-value">
-          <span className={`dot ${STATE_DOT[state] ?? ""}`} aria-hidden />
-          {state[0]?.toUpperCase() + state.slice(1)}
-        </div>
-        {automation.data?.halted ? <p className="loss">{automation.data.halted}</p> : null}
-      </section>
-      <section className="panel">
-        <PanelTitle>Risk use</PanelTitle>
-        <Meter label="Daily loss" value={loss} limit={limits.data?.limits.daily_loss ?? 0.03} />
-        <Meter
-          label="Drawdown"
-          value={automation.data?.book.drawdown ?? 0}
-          limit={automation.data?.config.max_drawdown ?? 0.15}
-        />
-        <Meter label="Gross exposure" value={equity ? invested / equity : 0} limit={1} />
-      </section>
-      <section className="panel">
-        <PanelTitle>Strategies</PanelTitle>
-        {running.length === 0 ? <p className="muted">None running</p> : null}
-        {running.map((item) => {
-          const passed = item.research?.checks.every((check) => check.passed) ?? false;
-          return (
-            <div key={item.spec.name}>
-              <span className={`dot ${passed ? "dot-ok" : "dot-warn"}`} aria-hidden />
-              {item.spec.title}
+    <aside aria-label="Live status">
+      <section className={`panel stack${elevated ? " panel-warn" : ""}`}>
+        <div className="stack-xs">
+          <PanelTitle>Kill switch</PanelTitle>
+          <Loadable query={automation} rows={1}>
+            <div className="status-value">
+              <span className={`dot ${STATE_DOT[state] ?? ""}`} aria-hidden />
+              {state[0]?.toUpperCase() + state.slice(1)}
             </div>
-          );
-        })}
-        {overview.data?.ensemble_active ? (
-          <div>
-            <span className="dot dot-ok" aria-hidden />
-            Agent ensemble
-          </div>
-        ) : null}
-      </section>
-      <section className="panel">
-        <PanelTitle>System</PanelTitle>
-        {(status.data?.checks ?? []).length === 0 ? (
-          <p className="muted m-0">{status.isLoading ? "Loading…" : "No checks reported"}</p>
-        ) : null}
-        {(status.data?.checks ?? []).map((check) => (
-          <div key={check.name} title={check.detail}>
-            <span
-              className={`dot ${check.level === "ok" ? "dot-ok" : check.level === "warn" ? "dot-warn" : "dot-error"}`}
-              aria-hidden
-            />
-            {check.name}
-            <span className="muted"> · {check.detail}</span>
-          </div>
-        ))}
+            {automation.data?.halted ? <p className="loss m-0">{automation.data.halted}</p> : null}
+          </Loadable>
+        </div>
+
+        <div className="m3-rail-divider stack-sm">
+          <PanelTitle>Risk use</PanelTitle>
+          <Meter label="Daily loss" value={loss} limit={limits.data?.limits.daily_loss ?? 0.03} />
+          <Meter
+            label="Drawdown"
+            value={automation.data?.book.drawdown ?? 0}
+            limit={automation.data?.config.max_drawdown ?? 0.15}
+          />
+          <Meter label="Gross exposure" value={equity ? invested / equity : 0} limit={1} />
+        </div>
+
+        <div className="m3-rail-divider stack-xs">
+          <PanelTitle>Strategies</PanelTitle>
+          <Loadable
+            query={overview}
+            rows={2}
+            isEmpty={running.length === 0 && !overview.data?.ensemble_active}
+            empty="None running"
+          >
+            {running.map((item) => {
+              const passed = item.research?.checks.every((check) => check.passed) ?? false;
+              return (
+                <div key={item.spec.name}>
+                  <span className={`dot ${passed ? "dot-ok" : "dot-warn"}`} aria-hidden />
+                  {item.spec.title}
+                </div>
+              );
+            })}
+            {overview.data?.ensemble_active ? (
+              <div>
+                <span className="dot dot-ok" aria-hidden />
+                Agent ensemble
+              </div>
+            ) : null}
+          </Loadable>
+        </div>
+
+        <div className="m3-rail-divider stack-xs">
+          <PanelTitle>System</PanelTitle>
+          <Loadable
+            query={status}
+            rows={2}
+            isEmpty={(status.data?.checks ?? []).length === 0}
+            empty="No checks reported"
+          >
+            {(status.data?.checks ?? []).map((check) => (
+              <div key={check.name} title={check.detail}>
+                <span
+                  className={`dot ${check.level === "ok" ? "dot-ok" : check.level === "warn" ? "dot-warn" : "dot-error"}`}
+                  aria-hidden
+                />
+                {check.name}
+                <span className="muted"> · {check.detail}</span>
+              </div>
+            ))}
+          </Loadable>
+        </div>
       </section>
     </aside>
   );
@@ -359,6 +394,11 @@ function Rail({
 export function Dashboard() {
   const navigate = useNavigate();
   const dark = useDark();
+  const openTicket = useTicket();
+  const [holdingsView, setHoldingsView] = usePref<"pnl" | "positions">(
+    "dashboard-holdings-view",
+    "pnl",
+  );
   const account = api.useQuery("get", "/account", undefined, { refetchInterval: 15_000 });
   const positions = api.useQuery("get", "/positions", undefined, { refetchInterval: 15_000 });
   const orders = api.useQuery("get", "/orders", { params: { query: { limit: 100 } } });
@@ -379,6 +419,7 @@ export function Dashboard() {
   }, [data?.equity, positions.data, stream.quotes, pnlStream.simulated, pnlStream.effectiveEquity]);
 
   const rows = pnlStream.rows;
+  const topRows = useMemo(() => rows.slice(0, 6), [rows]);
   const invested = rows.reduce((sum, row) => sum + Math.abs(row.value), 0);
   const open = (orders.data ?? []).filter((order) => OPEN.includes(order.status)).length;
 
@@ -422,27 +463,63 @@ export function Dashboard() {
             <Figure label="Open orders" value={open} />
           </section>
           <Equity liveEquity={liveEquity} streamConnected={stream.connected} />
-          <PortfolioPnlChart
-            compact
-            items={pnlStream.items}
-            summary={pnlStream.summary}
-            dark={dark}
-            simulated={pnlStream.simulated}
-            paused={pnlStream.paused}
-            onSelectSymbol={(symbol) => navigate("/positions", { state: { symbol } })}
-          />
-          <section className="panel" aria-labelledby="positions-title">
-            <h2 className="panel-title" id="positions-title">
-              Positions
-            </h2>
-            <Grid
-              rows={rows}
-              columns={POSITION_COLUMNS}
-              rowId={(row) => row.symbol}
-              onRow={(row) => navigate("/positions", { state: { symbol: row.symbol } })}
-              empty="No positions"
-              dark={dark}
-            />
+          <section className="panel stack-sm" aria-labelledby="holdings-overview-title">
+            <div className="panel-head">
+              <h2 className="panel-title m-0" id="holdings-overview-title">
+                {holdingsView === "pnl" ? "Portfolio P&L breakdown" : "Top positions"}
+              </h2>
+              <div className="inline-actions">
+                <SegmentedControl
+                  small
+                  aria-label="Holdings view"
+                  value={holdingsView}
+                  onValueChange={(value) => setHoldingsView(value as "pnl" | "positions")}
+                  options={[
+                    { label: "P&L breakdown", value: "pnl" },
+                    { label: `Top positions (${rows.length})`, value: "positions" },
+                  ]}
+                />
+                <Link to="/positions" className="chart-link">
+                  All positions
+                </Link>
+              </div>
+            </div>
+            {holdingsView === "pnl" ? (
+              <PortfolioPnlChart
+                compact
+                embedded
+                items={pnlStream.items}
+                summary={pnlStream.summary}
+                dark={dark}
+                simulated={pnlStream.simulated}
+                paused={pnlStream.paused}
+                onSelectSymbol={(symbol) => navigate("/positions", { state: { symbol } })}
+              />
+            ) : rows.length === 0 ? (
+              <div className="m3-empty-state">
+                <span>No open positions</span>
+                <Button small outlined icon="plus" onClick={() => openTicket()}>
+                  New order
+                </Button>
+              </div>
+            ) : (
+              <>
+                <Grid
+                  rows={topRows}
+                  columns={POSITION_COLUMNS}
+                  rowId={(row) => row.symbol}
+                  onRow={(row) => navigate("/positions", { state: { symbol: row.symbol } })}
+                  empty="No positions"
+                  dark={dark}
+                />
+                {rows.length > topRows.length ? (
+                  <p className="muted m-0">
+                    Showing top {topRows.length} of {rows.length} positions.{" "}
+                    <Link to="/positions">View all positions</Link>
+                  </p>
+                ) : null}
+              </>
+            )}
           </section>
           <Feed />
         </div>

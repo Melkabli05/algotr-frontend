@@ -21,6 +21,7 @@ import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
 import { percent, signedPercent } from "../format";
+import { validateBacktestBounds } from "../forms/validation";
 import { page } from "../glossary";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
@@ -96,15 +97,22 @@ function Form() {
     setEvent(false);
   };
   const count = variantCount(window, chosen.momentum ? top : null);
-  const invalidWindow = window[0] > window[1] || window[2] <= 0;
-  const invalidTop = chosen.momentum && top[0] > top[1];
-  const validationError = invalidWindow
-    ? "Window start must be less than or equal to window end with a positive step."
-    : invalidTop
-      ? "Minimum funds held cannot exceed maximum funds held."
-      : count === 0
-        ? "Adjust sweep bounds so at least one variant runs."
-        : null;
+  const boundsErrors = validateBacktestBounds({
+    years,
+    windowFrom: window[0],
+    windowTo: window[1],
+    windowStep: window[2],
+    topFrom: top[0],
+    topTo: top[1],
+    momentum: "",
+  });
+  const windowError = boundsErrors.windowFrom ?? boundsErrors.windowTo ?? boundsErrors.windowStep;
+  const topError = chosen.momentum ? (boundsErrors.topFrom ?? boundsErrors.topTo) : undefined;
+  const validationError =
+    boundsErrors.years ??
+    windowError ??
+    topError ??
+    (count === 0 ? "Adjust sweep bounds so at least one variant runs." : null);
   const set = (index: number) => (value: number) =>
     setWindow(
       (current) =>
@@ -117,23 +125,32 @@ function Form() {
       <div className="panel-head">
         <PanelTitle>New backtest</PanelTitle>
         <div className="m3-quick-chips">
-          {PRESETS.map((preset) => (
-            <Button
-              key={preset.id}
-              small
-              outlined
-              onClick={() => {
-                setYears(preset.years);
-                setWindow(preset.window);
-                setTop(preset.top);
-              }}
-            >
-              {preset.label}
-            </Button>
-          ))}
+          {PRESETS.map((preset) => {
+            const isPresetActive =
+              years === preset.years &&
+              window[0] === preset.window[0] &&
+              window[1] === preset.window[1] &&
+              window[2] === preset.window[2] &&
+              (!chosen.momentum || (top[0] === preset.top[0] && top[1] === preset.top[1]));
+            return (
+              <Button
+                key={preset.id}
+                small
+                outlined
+                active={isPresetActive}
+                onClick={() => {
+                  setYears(preset.years);
+                  setWindow(preset.window);
+                  setTop(preset.top);
+                }}
+              >
+                {preset.label}
+              </Button>
+            );
+          })}
         </div>
       </div>
-      <div className="form-row">
+      <div className="form-row form-row-top">
         <FormGroup label="Rule" labelFor="bt-family" className="m-0">
           <HTMLSelect
             id="bt-family"
@@ -142,70 +159,134 @@ function Form() {
             options={FAMILIES.map(({ value, label }) => ({ value, label }))}
           />
         </FormGroup>
-        <FormGroup label="Years" labelFor="bt-years" className="m-0">
+        <FormGroup
+          label="Years"
+          labelFor="bt-years"
+          helperText={boundsErrors.years ?? "2–8 years"}
+          intent={boundsErrors.years ? "danger" : "none"}
+          className="m-0"
+        >
           <NumericInput
             id="bt-years"
             min={2}
             max={8}
             value={years}
+            intent={boundsErrors.years ? "danger" : "none"}
+            aria-invalid={Boolean(boundsErrors.years)}
             onValueChange={(value) => Number.isFinite(value) && setYears(value)}
             className="field-xs"
           />
         </FormGroup>
-        <FormGroup label="Window, days: from, to, step" className="m-0">
+        <FormGroup
+          label="Window (days)"
+          helperText={windowError ?? "10–252 days"}
+          intent={windowError ? "danger" : "none"}
+          className="m-0"
+        >
           <div className="inline-actions">
-            <NumericInput
-              aria-label="Window from"
-              min={1}
-              value={window[0]}
-              onValueChange={set(0)}
-              className="field-xs"
-            />
-            <NumericInput
-              aria-label="Window to"
-              min={1}
-              value={window[1]}
-              onValueChange={set(1)}
-              className="field-xs"
-            />
-            <NumericInput
-              aria-label="Window step"
-              min={1}
-              value={window[2]}
-              onValueChange={set(2)}
-              className="field-xs"
-            />
-          </div>
-        </FormGroup>
-        {chosen.momentum ? (
-          <FormGroup label="Funds held: from, to" className="m-0">
-            <div className="inline-actions">
+            <div className="m3-quick-field">
+              <label htmlFor="bt-win-from" className="m3-sublabel">
+                From
+              </label>
               <NumericInput
-                aria-label="Funds from"
-                min={1}
-                max={3}
-                value={top[0]}
-                onValueChange={(v) => Number.isFinite(v) && setTop([v, top[1]])}
-                className="field-xs"
-              />
-              <NumericInput
-                aria-label="Funds to"
-                min={1}
-                max={3}
-                value={top[1]}
-                onValueChange={(v) => Number.isFinite(v) && setTop([top[0], v])}
+                id="bt-win-from"
+                min={10}
+                max={252}
+                value={window[0]}
+                intent={boundsErrors.windowFrom ? "danger" : "none"}
+                aria-invalid={Boolean(boundsErrors.windowFrom)}
+                onValueChange={set(0)}
                 className="field-xs"
               />
             </div>
-          </FormGroup>
-        ) : (
-          <Switch
-            checked={event}
-            onChange={() => setEvent(!event)}
-            label="Verify best in Nautilus"
+            <div className="m3-quick-field">
+              <label htmlFor="bt-win-to" className="m3-sublabel">
+                To
+              </label>
+              <NumericInput
+                id="bt-win-to"
+                min={10}
+                max={252}
+                value={window[1]}
+                intent={boundsErrors.windowTo ? "danger" : "none"}
+                aria-invalid={Boolean(boundsErrors.windowTo)}
+                onValueChange={set(1)}
+                className="field-xs"
+              />
+            </div>
+            <div className="m3-quick-field">
+              <label htmlFor="bt-win-step" className="m3-sublabel">
+                Step
+              </label>
+              <NumericInput
+                id="bt-win-step"
+                min={1}
+                value={window[2]}
+                intent={boundsErrors.windowStep ? "danger" : "none"}
+                aria-invalid={Boolean(boundsErrors.windowStep)}
+                onValueChange={set(2)}
+                className="field-xs"
+              />
+            </div>
+          </div>
+        </FormGroup>
+        {chosen.momentum ? (
+          <FormGroup
+            label="Funds held"
+            helperText={topError ?? "1–3 funds"}
+            intent={topError ? "danger" : "none"}
             className="m-0"
-          />
-        )}
+          >
+            <div className="inline-actions">
+              <div className="m3-quick-field">
+                <label htmlFor="bt-top-from" className="m3-sublabel">
+                  Min
+                </label>
+                <NumericInput
+                  id="bt-top-from"
+                  min={1}
+                  max={3}
+                  value={top[0]}
+                  intent={boundsErrors.topFrom ? "danger" : "none"}
+                  aria-invalid={Boolean(boundsErrors.topFrom)}
+                  onValueChange={(v) => Number.isFinite(v) && setTop([v, top[1]])}
+                  className="field-xs"
+                />
+              </div>
+              <div className="m3-quick-field">
+                <label htmlFor="bt-top-to" className="m3-sublabel">
+                  Max
+                </label>
+                <NumericInput
+                  id="bt-top-to"
+                  min={1}
+                  max={3}
+                  value={top[1]}
+                  intent={boundsErrors.topTo ? "danger" : "none"}
+                  aria-invalid={Boolean(boundsErrors.topTo)}
+                  onValueChange={(v) => Number.isFinite(v) && setTop([top[0], v])}
+                  className="field-xs"
+                />
+              </div>
+            </div>
+          </FormGroup>
+        ) : null}
+      </div>
+      <div className="panel-head">
+        <div>
+          {!chosen.momentum ? (
+            <Switch
+              checked={event}
+              onChange={() => setEvent(!event)}
+              label="Verify best in Nautilus"
+              className="m-0"
+            />
+          ) : (
+            <span className="muted">
+              Every variant counts toward the deflated Sharpe trial count across all strategies.
+            </span>
+          )}
+        </div>
         <Button
           intent="primary"
           icon="play"
@@ -227,13 +308,15 @@ function Form() {
         </Button>
       </div>
       {validationError ? (
-        <Callout intent="warning" compact>
+        <Callout intent="warning" compact role="alert">
           {validationError}
         </Callout>
       ) : null}
-      <p className="muted m-0">
-        Every variant counts toward the deflated Sharpe trial count across all strategies.
-      </p>
+      {!chosen.momentum ? (
+        <p className="muted m-0">
+          Every variant counts toward the deflated Sharpe trial count across all strategies.
+        </p>
+      ) : null}
       {submit.error ? <Callout intent="danger">{detail(submit.error)}</Callout> : null}
     </section>
   );

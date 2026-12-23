@@ -14,6 +14,7 @@ import { Loadable } from "../components/Loadable";
 import { barStart } from "../components/liveBars";
 import { type Focus, PriceChart } from "../components/PriceChart";
 import { money, signedPercent, time } from "../format";
+import { normalizeSymbol } from "../forms/validation";
 import { page } from "../glossary";
 import { focusSymbol, useFocusedSymbol } from "../shell/commands";
 import { usePref } from "../shell/prefs";
@@ -103,34 +104,37 @@ const COINS: ColDef<Coin>[] = [
 function Watchlist({ chosen, onPick }: { chosen: string; onPick: (symbol: string) => void }) {
   const symbols = api.useQuery("get", "/stream/symbols", undefined, { staleTime: 300_000 });
   const { quotes } = useStream();
+  const list = symbols.data ?? [];
   return (
-    <section className="panel">
+    <section className="panel" aria-label="Watchlist">
       <PanelTitle>Watchlist</PanelTitle>
-      <HTMLTable compact interactive className="table-full">
-        <tbody className="num">
-          {(symbols.data ?? []).map((symbol) => {
+      <Loadable
+        query={symbols}
+        rows={5}
+        isEmpty={list.length === 0}
+        empty="No watchlist symbols"
+        emptyIcon="eye-open"
+      >
+        <div className="watchlist-list">
+          {list.map((symbol) => {
             const quote = quotes[symbol];
             const mid = quote ? (quote.bid_price + quote.ask_price) / 2 : null;
+            const active = symbol === chosen;
             return (
-              <tr
+              <button
                 key={symbol}
+                type="button"
+                className={`watchlist-row-btn num${active ? " chosen" : ""}`}
+                aria-pressed={active}
                 onClick={() => onPick(symbol)}
-                className={symbol === chosen ? "chosen" : undefined}
               >
-                <td>{symbol}</td>
-                <td className="num-right">{money(mid)}</td>
-              </tr>
+                <span>{symbol}</span>
+                <span className="num-right">{money(mid)}</span>
+              </button>
             );
           })}
-          {(symbols.data ?? []).length === 0 ? (
-            <tr>
-              <td colSpan={2} className="muted">
-                {symbols.isLoading ? "Loading…" : "No watchlist symbols"}
-              </td>
-            </tr>
-          ) : null}
-        </tbody>
-      </HTMLTable>
+        </div>
+      </Loadable>
     </section>
   );
 }
@@ -150,6 +154,8 @@ function SymbolNews({ symbol }: { symbol: string }) {
     { enabled: stock, retry: false },
   );
   if (!stock) return null;
+  const reasons = verdict.data?.reasons ?? [];
+  const headlines = news.data?.headlines ?? [];
   return (
     <div className="settings-grid">
       <section className="panel stack">
@@ -161,58 +167,60 @@ function SymbolNews({ symbol }: { symbol: string }) {
             </Tag>
           ) : null}
         </div>
-        <HTMLTable compact className="table-full">
-          <tbody>
-            {(verdict.data?.reasons ?? []).map((reason) => (
-              <tr key={reason.check}>
-                <td>{reason.check}</td>
-                <td className={reason.passed ? "gain" : "loss"}>
-                  {reason.passed ? "pass" : "fail"}
-                </td>
-                <td className="muted">{reason.detail}</td>
-              </tr>
-            ))}
-            {(verdict.data?.reasons ?? []).length === 0 ? (
-              <tr>
-                <td colSpan={3} className="muted">
-                  {verdict.isLoading ? "Loading…" : "No scanner verdict"}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </HTMLTable>
+        <Loadable
+          query={verdict}
+          rows={3}
+          isEmpty={reasons.length === 0}
+          empty="No scanner verdict for this symbol"
+          emptyIcon="endorsed"
+        >
+          <HTMLTable compact className="table-full">
+            <tbody>
+              {reasons.map((reason) => (
+                <tr key={reason.check}>
+                  <td>{reason.check}</td>
+                  <td className={reason.passed ? "gain" : "loss"}>
+                    {reason.passed ? "pass" : "fail"}
+                  </td>
+                  <td className="muted">{reason.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </HTMLTable>
+        </Loadable>
       </section>
       <section className="panel stack">
         <PanelTitle>Headlines</PanelTitle>
-        <HTMLTable compact className="table-full">
-          <tbody>
-            {(news.data?.headlines ?? []).slice(0, 10).map((item) => {
-              const score = item.sentiment?.score;
-              return (
-                <tr key={item.id}>
-                  <td className="num muted nowrap">{time(item.time)}</td>
-                  <td>
-                    <a href={item.url ?? undefined} target="_blank" rel="noreferrer">
-                      {item.headline}
-                    </a>
-                  </td>
-                  <td
-                    className={`num ${score == null ? "muted" : score > 0 ? "gain" : score < 0 ? "loss" : "muted"}`}
-                  >
-                    {score == null ? "" : score.toFixed(2)}
-                  </td>
-                </tr>
-              );
-            })}
-            {(news.data?.headlines ?? []).length === 0 ? (
-              <tr>
-                <td colSpan={3} className="muted">
-                  {news.isLoading ? "Loading…" : "No headlines"}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </HTMLTable>
+        <Loadable
+          query={news}
+          rows={3}
+          isEmpty={headlines.length === 0}
+          empty="No headlines for this symbol"
+          emptyIcon="document"
+        >
+          <HTMLTable compact className="table-full">
+            <tbody>
+              {headlines.slice(0, 10).map((item) => {
+                const score = item.sentiment?.score;
+                return (
+                  <tr key={item.id}>
+                    <td className="num muted nowrap">{time(item.time)}</td>
+                    <td>
+                      <a href={item.url ?? undefined} target="_blank" rel="noreferrer">
+                        {item.headline}
+                      </a>
+                    </td>
+                    <td
+                      className={`num ${score == null ? "muted" : score > 0 ? "gain" : score < 0 ? "loss" : "muted"}`}
+                    >
+                      {score == null ? "" : score.toFixed(2)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </HTMLTable>
+        </Loadable>
       </section>
     </div>
   );
@@ -339,13 +347,17 @@ export function Markets() {
               className="grow row"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (typed.trim()) setSymbol(typed.trim().toUpperCase());
+                const clean = normalizeSymbol(typed);
+                if (clean) {
+                  setSymbol(clean);
+                  setTyped(clean);
+                }
               }}
             >
               <InputGroup
                 small
                 leftIcon="search"
-                placeholder="Symbol"
+                placeholder="Symbol (e.g. SPUS, BTC/USD)"
                 aria-label="Symbol"
                 value={typed}
                 onValueChange={setTyped}

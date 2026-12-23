@@ -187,51 +187,59 @@ export function Compliance() {
               Export CSV
             </Button>
           </div>
-          <HTMLTable compact striped className="table-full">
-            <thead>
-              <tr>
-                <Th>Source</Th>
-                <Th>Received</Th>
-                <Th>Impure share</Th>
-                <Th>Owed</Th>
-              </tr>
-            </thead>
-            <tbody className="num">
-              {(statement?.dividends ?? []).map((row) => (
-                <tr key={row.symbol}>
-                  <td>Dividends, {row.symbol}</td>
-                  <td>{money(Number(row.received))}</td>
-                  <td>
-                    {row.ratio == null ? (
-                      <Tag minimal intent="warning">
-                        no ratio
-                      </Tag>
-                    ) : (
-                      percent(Number(row.ratio), 2)
-                    )}
-                  </td>
-                  <td>{row.owed == null ? "—" : money(Number(row.owed))}</td>
+          <Loadable
+            query={purification}
+            rows={4}
+            isEmpty={!statement}
+            empty="No purification statement available"
+            emptyIcon="calculator"
+          >
+            <HTMLTable compact striped className="table-full">
+              <thead>
+                <tr>
+                  <Th>Source</Th>
+                  <Th>Received</Th>
+                  <Th>Impure share</Th>
+                  <Th>Owed</Th>
                 </tr>
-              ))}
-              <tr>
-                <td>Interest received</td>
-                <td>{money(Number(statement?.interest_received ?? 0))}</td>
-                <td>100%</td>
-                <td>{money(Number(statement?.interest_received ?? 0))}</td>
-              </tr>
-              <tr>
-                <Th>Total</Th>
-                <td />
-                <td />
-                <th>{money(Number(statement?.owed ?? 0))}</th>
-              </tr>
-            </tbody>
-          </HTMLTable>
-          {Number(statement?.interest_paid ?? 0) > 0 ? (
-            <Callout intent="warning" compact>
-              {money(Number(statement?.interest_paid))} of interest was paid this year
-            </Callout>
-          ) : null}
+              </thead>
+              <tbody className="num">
+                {(statement?.dividends ?? []).map((row) => (
+                  <tr key={row.symbol}>
+                    <td>Dividends, {row.symbol}</td>
+                    <td>{money(Number(row.received))}</td>
+                    <td>
+                      {row.ratio == null ? (
+                        <Tag minimal intent="warning">
+                          no ratio
+                        </Tag>
+                      ) : (
+                        percent(Number(row.ratio), 2)
+                      )}
+                    </td>
+                    <td>{row.owed == null ? "—" : money(Number(row.owed))}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td>Interest received</td>
+                  <td>{money(Number(statement?.interest_received ?? 0))}</td>
+                  <td>100%</td>
+                  <td>{money(Number(statement?.interest_received ?? 0))}</td>
+                </tr>
+                <tr>
+                  <Th>Total</Th>
+                  <td />
+                  <td />
+                  <th>{money(Number(statement?.owed ?? 0))}</th>
+                </tr>
+              </tbody>
+            </HTMLTable>
+            {Number(statement?.interest_paid ?? 0) > 0 ? (
+              <Callout intent="warning" compact>
+                {money(Number(statement?.interest_paid))} of interest was paid this year
+              </Callout>
+            ) : null}
+          </Loadable>
         </section>
         <section className="panel stack">
           <div className="panel-head">
@@ -257,8 +265,13 @@ export function Compliance() {
               Export CSV
             </Button>
           </div>
-          {washes.length === 0 ? <p className="muted">No wash sales</p> : null}
-          {washes.length ? (
+          <Loadable
+            query={realized}
+            rows={3}
+            isEmpty={washes.length === 0}
+            empty="No wash sales"
+            emptyIcon="endorsed"
+          >
             <HTMLTable compact striped className="table-full">
               <thead>
                 <tr>
@@ -281,7 +294,7 @@ export function Compliance() {
                 ))}
               </tbody>
             </HTMLTable>
-          ) : null}
+          </Loadable>
           <p className="muted m-0">
             The disallowed loss is added to the basis of the shares bought back; their lots show it
             under Wash sale.

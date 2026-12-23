@@ -106,14 +106,16 @@ export function Sidebar({
 
   const renderItem = (item: NavItem) => {
     const badge = badges[item.path];
+    const active = isActivePath(item.path, pathname);
     return (
       <MenuItem
         key={item.path}
         icon={item.icon}
         text={item.label}
         aria-label={item.label}
+        aria-current={active ? "page" : undefined}
         htmlTitle={page(item.label) ?? item.label}
-        active={isActivePath(item.path, pathname)}
+        active={active}
         onClick={() => {
           navigate(item.path);
           setSheetOpen(false);

@@ -20,6 +20,13 @@ import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { useDebounced } from "../debounce";
 import { money, percent, quantity, time } from "../format";
+import {
+  matchesPhrase,
+  normalizeSymbol,
+  type OrderFieldInput,
+  orderSummaryText,
+  validateOrderFields,
+} from "../forms/validation";
 import { useEnv } from "../shell/env";
 import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
@@ -85,12 +92,13 @@ export interface Form {
 }
 
 export function requestOf(form: Form): Request {
-  const crypto = form.symbol.includes("/");
+  const cleanSymbol = normalizeSymbol(form.symbol);
+  const crypto = cleanSymbol.includes("/");
   const exits = form.exits ?? "simple";
   const priced = (kinds: Kind[], value: number | null | undefined) =>
     kinds.includes(form.kind) ? (value ?? null) : null;
   return {
-    symbol: form.symbol.trim().toUpperCase(),
+    symbol: cleanSymbol,
     side: form.side,
     type: form.kind,
     qty: form.qty,
@@ -111,7 +119,7 @@ export function algoOf(
 ): AlgoRequest {
   return {
     algo: route,
-    symbol: form.symbol.trim().toUpperCase(),
+    symbol: normalizeSymbol(form.symbol),
     side: form.side,
     qty: form.qty,
     duration: plan.duration,
@@ -126,22 +134,40 @@ function Price({
   id,
   label,
   value,
+  error,
   onChange,
+  onBlur,
 }: {
   id: string;
   label: string;
   value: number | null;
+  error?: string;
   onChange: (value: number | null) => void;
+  onBlur?: () => void;
 }) {
+  const errId = `${id}-err`;
   return (
-    <FormGroup label={label} labelFor={id}>
+    <FormGroup
+      label={label}
+      labelFor={id}
+      intent={error ? "danger" : "none"}
+      helperText={error ? <span id={errId}>{error}</span> : undefined}
+    >
       <NumericInput
         id={id}
         fill
         min={0}
         minorStepSize={0.0001}
         placeholder={label}
+        intent={error ? "danger" : "none"}
         value={value ?? ""}
+        inputRef={(el) => {
+          if (!el) return;
+          el.setAttribute("aria-invalid", error ? "true" : "false");
+          if (error) el.setAttribute("aria-describedby", errId);
+          else el.removeAttribute("aria-describedby");
+        }}
+        onBlur={onBlur}
         onValueChange={(next) => onChange(Number.isFinite(next) ? next : null)}
       />
     </FormGroup>
@@ -292,7 +318,8 @@ export function OrderTicket({
   initial?: TicketStart;
 }) {
   const phone = usePhone();
-  const [symbol, setSymbol] = useState(initial?.symbol ?? "SPUS");
+  const [savedSymbol, setSavedSymbol] = usePref<string>("ticket-symbol", "SPUS");
+  const [symbol, setSymbol] = useState(initial?.symbol ?? savedSymbol);
   const [side, setSide] = useState<"buy" | "sell">(initial?.side ?? "buy");
   const [route, setRoute] = usePref<Route>("ticket-route", "direct");
   const [kind, setKind] = usePref<Kind>("ticket-kind", "limit");
@@ -309,8 +336,12 @@ export function OrderTicket({
   const [slices, setSlices] = useState(6);
   const [aversion, setAversion] = useState(1);
   const [typed, setTyped] = useState("");
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
   const env = useEnv();
   const live = env !== "paper";
+
+  const markTouched = (field: string) =>
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
 
   const symbolsQuery = api.useQuery("get", "/stream/symbols", undefined, {
     enabled: isOpen,
@@ -328,7 +359,7 @@ export function OrderTicket({
     return Array.from(set).sort();
   }, [symbolsQuery.data, positionsQuery.data]);
 
-  const normalizedSymbol = symbol.trim().toUpperCase();
+  const normalizedSymbol = normalizeSymbol(symbol);
   const heldPosition = useMemo(
     () =>
       (positionsQuery.data ?? []).find(
@@ -339,7 +370,7 @@ export function OrderTicket({
 
   useEffect(() => {
     if (!initial) return;
-    if (initial.symbol) setSymbol(initial.symbol);
+    if (initial.symbol) setSymbol(normalizeSymbol(initial.symbol));
     if (initial.side) setSide(initial.side);
     if (initial.price != null) {
       setRoute("direct");
@@ -348,6 +379,7 @@ export function OrderTicket({
     } else setLimit(null);
     if (initial.qty != null) setQty(initial.qty);
     if (initial.route) setRoute(initial.route);
+    setTouched({});
   }, [initial, setKind, setRoute]);
 
   const client = useQueryClient();
@@ -375,8 +407,70 @@ export function OrderTicket({
       : kind === "market"
         ? "market"
         : "limit";
+
+  const fieldInput = useMemo<OrderFieldInput>(
+    () => ({
+      symbol,
+      side,
+      type: shownKind,
+      kind:
+        route === "iceberg"
+          ? "iceberg"
+          : route === "twap"
+            ? "twap"
+            : route === "vwap"
+              ? "vwap"
+              : direct && exits === "bracket"
+                ? "bracket"
+                : "standard",
+      qty: Number.isFinite(qty) ? String(qty) : "",
+      limit: limit == null ? "" : String(limit),
+      stop: stop == null ? "" : String(stop),
+      trail: trail == null ? "" : String(trail),
+      trailUnit: "pct",
+      takeProfit: takeProfit == null ? "" : String(takeProfit),
+      stopLoss: stopLoss == null ? "" : String(stopLoss),
+      display: Number.isFinite(display) ? String(display) : "",
+      live,
+      typedConfirm: typed,
+      referencePrice: touch,
+    }),
+    [
+      symbol,
+      side,
+      shownKind,
+      route,
+      direct,
+      exits,
+      qty,
+      limit,
+      stop,
+      trail,
+      takeProfit,
+      stopLoss,
+      display,
+      live,
+      typed,
+      touch,
+    ],
+  );
+
+  const errors = useMemo(() => validateOrderFields(fieldInput), [fieldInput]);
+  const summary = useMemo(() => orderSummaryText(fieldInput), [fieldInput]);
+
+  const symbolError = touched.symbol || !symbol.trim() ? errors.symbol : undefined;
+  const qtyError = touched.qty || qty <= 0 ? errors.qty : undefined;
+  const limitError = touched.limit ? errors.limit : undefined;
+  const stopError = touched.stop ? errors.stop : undefined;
+  const trailError = touched.trail ? errors.trail : undefined;
+  const displayError =
+    touched.display || (route === "iceberg" && display > qty) ? errors.display : undefined;
+  const tpError = touched.takeProfit ? errors.takeProfit : undefined;
+  const slError = touched.stopLoss ? errors.stopLoss : undefined;
+  const hasFieldErrors = Object.keys(errors).filter((key) => key !== "confirm").length > 0;
+
   const form: Form = {
-    symbol,
+    symbol: normalizedSymbol,
     side,
     kind: shownKind,
     qty,
@@ -390,7 +484,7 @@ export function OrderTicket({
   };
   const request = requestOf(form);
   const pending = useDebounced(request);
-  const ready = isOpen && pending.symbol.length > 0 && pending.qty > 0;
+  const ready = isOpen && pending.symbol.length > 0 && pending.qty > 0 && !hasFieldErrors;
   const check = api.useQuery(
     "post",
     "/orders/check",
@@ -412,6 +506,7 @@ export function OrderTicket({
   };
   const done = {
     onSuccess: () => {
+      if (request.symbol) setSavedSymbol(request.symbol);
       void invalidateTrading(client);
       void notifySuccess(
         `${side === "buy" ? "Buy" : "Sell"} ${quantity(qty)} ${request.symbol} submitted`,
@@ -420,14 +515,14 @@ export function OrderTicket({
       onClose();
     },
   };
-  const confirmed =
-    !live || typed.trim() === String(qty) || typed.trim().toUpperCase() === "CONFIRM";
+  const confirmed = !live || matchesPhrase(typed, "CONFIRM") || matchesPhrase(typed, String(qty));
   const place = api.useMutation("post", "/orders", done);
   const placeIceberg = api.useMutation("post", "/orders/iceberg", done);
   const placeAlgo = api.useMutation("post", "/orders/algo", done);
   const placing = place.isPending || placeIceberg.isPending || placeAlgo.isPending;
   const failed = place.error ?? placeIceberg.error ?? placeAlgo.error;
   const submit = () => {
+    if (request.symbol) setSavedSymbol(request.symbol);
     if (route === "iceberg") placeIceberg.mutate({ body: iceberg });
     else if (algo) placeAlgo.mutate({ body: algo });
     else place.mutate({ body: request });
@@ -439,12 +534,34 @@ export function OrderTicket({
     if (!px || px <= 0) return;
     const raw = dollars / px;
     setQty(isCrypto ? Number(raw.toFixed(4)) : Math.max(1, Math.floor(raw)));
+    markTouched("qty");
   };
   const applyHeldShare = (share: number) => {
     if (!heldPosition || heldPosition.qty <= 0) return;
     const raw = heldPosition.qty * share;
     setQty(isCrypto ? Number(raw.toFixed(4)) : Math.max(1, Math.floor(raw)));
+    markTouched("qty");
   };
+
+  const disabledReason = (() => {
+    if (errors.symbol) return errors.symbol;
+    if (errors.qty) return errors.qty;
+    if (errors.limit) return errors.limit;
+    if (errors.stop) return errors.stop;
+    if (errors.trail) return errors.trail;
+    if (errors.display) return errors.display;
+    if (errors.takeProfit) return errors.takeProfit;
+    if (errors.stopLoss) return errors.stopLoss;
+    if (check.isFetching) return "Running pre-trade risk checks...";
+    if (check.error) return "Pre-trade risk check could not be reached.";
+    if (verdict && !verdict.allowed) return verdict.reason ?? "Order blocked by risk checks.";
+    if (!verdict) return "Waiting for pre-trade check.";
+    if (!confirmed) return errors.confirm ?? `Type ${qty} or CONFIRM to send on live capital.`;
+    return null;
+  })();
+
+  const quickChipsDisabled =
+    !(side === "sell" && heldPosition && heldPosition.qty > 0) && !limit && !touch;
 
   return (
     <Drawer
@@ -470,20 +587,39 @@ export function OrderTicket({
           label="Symbol"
           labelFor="ticket-symbol"
           className="m-0"
+          intent={symbolError ? "danger" : "none"}
           helperText={
-            quote
-              ? `Bid ${money(quote.bid_price)} · Ask ${money(quote.ask_price)}`
-              : heldPosition
-                ? `Held ${quantity(heldPosition.qty)} · Last ${money(heldPosition.current_price)}`
-                : undefined
+            symbolError ? (
+              <span id="ticket-symbol-err">{symbolError}</span>
+            ) : quote ? (
+              `Bid ${money(quote.bid_price)} · Ask ${money(quote.ask_price)}`
+            ) : heldPosition ? (
+              `Held ${quantity(heldPosition.qty)} · Last ${money(heldPosition.current_price)}`
+            ) : (
+              "Stock ticker (SPUS) or crypto pair (BTC/USD)"
+            )
           }
         >
           <InputGroup
             id="ticket-symbol"
             value={symbol}
-            onValueChange={setSymbol}
+            intent={symbolError ? "danger" : "none"}
+            onValueChange={(next) => {
+              setSymbol(next);
+              markTouched("symbol");
+            }}
+            onBlur={() => {
+              markTouched("symbol");
+              const clean = normalizeSymbol(symbol);
+              if (clean !== symbol) setSymbol(clean);
+              if (clean) setSavedSymbol(clean);
+            }}
             inputRef={(el) => {
-              if (el) el.setAttribute("list", "ticket-symbols");
+              if (!el) return;
+              el.setAttribute("list", "ticket-symbols");
+              el.setAttribute("aria-invalid", symbolError ? "true" : "false");
+              if (symbolError) el.setAttribute("aria-describedby", "ticket-symbol-err");
+              else el.removeAttribute("aria-describedby");
             }}
             placeholder="e.g. SPUS or BTC/USD"
             autoFocus
@@ -539,33 +675,97 @@ export function OrderTicket({
         </ControlGroup>
 
         <div className="settings-fields">
-          <FormGroup label="Quantity" labelFor="ticket-qty">
+          <FormGroup
+            label="Quantity"
+            labelFor="ticket-qty"
+            intent={qtyError ? "danger" : "none"}
+            helperText={qtyError ? <span id="ticket-qty-err">{qtyError}</span> : undefined}
+          >
             <NumericInput
               id="ticket-qty"
               fill
               min={0}
               minorStepSize={0.000001}
+              intent={qtyError ? "danger" : "none"}
               value={qty}
-              onValueChange={(value) => setQty(Number.isFinite(value) ? value : 0)}
+              inputRef={(el) => {
+                if (!el) return;
+                el.setAttribute("aria-invalid", qtyError ? "true" : "false");
+                if (qtyError) el.setAttribute("aria-describedby", "ticket-qty-err");
+                else el.removeAttribute("aria-describedby");
+              }}
+              onBlur={() => markTouched("qty")}
+              onValueChange={(value) => {
+                markTouched("qty");
+                setQty(Number.isFinite(value) ? value : 0);
+              }}
             />
           </FormGroup>
           {shownKind === "limit" || shownKind === "stop_limit" ? (
-            <Price id="ticket-limit" label="Limit price" value={limit} onChange={setLimit} />
+            <Price
+              id="ticket-limit"
+              label="Limit price"
+              value={limit}
+              error={limitError}
+              onBlur={() => markTouched("limit")}
+              onChange={(value) => {
+                markTouched("limit");
+                setLimit(value);
+              }}
+            />
           ) : null}
           {shownKind === "stop" || shownKind === "stop_limit" ? (
-            <Price id="ticket-stop" label="Stop price" value={stop} onChange={setStop} />
+            <Price
+              id="ticket-stop"
+              label="Stop price"
+              value={stop}
+              error={stopError}
+              onBlur={() => markTouched("stop")}
+              onChange={(value) => {
+                markTouched("stop");
+                setStop(value);
+              }}
+            />
           ) : null}
           {shownKind === "trailing_stop" ? (
-            <Price id="ticket-trail" label="Trail, %" value={trail} onChange={setTrail} />
+            <Price
+              id="ticket-trail"
+              label="Trail, %"
+              value={trail}
+              error={trailError}
+              onBlur={() => markTouched("trail")}
+              onChange={(value) => {
+                markTouched("trail");
+                setTrail(value);
+              }}
+            />
           ) : null}
           {route === "iceberg" ? (
-            <FormGroup label="Shown at a time" labelFor="ticket-display">
+            <FormGroup
+              label="Shown at a time"
+              labelFor="ticket-display"
+              intent={displayError ? "danger" : "none"}
+              helperText={
+                displayError ? <span id="ticket-display-err">{displayError}</span> : undefined
+              }
+            >
               <NumericInput
                 id="ticket-display"
                 fill
                 min={0}
+                intent={displayError ? "danger" : "none"}
                 value={display}
-                onValueChange={(value) => setDisplay(Number.isFinite(value) ? value : 0)}
+                inputRef={(el) => {
+                  if (!el) return;
+                  el.setAttribute("aria-invalid", displayError ? "true" : "false");
+                  if (displayError) el.setAttribute("aria-describedby", "ticket-display-err");
+                  else el.removeAttribute("aria-describedby");
+                }}
+                onBlur={() => markTouched("display")}
+                onValueChange={(value) => {
+                  markTouched("display");
+                  setDisplay(Number.isFinite(value) ? value : 0);
+                }}
               />
             </FormGroup>
           ) : null}
@@ -607,25 +807,37 @@ export function OrderTicket({
           ) : null}
         </div>
 
-        <div className="m3-quick-chips">
-          <span className="muted">Quick size:</span>
-          {side === "sell" && heldPosition && heldPosition.qty > 0
-            ? SHARE_CHIPS.map((chip) => (
-                <Button key={chip.label} small outlined onClick={() => applyHeldShare(chip.share)}>
-                  {chip.label}
-                </Button>
-              ))
-            : NOTIONAL_CHIPS.map((chip) => (
-                <Button
-                  key={chip.label}
-                  small
-                  outlined
-                  disabled={!limit && !touch}
-                  onClick={() => applyDollars(chip.dollars)}
-                >
-                  {chip.label}
-                </Button>
-              ))}
+        <div className="stack-xs">
+          <div className="m3-quick-chips">
+            <span className="muted">Quick size:</span>
+            {side === "sell" && heldPosition && heldPosition.qty > 0
+              ? SHARE_CHIPS.map((chip) => (
+                  <Button
+                    key={chip.label}
+                    small
+                    outlined
+                    onClick={() => applyHeldShare(chip.share)}
+                  >
+                    {chip.label}
+                  </Button>
+                ))
+              : NOTIONAL_CHIPS.map((chip) => (
+                  <Button
+                    key={chip.label}
+                    small
+                    outlined
+                    disabled={!limit && !touch}
+                    onClick={() => applyDollars(chip.dollars)}
+                  >
+                    {chip.label}
+                  </Button>
+                ))}
+          </div>
+          {quickChipsDisabled ? (
+            <span className="muted">
+              Enter a limit price or wait for a live quote to size by dollars.
+            </span>
+          ) : null}
         </div>
 
         {direct ? (
@@ -644,9 +856,24 @@ export function OrderTicket({
               id="ticket-take"
               label="Take profit"
               value={takeProfit}
-              onChange={setTakeProfit}
+              error={tpError}
+              onBlur={() => markTouched("takeProfit")}
+              onChange={(value) => {
+                markTouched("takeProfit");
+                setTakeProfit(value);
+              }}
             />
-            <Price id="ticket-loss" label="Stop loss" value={stopLoss} onChange={setStopLoss} />
+            <Price
+              id="ticket-loss"
+              label="Stop loss"
+              value={stopLoss}
+              error={slError}
+              onBlur={() => markTouched("stopLoss")}
+              onChange={(value) => {
+                markTouched("stopLoss");
+                setStopLoss(value);
+              }}
+            />
           </div>
         ) : null}
 
@@ -696,34 +923,56 @@ export function OrderTicket({
 
         {live ? (
           <FormGroup
-            label={<span>Type the quantity or CONFIRM</span>}
+            label="Live capital confirmation"
             labelFor="ticket-confirm"
             className="m-0"
+            intent={typed && !confirmed ? "danger" : confirmed ? "success" : "none"}
+            helperText={
+              confirmed
+                ? "Confirmed for live submission."
+                : `Type ${qty} or CONFIRM (case-insensitive) to unlock live order.`
+            }
           >
             <InputGroup
               id="ticket-confirm"
               value={typed}
+              intent={typed && !confirmed ? "danger" : "none"}
               onValueChange={setTyped}
               placeholder={`${qty} or CONFIRM`}
+              inputRef={(el) => {
+                if (el) el.setAttribute("aria-invalid", typed && !confirmed ? "true" : "false");
+              }}
             />
           </FormGroup>
         ) : null}
 
-        <div className="view-head mt-2">
-          <div>{live ? <span className="env env-live env-small">REAL CAPITAL</span> : null}</div>
-          <div className="inline-actions">
-            <Button outlined onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              intent={side === "buy" ? "success" : "danger"}
-              disabled={!verdict?.allowed || !confirmed}
-              loading={placing}
-              onClick={submit}
-            >
-              {side === "buy" ? "Buy" : "Sell"} {request.symbol}
-              {direct ? "" : ` by ${ROUTES.find((item) => item.value === route)?.label}`}
-            </Button>
+        <div className="m3-order-summary" aria-live="polite">
+          <span className="m3-order-summary-label">Order preview</span>
+          <strong className="num">{summary}</strong>
+        </div>
+
+        <div className="stack-xs">
+          {disabledReason ? (
+            <span className="muted" role="status">
+              {disabledReason}
+            </span>
+          ) : null}
+          <div className="view-head">
+            <div>{live ? <span className="env env-live env-small">REAL CAPITAL</span> : null}</div>
+            <div className="inline-actions">
+              <Button outlined onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                intent={side === "buy" ? "success" : "danger"}
+                disabled={hasFieldErrors || !verdict?.allowed || !confirmed}
+                loading={placing}
+                onClick={submit}
+              >
+                {side === "buy" ? "Buy" : "Sell"} {request.symbol || "order"}
+                {direct ? "" : ` by ${ROUTES.find((item) => item.value === route)?.label}`}
+              </Button>
+            </div>
           </div>
         </div>
       </div>

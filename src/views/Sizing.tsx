@@ -56,6 +56,8 @@ function Effect({ symbol, shares, price }: { symbol: string; shares: number; pri
   );
 }
 
+const TARGET_CHIPS = [0, 5, 10, 15, 20];
+
 export function Sizing({
   symbol,
   value,
@@ -74,16 +76,55 @@ export function Sizing({
   const openTicket = useTicket();
   const [target, setTarget] = useState<number | null>(null);
   const [shares, setShares] = useState<number | null>(null);
-  const needed = target == null ? null : sharesFor(target / 100, value, price, equity);
-  const rounded = needed == null ? null : whole ? Math.trunc(needed) : needed;
-  const orderDelta = shares ?? rounded;
+
+  const currentWeightPct = equity > 0 ? (value / equity) * 100 : 0;
+
+  const applyTarget = (next: number | null) => {
+    setTarget(next);
+    if (next == null) {
+      setShares(null);
+      return;
+    }
+    const raw = sharesFor(next / 100, value, price, equity);
+    const synced = whole ? Math.trunc(raw) : Number(raw.toFixed(4));
+    setShares(synced);
+  };
+
+  const applyShares = (next: number | null) => {
+    setShares(next);
+    if (next == null) {
+      setTarget(null);
+      return;
+    }
+    const nextWeight = Math.max(0, weightAfter(next, value, price, equity) * 100);
+    setTarget(Number(nextWeight.toFixed(1)));
+  };
+
+  const orderDelta = shares;
   const orderSymbol =
     symbol.endsWith("USD") && !symbol.includes("/") ? `${symbol.slice(0, -3)}/USD` : symbol;
   return (
     <section className="stack-sm">
-      <h3 className="panel-title m-0">Sizing</h3>
+      <div className="panel-head">
+        <h3 className="panel-title m-0">Sizing</h3>
+        <span className="muted num">
+          Current: {currentWeightPct.toFixed(1)}% ({money(value)})
+        </span>
+      </div>
+      <div className="m3-quick-chips">
+        {TARGET_CHIPS.map((pct) => (
+          <Button key={pct} small outlined active={target === pct} onClick={() => applyTarget(pct)}>
+            {pct === 0 ? "0% Close" : `${pct}%`}
+          </Button>
+        ))}
+      </div>
       <div className="settings-fields">
-        <FormGroup label="Target weight" labelInfo="%" labelFor="size-target">
+        <FormGroup
+          label="Target weight"
+          labelInfo="%"
+          labelFor="size-target"
+          helperText="Updates shares automatically"
+        >
           <NumericInput
             id="size-target"
             small
@@ -91,30 +132,46 @@ export function Sizing({
             min={0}
             max={100}
             value={target ?? ""}
-            onValueChange={(next) => setTarget(Number.isFinite(next) ? next : null)}
+            onValueChange={(next, raw) => {
+              if (!raw.trim()) {
+                applyTarget(null);
+                return;
+              }
+              if (Number.isFinite(next)) applyTarget(next);
+            }}
           />
         </FormGroup>
-        <FormGroup label="Or shares to add" labelInfo="negative sells" labelFor="size-shares">
+        <FormGroup
+          label="Shares to trade"
+          labelInfo="negative sells"
+          labelFor="size-shares"
+          helperText="Updates target weight automatically"
+        >
           <NumericInput
             id="size-shares"
             small
             fill
             value={shares ?? ""}
-            onValueChange={(next) => setShares(Number.isFinite(next) ? next : null)}
+            onValueChange={(next, raw) => {
+              if (!raw.trim()) {
+                applyShares(null);
+                return;
+              }
+              if (Number.isFinite(next)) applyShares(next);
+            }}
           />
         </FormGroup>
       </div>
-      {rounded != null ? (
-        <p className="num m-0">
-          To reach {target}% of the account, {rounded >= 0 ? "buy" : "sell"}{" "}
-          {quantity(Math.abs(rounded))} {symbol} (about {money(Math.abs(rounded) * price)}).
+      {orderDelta != null && orderDelta === 0 ? (
+        <p className="muted num m-0">
+          Already at {target ?? currentWeightPct.toFixed(1)}% of the account — no trade needed.
         </p>
       ) : null}
-      {shares != null ? (
+      {orderDelta != null && orderDelta !== 0 ? (
         <p className="num m-0">
-          {shares >= 0 ? "Buying" : "Selling"} {quantity(Math.abs(shares))} makes {symbol}{" "}
-          {percent(weightAfter(shares, value, price, equity), 1)} of the account (about{" "}
-          {money(Math.abs(shares) * price)}).
+          {orderDelta > 0 ? "Buy" : "Sell"} {quantity(Math.abs(orderDelta))} {symbol} (about{" "}
+          {money(Math.abs(orderDelta) * price)}) to reach{" "}
+          {percent(weightAfter(orderDelta, value, price, equity), 1)} of the account.
         </p>
       ) : null}
       {orderDelta != null && orderDelta !== 0 ? (
@@ -137,7 +194,9 @@ export function Sizing({
           </Button>
         </div>
       ) : null}
-      {shares ? <Effect symbol={symbol} shares={shares} price={price} /> : null}
+      {orderDelta != null && orderDelta !== 0 ? (
+        <Effect symbol={symbol} shares={orderDelta} price={price} />
+      ) : null}
       <span className="muted">
         At {money(price)} and an account of {money(equity)}.
       </span>

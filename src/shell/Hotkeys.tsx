@@ -207,21 +207,29 @@ export function Hotkeys() {
     [typed, symbol, navigate, ticket],
   );
   return (
-    <Omnibar<Action>
-      isOpen={palette}
-      items={actions}
-      onQueryChange={setQuery}
-      itemRenderer={renderAction}
-      itemPredicate={matches}
-      onItemSelect={(action) => {
-        setPalette(false);
-        setQuery("");
-        action.run();
-      }}
-      onClose={() => setPalette(false)}
-      inputProps={INPUT}
-      resetOnSelect
-      noResults={NO_RESULTS}
-    />
+    <>
+      <Omnibar<Action>
+        isOpen={palette}
+        items={actions}
+        onQueryChange={setQuery}
+        itemRenderer={renderAction}
+        itemPredicate={matches}
+        onItemSelect={(action) => {
+          setPalette(false);
+          setQuery("");
+          action.run();
+        }}
+        onClose={() => setPalette(false)}
+        inputProps={INPUT}
+        resetOnSelect
+        noResults={NO_RESULTS}
+      />
+      {armed ? (
+        <div className="m3-chord-hint" role="status" aria-live="polite">
+          <strong>Go to:</strong> d Dashboard · m Markets · p Positions · o Orders · r Risk · t Book
+          · s Settings
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -1,9 +1,10 @@
-import { SegmentedControl } from "@blueprintjs/core";
+import { Icon, SegmentedControl } from "@blueprintjs/core";
 import { useState } from "react";
 import { api } from "../api/client";
 import { Chart } from "../components/Chart";
 import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
+import { Loadable } from "../components/Loadable";
 import { money, quantity, time } from "../format";
 import { page } from "../glossary";
 import { themePalette } from "../shell/palette";
@@ -23,10 +24,21 @@ export function cumulative(levels: { price: number; size: number }[]): [number, 
   });
 }
 
-function lean(value: number | null | undefined): string {
-  if (value == null) return "—";
-  const arrow = value > 0.3 ? "▲" : value < -0.3 ? "▼" : "◆";
-  return `${arrow} ${value >= 0 ? "+" : ""}${value.toFixed(2)}`;
+function LeanValue({ value }: { value: number | null | undefined }) {
+  if (value == null) return <>—</>;
+  const icon = value > 0.3 ? "caret-up" : value < -0.3 ? "caret-down" : "dot";
+  const toneClass = value > 0.3 ? "gain" : value < -0.3 ? "loss" : "muted";
+  const label = value > 0.3 ? "Bid-heavy" : value < -0.3 ? "Ask-heavy" : "Balanced";
+  return (
+    <span className="inline-actions">
+      <Icon icon={icon} size={14} className={toneClass} aria-hidden />
+      <span className="sr-only">{label} </span>
+      <span>
+        {value >= 0 ? "+" : ""}
+        {value.toFixed(2)}
+      </span>
+    </span>
+  );
 }
 
 export function OrderBook() {
@@ -82,105 +94,112 @@ export function OrderBook() {
           options={DEPTHS.map((value) => ({ label: `${value} levels`, value: String(value) }))}
         />
       </div>
-      {!book ? (
-        <section className="panel stack-sm">
-          <p className="m-0 font-medium">
-            {symbols.length ? "Loading order book…" : "No books followed"}
-          </p>
-          <p className="muted m-0">
-            Alpaca has books for coins only; a stock has one best bid and ask.
-          </p>
-        </section>
-      ) : (
-        <div className="book-grid">
-          <section className="panel">
-            <PanelTitle>Depth</PanelTitle>
-            <Chart
-              label={`Cumulative depth of ${symbol}`}
-              height={360}
-              option={{
-                tooltip: { trigger: "axis" },
-                xAxis: {
-                  type: "value",
-                  scale: true,
-                  axisLabel: { formatter: (value: number) => value.toFixed(0) },
-                },
-                yAxis: { type: "value" },
-                series: [
-                  {
-                    type: "line",
-                    step: "end",
-                    data: cumulative(book.bids),
-                    areaStyle: { opacity: 0.2 },
-                    color: colors.gain,
-                    symbol: "none",
-                    name: "Bids",
-                  },
-                  {
-                    type: "line",
-                    step: "start",
-                    data: cumulative(book.asks),
-                    areaStyle: { opacity: 0.2 },
-                    color: colors.loss,
-                    symbol: "none",
-                    name: "Asks",
-                  },
-                ],
-              }}
-            />
-          </section>
-          <section className="panel">
-            <PanelTitle>Ladder</PanelTitle>
-            <QuickOrder symbols={symbols} mid={book.mid} key={symbol} />
-            <p className="muted my-1">
-              Click a price or size for a ticket at that level; drag across depth bars for a TWAP;
-              drag your order to move it; right-click for more.
-            </p>
-            <Ladder
-              symbol={symbol}
-              asks={book.asks}
-              bids={book.bids}
-              mid={book.mid}
-              spread={book.spread_bps}
-            />
-          </section>
-          <section className="panel stack">
-            <PanelTitle>Metrics</PanelTitle>
-            {book.imbalance_levels.map((item) => (
-              <Figure
-                key={item.depth}
-                label={`Imbalance, ${item.depth} levels`}
-                value={lean(item.value)}
-              />
-            ))}
-            <Figure
-              label="Order flow, 1 minute"
-              value={book.flow ? book.flow.ofi_60.toFixed(3) : "—"}
-            />
-            <Figure label="Order flow, 5 minutes" value={ofi5.toFixed(3)} />
-            <Figure
-              label="Spread"
-              value={`${money(book.spread)} · ${book.spread_bps.toFixed(2)} bps`}
-              note={book.spread_ratio ? `${book.spread_ratio.toFixed(1)}× usual` : undefined}
-            />
-            <Figure
-              label="Depth within 10 bps"
-              value={
-                book.depth[0]
-                  ? `${quantity(book.depth[0].bid)} / ${quantity(book.depth[0].ask)}`
-                  : "—"
-              }
-            />
-            {trade ? (
-              <Figure
-                label="Last trade"
-                value={`${money(trade.price)} × ${quantity(trade.size)}`}
-                note={time(trade.time)}
-              />
-            ) : null}
-          </section>
-        </div>
-      )}
+      <Loadable
+        query={status}
+        rows={4}
+        isEmpty={symbols.length === 0}
+        empty="No order books followed — Alpaca publishes books for crypto pairs; stocks have a single best bid and ask."
+        emptyIcon="layers"
+      >
+        <Loadable
+          query={view}
+          rows={5}
+          isEmpty={!book}
+          empty="No depth data yet"
+          emptyIcon="layers"
+        >
+          {book ? (
+            <div className="book-grid">
+              <section className="panel">
+                <PanelTitle>Depth</PanelTitle>
+                <Chart
+                  label={`Cumulative depth of ${symbol}`}
+                  height={360}
+                  option={{
+                    tooltip: { trigger: "axis" },
+                    xAxis: {
+                      type: "value",
+                      scale: true,
+                      axisLabel: { formatter: (value: number) => value.toFixed(0) },
+                    },
+                    yAxis: { type: "value" },
+                    series: [
+                      {
+                        type: "line",
+                        step: "end",
+                        data: cumulative(book.bids),
+                        areaStyle: { opacity: 0.2 },
+                        color: colors.gain,
+                        symbol: "none",
+                        name: "Bids",
+                      },
+                      {
+                        type: "line",
+                        step: "start",
+                        data: cumulative(book.asks),
+                        areaStyle: { opacity: 0.2 },
+                        color: colors.loss,
+                        symbol: "none",
+                        name: "Asks",
+                      },
+                    ],
+                  }}
+                />
+              </section>
+              <section className="panel">
+                <PanelTitle>Ladder</PanelTitle>
+                <QuickOrder symbols={symbols} mid={book.mid} key={symbol} />
+                <p className="muted my-1">
+                  Click a price or size for a ticket at that level; drag across depth bars for a
+                  TWAP; drag your order to move it; right-click for more.
+                </p>
+                <Ladder
+                  symbol={symbol}
+                  asks={book.asks}
+                  bids={book.bids}
+                  mid={book.mid}
+                  spread={book.spread_bps}
+                />
+              </section>
+              <section className="panel stack">
+                <PanelTitle>Metrics</PanelTitle>
+                {book.imbalance_levels.map((item) => (
+                  <Figure
+                    key={item.depth}
+                    label={`Imbalance, ${item.depth} levels`}
+                    value={<LeanValue value={item.value} />}
+                  />
+                ))}
+                <Figure
+                  label="Order flow, 1 minute"
+                  value={book.flow ? book.flow.ofi_60.toFixed(3) : "—"}
+                />
+                <Figure label="Order flow, 5 minutes" value={ofi5.toFixed(3)} />
+                <Figure
+                  label="Spread"
+                  value={`${money(book.spread)} · ${book.spread_bps.toFixed(2)} bps`}
+                  note={book.spread_ratio ? `${book.spread_ratio.toFixed(1)}× usual` : undefined}
+                />
+                <Figure
+                  label="Depth within 10 bps"
+                  value={
+                    book.depth[0]
+                      ? `${quantity(book.depth[0].bid)} / ${quantity(book.depth[0].ask)}`
+                      : "—"
+                  }
+                />
+                {trade ? (
+                  <Figure
+                    label="Last trade"
+                    value={`${money(trade.price)} × ${quantity(trade.size)}`}
+                    note={time(trade.time)}
+                  />
+                ) : null}
+              </section>
+            </div>
+          ) : null}
+        </Loadable>
+      </Loadable>
       {points.length ? (
         <section className="panel">
           <PanelTitle>Last 30 minutes</PanelTitle>

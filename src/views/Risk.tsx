@@ -1,4 +1,4 @@
-import { HTMLSelect, HTMLTable } from "@blueprintjs/core";
+import { HTMLSelect, HTMLTable, Tag } from "@blueprintjs/core";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
@@ -40,8 +40,11 @@ function KillPanel() {
   const state = automation.data?.kill_state ?? "normal";
   const config = automation.data?.config;
   const at = STEPS.findIndex((step) => step.state === state);
+  const severe = Boolean(automation.data?.halted) || state === "defensive" || state === "flatten";
+  const elevated = state === "watch" || state === "reduce";
+  const panelTone = severe ? " panel-bad" : elevated ? " panel-warn" : "";
   return (
-    <section className="panel">
+    <section className={`panel${panelTone}`}>
       <PanelTitle>Kill switch</PanelTitle>
       <ol className="kill-steps" aria-label="Kill switch steps">
         {STEPS.map((step, index) => {
@@ -129,34 +132,49 @@ export function Risk() {
             </tr>
           </thead>
           <tbody>
-            {data.limits.map((limit) => (
-              <tr key={limit.name}>
-                <td>{limit.name}</td>
-                <td className="num">{limitValue(limit)}</td>
-                <td className="num">{limitThreshold(limit)}</td>
-                <td>
-                  {limit.used == null ? (
-                    <span className="muted">
-                      {limit.scope === "order"
-                        ? "checked on each buy"
-                        : "not enough holdings to measure"}
+            {data.limits.map((limit) => {
+              const nearCap = limit.used != null && limit.used >= 0.9;
+              const atCap = limit.used != null && limit.used >= 1;
+              return (
+                <tr key={limit.name}>
+                  <td>
+                    <span className="inline-actions">
+                      <span>{limit.name}</span>
+                      {nearCap ? (
+                        <Tag minimal intent={atCap ? "danger" : "warning"} icon="warning-sign">
+                          {atCap ? "At cap" : "Near cap"}
+                        </Tag>
+                      ) : null}
                     </span>
-                  ) : (
-                    <meter
-                      className="meter"
-                      aria-label={limit.name}
-                      min={0}
-                      max={1}
-                      low={0.5}
-                      high={0.9}
-                      optimum={0}
-                      value={Math.min(limit.used, 1)}
-                    />
-                  )}
-                </td>
-                <td className="num">{limit.last_triggered ? time(limit.last_triggered) : "—"}</td>
-              </tr>
-            ))}
+                  </td>
+                  <td className={`num${atCap ? " loss" : nearCap ? " warn-text" : ""}`}>
+                    {limitValue(limit)}
+                  </td>
+                  <td className="num">{limitThreshold(limit)}</td>
+                  <td>
+                    {limit.used == null ? (
+                      <span className="muted">
+                        {limit.scope === "order"
+                          ? "checked on each buy"
+                          : "not enough holdings to measure"}
+                      </span>
+                    ) : (
+                      <meter
+                        className="meter"
+                        aria-label={limit.name}
+                        min={0}
+                        max={1}
+                        low={0.5}
+                        high={0.9}
+                        optimum={0}
+                        value={Math.min(limit.used, 1)}
+                      />
+                    )}
+                  </td>
+                  <td className="num">{limit.last_triggered ? time(limit.last_triggered) : "—"}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </HTMLTable>
       </section>

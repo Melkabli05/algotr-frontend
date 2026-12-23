@@ -12,19 +12,23 @@ import {
   NumericInput,
   SegmentedControl,
   Switch,
+  Tab,
+  Tabs,
   Tag,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateSettings } from "../api/invalidation";
 import type { components } from "../api/schema";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
-import { saveZone, time, ZONES, type Zone } from "../format";
+import { money, saveZone, time, ZONES, type Zone } from "../format";
+import { normalizeSymbol, validateRangeNumber, validateWebhookUrl } from "../forms/validation";
 import { page } from "../glossary";
-import { useTimezone } from "../shell/prefs";
+import { usePref, useTimezone } from "../shell/prefs";
 import { type Theme, useThemeControl } from "../shell/theme";
+import { useStream } from "../stream/store";
 import { notifyInfo, notifySuccess, scheduleUndoable } from "../toaster";
 
 type Limits = components["schemas"]["RiskLimits"];
@@ -32,6 +36,9 @@ type Config = components["schemas"]["AutomationConfig"];
 type Sleeve = components["schemas"]["SleeveConfig"];
 type AlertSettings = components["schemas"]["AlertSettings"];
 type Channel = "in_app" | "email" | "webhook";
+type SettingsTab = "trading" | "alerts" | "general";
+
+const DEFAULT_SYMBOLS = ["SPUS", "HLAL", "UMMA", "BTC/USD", "ETH/USD"];
 
 interface Field<T> {
   key: keyof T & string;
@@ -69,6 +76,32 @@ const written = (unit: Field<unknown>["unit"], value: unknown) =>
       : unit === "bps"
         ? `${value} bps`
         : String(value);
+
+function unitLabel(unit: Field<unknown>["unit"]): string {
+  return unit === "percent" ? "%" : unit === "bps" ? "bps" : "";
+}
+
+function fieldError<T extends object>(field: Field<T>, draft: T): string | null {
+  const val = shown(field.unit, Number(draft[field.key]));
+  return validateRangeNumber(val, field.min, field.max, unitLabel(field.unit));
+}
+
+function hasFieldErrors<T extends object>(fields: Field<T>[], draft: T | undefined): boolean {
+  if (!draft) return false;
+  return fields.some((field) => fieldError(field, draft) !== null);
+}
+
+function useUnsavedWarning(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+}
 
 interface Change {
   label: string;
@@ -158,29 +191,48 @@ function NumberFields<T extends object>({
 }) {
   return (
     <div className="settings-fields">
-      {fields.map((field) => (
-        <FormGroup
-          key={field.key}
-          label={field.label}
-          labelFor={field.key}
-          labelInfo={field.unit === "ratio" ? "" : field.unit === "percent" ? "%" : "bps"}
-        >
-          <NumericInput
-            id={field.key}
-            small
-            fill
-            min={field.min}
-            max={field.max}
-            minorStepSize={0.01}
-            stepSize={field.unit === "ratio" ? 0.05 : 1}
-            value={shown(field.unit, Number(draft[field.key]))}
-            onValueChange={(value) =>
-              Number.isFinite(value) &&
-              onChange({ ...draft, [field.key]: stored(field.unit, value) })
+      {fields.map((field) => {
+        const err = fieldError(field, draft);
+        const errId = `${field.key}-err`;
+        return (
+          <FormGroup
+            key={field.key}
+            label={field.label}
+            labelFor={field.key}
+            labelInfo={unitLabel(field.unit)}
+            intent={err ? "danger" : "none"}
+            helperText={
+              err ? (
+                <span id={errId}>{err}</span>
+              ) : (
+                `${field.min}–${field.max}${unitLabel(field.unit) ? ` ${unitLabel(field.unit)}` : ""}`
+              )
             }
-          />
-        </FormGroup>
-      ))}
+          >
+            <NumericInput
+              id={field.key}
+              small
+              fill
+              min={field.min}
+              max={field.max}
+              minorStepSize={0.01}
+              stepSize={field.unit === "ratio" ? 0.05 : 1}
+              intent={err ? "danger" : "none"}
+              value={shown(field.unit, Number(draft[field.key]))}
+              inputRef={(el) => {
+                if (!el) return;
+                el.setAttribute("aria-invalid", err ? "true" : "false");
+                if (err) el.setAttribute("aria-describedby", errId);
+                else el.removeAttribute("aria-describedby");
+              }}
+              onValueChange={(value) =>
+                Number.isFinite(value) &&
+                onChange({ ...draft, [field.key]: stored(field.unit, value) })
+              }
+            />
+          </FormGroup>
+        );
+      })}
     </div>
   );
 }
@@ -190,6 +242,7 @@ function RiskLimits() {
   const limits = api.useQuery("get", "/settings/limits");
   const [draft, setDraft] = useState<Limits>();
   const [confirming, setConfirming] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   useEffect(() => setDraft(limits.data), [limits.data]);
   const save = api.useMutation("put", "/settings/limits", {
     onSuccess: () => {
@@ -202,23 +255,26 @@ function RiskLimits() {
     onSuccess: () => {
       void invalidateSettings(client);
       void notifyInfo("Risk limits restored to defaults");
+      setConfirmReset(false);
       setConfirming(false);
     },
   });
   const found = limits.data && draft ? changes(LIMITS, limits.data, draft) : [];
+  const invalid = hasFieldErrors(LIMITS, draft);
+  useUnsavedWarning(found.length > 0);
   return (
     <section className="panel stack">
       <div className="panel-head">
         <h2 className="panel-title">Risk limits</h2>
         {limits.data && draft ? (
           <div className="inline-actions">
-            <Button small loading={reset.isPending} onClick={() => reset.mutate({})}>
+            <Button small outlined onClick={() => setConfirmReset(true)}>
               Defaults
             </Button>
             <Button
               small
               intent="primary"
-              disabled={!found.length}
+              disabled={!found.length || invalid}
               onClick={() => setConfirming(true)}
             >
               Review changes
@@ -241,6 +297,37 @@ function RiskLimits() {
                 onConfirm={() => save.mutate({ body: draft })}
               />
             ) : null}
+            <Dialog
+              isOpen={confirmReset}
+              onClose={() => setConfirmReset(false)}
+              title="Restore default risk limits"
+            >
+              <DialogBody>
+                <p>
+                  This replaces all custom risk thresholds with the platform defaults and logs the
+                  change in the audit log.
+                </p>
+                {reset.isError ? (
+                  <Callout intent="danger" compact>
+                    {detail(reset.error)}
+                  </Callout>
+                ) : null}
+              </DialogBody>
+              <DialogFooter
+                actions={
+                  <>
+                    <Button onClick={() => setConfirmReset(false)}>Cancel</Button>
+                    <Button
+                      intent="warning"
+                      loading={reset.isPending}
+                      onClick={() => reset.mutate({})}
+                    >
+                      Restore defaults
+                    </Button>
+                  </>
+                }
+              />
+            </Dialog>
           </>
         ) : null}
       </Loadable>
@@ -305,6 +392,10 @@ function Autopilot() {
     variant: "",
     override: false,
   };
+  const sleeveSharePct = shown("percent", sleeve.share ?? 0);
+  const sleeveError = validateRangeNumber(sleeveSharePct, 0, 25, "%");
+  const invalid = hasFieldErrors(AUTOPILOT, draft) || sleeveError !== null;
+  useUnsavedWarning(found.length > 0);
   return (
     <section className="panel stack">
       <div className="panel-head">
@@ -313,7 +404,7 @@ function Autopilot() {
           <Button
             small
             intent="primary"
-            disabled={!found.length}
+            disabled={!found.length || invalid}
             onClick={() => setConfirming(true)}
           >
             Review changes
@@ -378,14 +469,24 @@ function Autopilot() {
                   }
                 />
               </FormGroup>
-              <FormGroup label="Sleeve share" labelFor="share" labelInfo="% of the allocation">
+              <FormGroup
+                label="Sleeve share"
+                labelFor="share"
+                labelInfo="% of allocation"
+                intent={sleeveError ? "danger" : "none"}
+                helperText={sleeveError ?? "0–25 %"}
+              >
                 <NumericInput
                   id="share"
                   small
                   fill
                   min={0}
                   max={25}
-                  value={shown("percent", sleeve.share ?? 0)}
+                  intent={sleeveError ? "danger" : "none"}
+                  value={sleeveSharePct}
+                  inputRef={(el) => {
+                    if (el) el.setAttribute("aria-invalid", sleeveError ? "true" : "false");
+                  }}
                   onValueChange={(value) =>
                     Number.isFinite(value) &&
                     setDraft({ ...draft, sleeve: { ...sleeve, share: value / 100 } })
@@ -394,7 +495,7 @@ function Autopilot() {
               </FormGroup>
             </div>
             <p className="muted m-0">
-              A live account trades only once ALPACA_TRADING_MODE=live is set on the server.
+              Live trading requires server-side live mode to be enabled by an administrator.
             </p>
             {confirming ? (
               <Confirm
@@ -433,14 +534,30 @@ const TIER_INTENT: Record<string, "danger" | "warning" | "none"> = {
 function PriceAlerts() {
   const client = useQueryClient();
   const settings = api.useQuery("get", "/alerts/settings");
+  const symbolsQuery = api.useQuery("get", "/stream/symbols", undefined, { staleTime: 300_000 });
+  const { quotes } = useStream();
   const [symbol, setSymbol] = useState("BTC/USD");
   const [price, setPrice] = useState<number | null>(null);
   const [above, setAbove] = useState(true);
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
+
+  const knownSymbols = useMemo(() => {
+    const set = new Set<string>(DEFAULT_SYMBOLS);
+    for (const s of symbolsQuery.data ?? []) set.add(s);
+    return Array.from(set).sort();
+  }, [symbolsQuery.data]);
+
+  const cleanSymbol = normalizeSymbol(symbol);
+  const quote = quotes[cleanSymbol];
+  const currentMid =
+    quote && quote.bid_price > 0 && quote.ask_price > 0
+      ? Number(((quote.bid_price + quote.ask_price) / 2).toFixed(4))
+      : null;
+
   const add = api.useMutation("post", "/alerts/price", {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["get", "/alerts/settings"] });
-      void notifySuccess(`Added price alert for ${symbol.trim().toUpperCase()}`);
+      void notifySuccess(`Added price alert for ${cleanSymbol}`);
       setPrice(null);
     },
   });
@@ -453,43 +570,85 @@ function PriceAlerts() {
   const muted = Object.entries(settings.data?.settings.muted ?? {}).filter(
     ([, until]) => new Date(until).getTime() > Date.now(),
   );
+
   return (
     <section className="panel stack">
       <PanelTitle>Price alerts</PanelTitle>
-      <div className="inline-actions">
-        <InputGroup
-          aria-label="Symbol"
-          placeholder="Symbol"
-          value={symbol}
-          onValueChange={setSymbol}
-          className="field-sm"
-        />
-        <HTMLSelect
-          aria-label="Direction"
-          value={above ? "above" : "below"}
-          options={[
-            { value: "above", label: "rises to" },
-            { value: "below", label: "falls to" },
-          ]}
-          onChange={(event) => setAbove(event.currentTarget.value === "above")}
-        />
-        <NumericInput
-          aria-label="Price"
-          placeholder="Price"
-          min={0}
-          value={price ?? ""}
-          onValueChange={(value) => setPrice(Number.isFinite(value) && value > 0 ? value : null)}
-          className="field-sm"
-        />
-        <Button
-          intent="primary"
-          disabled={!price || !symbol.trim()}
-          loading={add.isPending}
-          onClick={() => price && add.mutate({ body: { symbol: symbol.trim(), above, price } })}
-        >
-          Add
-        </Button>
+      <div className="m3-quick-grid">
+        <div className="m3-quick-field">
+          <label htmlFor="alert-symbol" className="m3-sublabel">
+            Symbol
+          </label>
+          <InputGroup
+            id="alert-symbol"
+            placeholder="e.g. BTC/USD"
+            value={symbol}
+            onValueChange={setSymbol}
+            onBlur={() => setSymbol((prev) => normalizeSymbol(prev))}
+            inputRef={(el) => {
+              if (el) el.setAttribute("list", "price-alert-symbols");
+            }}
+          />
+          <datalist id="price-alert-symbols">
+            {knownSymbols.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+        </div>
+        <div className="m3-quick-field m3-quick-side">
+          <label htmlFor="alert-direction" className="m3-sublabel">
+            Condition
+          </label>
+          <HTMLSelect
+            id="alert-direction"
+            fill
+            value={above ? "above" : "below"}
+            options={[
+              { value: "above", label: "Rises to" },
+              { value: "below", label: "Falls to" },
+            ]}
+            onChange={(event) => setAbove(event.currentTarget.value === "above")}
+          />
+        </div>
+        <div className="m3-quick-field">
+          <label htmlFor="alert-price" className="m3-sublabel">
+            Target price
+          </label>
+          <NumericInput
+            id="alert-price"
+            fill
+            placeholder={currentMid ? `Mid ${money(currentMid)}` : "Target price"}
+            min={0}
+            value={price ?? ""}
+            onValueChange={(value) => setPrice(Number.isFinite(value) && value > 0 ? value : null)}
+          />
+        </div>
+        <div className="m3-quick-submit">
+          <Button
+            intent="primary"
+            disabled={!price || !cleanSymbol}
+            loading={add.isPending}
+            onClick={() => price && add.mutate({ body: { symbol: cleanSymbol, above, price } })}
+          >
+            Add
+          </Button>
+        </div>
       </div>
+      {currentMid ? (
+        <div className="inline-actions">
+          <span className="muted">
+            Current mid for {cleanSymbol}: {money(currentMid)}
+          </span>
+          <Button small minimal intent="primary" onClick={() => setPrice(currentMid)}>
+            Use mid
+          </Button>
+        </div>
+      ) : null}
+      {add.error ? (
+        <Callout intent="danger" compact>
+          {detail(add.error)}
+        </Callout>
+      ) : null}
       <Loadable query={settings} rows={2}>
         <HTMLTable compact className="num table-full">
           <tbody>
@@ -568,11 +727,13 @@ function AlertRules() {
     const rule = { in_app: true, email: false, webhook: false, ...rules[kind as never] };
     setDraft({ ...draft, rules: { ...rules, [kind]: { ...rule, [channel]: !rule[channel] } } });
   };
+  const webhookError = validateWebhookUrl(draft?.webhook_url ?? "");
   const dirty = Boolean(view && draft && JSON.stringify(draft) !== JSON.stringify(view.settings));
+  useUnsavedWarning(dirty);
   return (
     <section className="panel stack">
       <div className="panel-head">
-        <h2 className="panel-title">Alerts</h2>
+        <h2 className="panel-title">Alert channels</h2>
         {view && draft ? (
           <div className="inline-actions">
             <Button small loading={test.isPending} onClick={() => test.mutate({})}>
@@ -581,7 +742,7 @@ function AlertRules() {
             <Button
               small
               intent="primary"
-              disabled={!dirty}
+              disabled={!dirty || webhookError !== null}
               loading={save.isPending}
               onClick={() => save.mutate({ body: draft })}
             >
@@ -644,19 +805,34 @@ function AlertRules() {
               label="Webhook URL"
               labelFor="webhook"
               labelInfo="Slack, Discord or any JSON POST"
+              intent={webhookError ? "danger" : "none"}
+              helperText={
+                webhookError ? (
+                  <span id="webhook-err">{webhookError}</span>
+                ) : (
+                  "Leave blank to disable webhook delivery."
+                )
+              }
             >
               <InputGroup
                 id="webhook"
                 small
+                intent={webhookError ? "danger" : "none"}
                 value={draft.webhook_url ?? ""}
                 placeholder="https://hooks.slack.com/services/…"
+                inputRef={(el) => {
+                  if (!el) return;
+                  el.setAttribute("aria-invalid", webhookError ? "true" : "false");
+                  if (webhookError) el.setAttribute("aria-describedby", "webhook-err");
+                  else el.removeAttribute("aria-describedby");
+                }}
                 onValueChange={(value) => setDraft({ ...draft, webhook_url: value || null })}
               />
             </FormGroup>
             <p className="muted m-0">
               {view.email_ready
-                ? `Email goes to ${view.email_to}.`
-                : "Email is off: set SMTP_HOST, ALERT_EMAIL_FROM and ALERT_EMAIL_TO in .env."}
+                ? `Email alerts go to ${view.email_to}.`
+                : "Email delivery isn't configured on the server yet."}
             </p>
             {test.data ? (
               <Callout compact>
@@ -751,19 +927,49 @@ function Display() {
 }
 
 export function Settings() {
+  const [tab, setTab] = usePref<SettingsTab>("settings-tab", "trading");
   return (
     <div className="stack">
       <h1 className="panel-title m-0">
         <Explained text={page("Settings")}>Settings</Explained>
       </h1>
-      <div className="settings-grid">
-        <RiskLimits />
-        <Autopilot />
-        <AlertRules />
-        <PriceAlerts />
-        <Universes />
-        <Display />
-      </div>
+      <Tabs
+        id="settings-tabs"
+        selectedTabId={tab}
+        onChange={(next) => setTab(next as SettingsTab)}
+        renderActiveTabPanelOnly
+      >
+        <Tab
+          id="trading"
+          title="Risk & Autopilot"
+          panel={
+            <div className="settings-grid">
+              <RiskLimits />
+              <Autopilot />
+            </div>
+          }
+        />
+        <Tab
+          id="alerts"
+          title="Alerts"
+          panel={
+            <div className="settings-grid">
+              <PriceAlerts />
+              <AlertRules />
+            </div>
+          }
+        />
+        <Tab
+          id="general"
+          title="Display & Universes"
+          panel={
+            <div className="settings-grid">
+              <Display />
+              <Universes />
+            </div>
+          }
+        />
+      </Tabs>
     </div>
   );
 }

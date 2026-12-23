@@ -17,7 +17,7 @@ import {
   TextArea,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, detail, fetchClient } from "../api/client";
 import { invalidateStrategies } from "../api/invalidation";
@@ -27,6 +27,7 @@ import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { useDebounced } from "../debounce";
 import { day, percent, time } from "../format";
+import { normalizeSymbol, slugifyStrategyName } from "../forms/validation";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 import { notifySuccess } from "../toaster";
@@ -89,15 +90,25 @@ function startingDraft(mode: EditorMode): Draft {
 
 const isCrypto = (draft: Draft) => draft.universe.some((symbol) => symbol.includes("/"));
 
+const DEFAULT_UNIVERSE_SUGGESTIONS = ["SPUS", "HLAL", "UMMA", "BTC/USD", "ETH/USD", "SOL/USD"];
+
 export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: () => void }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft>(() => startingDraft(mode));
   const [note, setNote] = useState("");
   const [template, setTemplate] = useState("");
+  const [customId, setCustomId] = useState(mode.kind !== "create");
+  const [showExecution, setShowExecution] = useState(false);
   const templates = api.useQuery("get", "/strategies/templates", undefined, {
     enabled: mode.kind === "create",
   });
+  const symbolsQuery = api.useQuery("get", "/stream/symbols", undefined, { staleTime: 300_000 });
+  const symbolSuggestions = useMemo(() => {
+    const set = new Set<string>(DEFAULT_UNIVERSE_SUGGESTIONS);
+    for (const sym of symbolsQuery.data ?? []) set.add(sym);
+    return Array.from(set).sort();
+  }, [symbolsQuery.data]);
   const done = (name: string) => {
     void invalidateStrategies(client);
     notifySuccess(`Saved strategy ${name}`);
@@ -144,12 +155,26 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
   };
   const usesWindow = draft.signal === "sma" || draft.signal === "momentum";
   const usesLookbacks = draft.signal === "donchian" || draft.signal === "multitrend";
+
+  const problemFor = (pattern: RegExp) => problems.find((item) => pattern.test(item));
+  const nameProblem = problemFor(/\bname\b|\bslug\b|\bid\b|already exists/i);
+  const titleProblem = problemFor(/\btitle\b/i);
+  const universeProblem = problemFor(/\buniverse\b|\bsymbol\b|\bshariah\b/i);
+  const windowProblem = problemFor(/\bwindow\b/i);
+  const lookbackProblem = problemFor(/\blookback/i);
+  const mappedProblems = new Set(
+    [nameProblem, titleProblem, universeProblem, windowProblem, lookbackProblem].filter(Boolean),
+  );
+  const remainingProblems = problems.filter((item) => !mappedProblems.has(item));
+
   const title =
     mode.kind === "edit"
       ? `Edit ${draft.name}`
       : mode.kind === "duplicate"
         ? "Duplicate strategy"
         : "New strategy";
+  const executionSummary = `${Math.round(draft.trade_rate * 100)}%/day · ${Math.round(draft.band * 100)}% band · ${draft.fee_bps} bps · ${draft.fills === "next_open" ? "Next open" : "Close"}`;
+
   return (
     <Dialog isOpen onClose={onClose} title={title} className="m3-wide-dialog">
       <DialogBody>
@@ -162,7 +187,13 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
               onChange={(event) => {
                 setTemplate(event.target.value);
                 const found = templates.data?.find((item) => item.name === event.target.value);
-                setDraft(found ? { ...found, name: `${found.name}-copy`.slice(0, 48) } : BLANK);
+                if (found) {
+                  setDraft({ ...found, name: `${found.name}-copy`.slice(0, 48) });
+                  setCustomId(true);
+                } else {
+                  setDraft(BLANK);
+                  setCustomId(false);
+                }
               }}
             >
               <option value="">Blank</option>
@@ -174,32 +205,74 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
             </HTMLSelect>
           </FormGroup>
         ) : null}
-        <div className="form-pair">
+        <div className={customId ? "form-pair" : undefined}>
           <FormGroup
-            label="Name"
-            labelFor="strategy-name"
-            helperText="Lower case letters, digits and dashes"
+            label="Title"
+            labelFor="strategy-title"
+            intent={titleProblem || (!customId && nameProblem) ? "danger" : "none"}
+            helperText={
+              titleProblem ??
+              (!customId ? (
+                <span className="inline-actions">
+                  <span>
+                    {nameProblem ? (
+                      <span className="loss">{nameProblem}</span>
+                    ) : (
+                      <>
+                        ID: <span className="num">{draft.name || "derived-from-title"}</span>
+                      </>
+                    )}
+                  </span>
+                  <Button small minimal onClick={() => setCustomId(true)}>
+                    Edit ID
+                  </Button>
+                </span>
+              ) : undefined)
+            }
           >
             <InputGroup
-              id="strategy-name"
-              value={draft.name}
-              disabled={mode.kind === "edit"}
-              onValueChange={(value) => set("name", value.toLowerCase())}
-            />
-          </FormGroup>
-          <FormGroup label="Title" labelFor="strategy-title">
-            <InputGroup
               id="strategy-title"
+              placeholder="e.g. Halal Momentum 20-Day"
+              intent={titleProblem ? "danger" : "none"}
               value={draft.title}
-              onValueChange={(value) => set("title", value)}
+              inputRef={(el) => {
+                if (el) el.setAttribute("aria-invalid", titleProblem ? "true" : "false");
+              }}
+              onValueChange={(value) => {
+                setDraft((current) => ({
+                  ...current,
+                  title: value,
+                  ...(customId || mode.kind === "edit" ? {} : { name: slugifyStrategyName(value) }),
+                }));
+              }}
             />
           </FormGroup>
+          {customId ? (
+            <FormGroup
+              label="ID"
+              labelFor="strategy-name"
+              intent={nameProblem ? "danger" : "none"}
+              helperText={nameProblem ?? "Lowercase letters, digits, and dashes"}
+            >
+              <InputGroup
+                id="strategy-name"
+                value={draft.name}
+                intent={nameProblem ? "danger" : "none"}
+                disabled={mode.kind === "edit"}
+                inputRef={(el) => {
+                  if (el) el.setAttribute("aria-invalid", nameProblem ? "true" : "false");
+                }}
+                onValueChange={(value) => set("name", value.toLowerCase())}
+              />
+            </FormGroup>
+          ) : null}
         </div>
         <FormGroup label="Description" labelFor="strategy-description">
           <TextArea
             id="strategy-description"
             fill
-            rows={3}
+            rows={2}
+            placeholder="Plain-language summary of what the strategy trades and why"
             value={draft.description}
             onChange={(event) => set("description", event.target.value)}
           />
@@ -207,20 +280,36 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
         <FormGroup
           label="Universe"
           labelFor="strategy-universe"
-          helperText="Stocks and Shariah funds, or coins such as BTC/USD; each must pass the Shariah screen"
+          intent={universeProblem ? "danger" : "none"}
+          helperText={
+            universeProblem ??
+            "Stocks and Shariah funds, or coins such as BTC/USD; press Enter to add each symbol."
+          }
         >
           <TagInput
             values={draft.universe}
-            inputProps={{ id: "strategy-universe" }}
+            intent={universeProblem ? "danger" : "none"}
+            inputProps={{
+              id: "strategy-universe",
+              list: "strategy-universe-symbols",
+              "aria-invalid": universeProblem ? "true" : "false",
+            }}
             addOnBlur
             tagProps={(value) => symbolTag(verdicts[String(value)])}
             onChange={(values) =>
               set(
                 "universe",
-                values.map((value) => String(value).trim().toUpperCase()).filter(Boolean),
+                Array.from(
+                  new Set(values.map((value) => normalizeSymbol(String(value))).filter(Boolean)),
+                ),
               )
             }
           />
+          <datalist id="strategy-universe-symbols">
+            {symbolSuggestions.map((sym) => (
+              <option key={sym} value={sym} />
+            ))}
+          </datalist>
         </FormGroup>
         <div className="form-pair">
           <FormGroup label="Signal" labelFor="strategy-signal">
@@ -238,14 +327,23 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
             </HTMLSelect>
           </FormGroup>
           {usesWindow ? (
-            <FormGroup label="Window, days" labelFor="strategy-window">
+            <FormGroup
+              label="Window, days"
+              labelFor="strategy-window"
+              intent={windowProblem ? "danger" : "none"}
+              helperText={windowProblem ?? "5–400 days"}
+            >
               <NumericInput
                 id="strategy-window"
                 fill
                 min={5}
                 max={400}
+                intent={windowProblem ? "danger" : "none"}
                 value={draft.window}
-                onValueChange={(value) => set("window", value)}
+                inputRef={(el) => {
+                  if (el) el.setAttribute("aria-invalid", windowProblem ? "true" : "false");
+                }}
+                onValueChange={(value) => Number.isFinite(value) && set("window", value)}
               />
             </FormGroup>
           ) : null}
@@ -253,11 +351,16 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
             <FormGroup
               label="Lookbacks, days"
               labelFor="strategy-lookbacks"
-              helperText="Each window votes"
+              intent={lookbackProblem ? "danger" : "none"}
+              helperText={lookbackProblem ?? "Each window votes (e.g. 20, 60, 120)"}
             >
               <TagInput
                 values={draft.lookbacks.map(String)}
-                inputProps={{ id: "strategy-lookbacks" }}
+                intent={lookbackProblem ? "danger" : "none"}
+                inputProps={{
+                  id: "strategy-lookbacks",
+                  "aria-invalid": lookbackProblem ? "true" : "false",
+                }}
                 addOnBlur
                 onChange={(values) =>
                   set(
@@ -276,7 +379,7 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
               min={1}
               max={Math.max(1, draft.universe.length)}
               value={draft.top_n}
-              onValueChange={(value) => set("top_n", value)}
+              onValueChange={(value) => Number.isFinite(value) && set("top_n", value)}
             />
           </FormGroup>
         ) : null}
@@ -294,7 +397,7 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
                 min={2}
                 max={100}
                 value={Math.round(draft.target_vol * 100)}
-                onValueChange={(value) => set("target_vol", value / 100)}
+                onValueChange={(value) => Number.isFinite(value) && set("target_vol", value / 100)}
               />
             </FormGroup>
             <FormGroup label="Measured over, days" labelFor="strategy-vol-window">
@@ -304,94 +407,116 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
                 min={5}
                 max={250}
                 value={draft.vol_window}
-                onValueChange={(value) => set("vol_window", value)}
+                onValueChange={(value) => Number.isFinite(value) && set("vol_window", value)}
               />
             </FormGroup>
           </div>
         ) : null}
-        <div className="form-pair">
-          <FormGroup
-            label="Traded each day, %"
-            labelFor="strategy-rate"
-            helperText="100 moves straight to the target"
+
+        <div className="stack-xs mb-2">
+          <button
+            type="button"
+            className="m3-disclosure-btn"
+            aria-expanded={showExecution}
+            onClick={() => setShowExecution((open) => !open)}
           >
-            <NumericInput
-              id="strategy-rate"
-              fill
-              min={1}
-              max={100}
-              value={Math.round(draft.trade_rate * 100)}
-              onValueChange={(value) => set("trade_rate", value / 100)}
-            />
-          </FormGroup>
-          <FormGroup
-            label="No-trade band, %"
-            labelFor="strategy-band"
-            helperText="Smaller changes are skipped"
-          >
-            <NumericInput
-              id="strategy-band"
-              fill
-              min={0}
-              max={50}
-              value={Math.round(draft.band * 100)}
-              onValueChange={(value) => set("band", value / 100)}
-            />
-          </FormGroup>
-        </div>
-        <div className="form-pair">
-          <FormGroup
-            label="Cost per trade, bps"
-            labelFor="strategy-fee"
-            helperText={
-              measured ? (
-                <>
-                  Your {measured.orders} {measured.asset} fills cost {measured.cost_bps} bps{" "}
-                  <Button
-                    small
-                    minimal
-                    intent="primary"
-                    onClick={() => set("fee_bps", measured.cost_bps)}
+            <span>
+              <strong>Execution defaults</strong>{" "}
+              <span className="muted num">· {executionSummary}</span>
+            </span>
+            <Icon icon={showExecution ? "chevron-up" : "chevron-down"} size={14} />
+          </button>
+          {showExecution ? (
+            <div className="stack-xs mt-2">
+              <div className="form-pair">
+                <FormGroup
+                  label="Traded each day, %"
+                  labelFor="strategy-rate"
+                  helperText="100 moves straight to the target"
+                >
+                  <NumericInput
+                    id="strategy-rate"
+                    fill
+                    min={1}
+                    max={100}
+                    value={Math.round(draft.trade_rate * 100)}
+                    onValueChange={(value) =>
+                      Number.isFinite(value) && set("trade_rate", value / 100)
+                    }
+                  />
+                </FormGroup>
+                <FormGroup
+                  label="No-trade band, %"
+                  labelFor="strategy-band"
+                  helperText="Smaller changes are skipped"
+                >
+                  <NumericInput
+                    id="strategy-band"
+                    fill
+                    min={0}
+                    max={50}
+                    value={Math.round(draft.band * 100)}
+                    onValueChange={(value) => Number.isFinite(value) && set("band", value / 100)}
+                  />
+                </FormGroup>
+              </div>
+              <div className="form-pair">
+                <FormGroup
+                  label="Cost per trade, bps"
+                  labelFor="strategy-fee"
+                  helperText={
+                    measured ? (
+                      <>
+                        Your {measured.orders} {measured.asset} fills cost {measured.cost_bps} bps{" "}
+                        <Button
+                          small
+                          minimal
+                          intent="primary"
+                          onClick={() => set("fee_bps", measured.cost_bps)}
+                        >
+                          Use it
+                        </Button>
+                      </>
+                    ) : undefined
+                  }
+                >
+                  <NumericInput
+                    id="strategy-fee"
+                    fill
+                    min={0}
+                    max={500}
+                    value={draft.fee_bps}
+                    onValueChange={(value) => Number.isFinite(value) && set("fee_bps", value)}
+                  />
+                </FormGroup>
+                <FormGroup label="Fills" labelFor="strategy-fills">
+                  <HTMLSelect
+                    id="strategy-fills"
+                    fill
+                    value={draft.fills}
+                    onChange={(event) => set("fills", event.target.value as Draft["fills"])}
                   >
-                    Use it
-                  </Button>
-                </>
-              ) : undefined
-            }
-          >
-            <NumericInput
-              id="strategy-fee"
-              fill
-              min={0}
-              max={500}
-              value={draft.fee_bps}
-              onValueChange={(value) => set("fee_bps", value)}
-            />
-          </FormGroup>
-          <FormGroup label="Fills" labelFor="strategy-fills">
-            <HTMLSelect
-              id="strategy-fills"
-              fill
-              value={draft.fills}
-              onChange={(event) => set("fills", event.target.value as Draft["fills"])}
-            >
-              <option value="next_open">Next open</option>
-              <option value="close">Close</option>
-            </HTMLSelect>
-          </FormGroup>
+                    <option value="next_open">Next open</option>
+                    <option value="close">Close</option>
+                  </HTMLSelect>
+                </FormGroup>
+              </div>
+              {isCrypto(draft) ? null : (
+                <Checkbox
+                  label="Judge significance on the US market's century (US equity funds only)"
+                  checked={draft.proxy}
+                  onChange={(event) => set("proxy", event.currentTarget.checked)}
+                />
+              )}
+            </div>
+          ) : null}
         </div>
-        {isCrypto(draft) ? null : (
-          <Checkbox
-            label="Judge significance on the US market's century (US equity funds only)"
-            checked={draft.proxy}
-            onChange={(event) => set("proxy", event.currentTarget.checked)}
-          />
-        )}
+
         <FormGroup label="Note on this version" labelFor="strategy-note">
           <InputGroup
             id="strategy-note"
             value={note}
-            placeholder="Why it changed"
+            placeholder="Why it changed (optional)"
             onValueChange={setNote}
           />
         </FormGroup>
@@ -402,13 +527,13 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
             ))}
           </Callout>
         ) : null}
-        {problems.length ? (
-          <div className="muted mb-2">
-            Before it can be saved:
-            {problems.map((problem) => (
+        {remainingProblems.length ? (
+          <Callout intent="danger" compact className="mb-2" role="alert">
+            <strong>Before saving:</strong>
+            {remainingProblems.map((problem) => (
               <div key={problem}>· {problem}</div>
             ))}
-          </div>
+          </Callout>
         ) : null}
         {mode.kind === "edit" && rewordedOnly(mode.draft, draft) ? (
           <Callout intent="primary">

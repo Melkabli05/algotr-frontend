@@ -35,6 +35,7 @@ interface Props {
   onSelectSymbol?: (symbol: string) => void;
   selectedSymbol?: string | null;
   compact?: boolean;
+  embedded?: boolean;
 }
 
 interface BarDatum extends PositionPnlItem {
@@ -131,6 +132,7 @@ export function PortfolioPnlChart({
   onSelectSymbol,
   selectedSymbol = null,
   compact = false,
+  embedded = false,
 }: Props) {
   const gradId = useId().replace(/:/g, "");
   const [metric, setMetric] = useState<PositionPnlMetric>("pl");
@@ -178,6 +180,13 @@ export function PortfolioPnlChart({
   const totalTone = tone(summary.totalUnrealizedPl);
 
   if (items.length === 0) {
+    if (embedded) {
+      return (
+        <p className="muted m-0">
+          Open positions will appear here with real-time P&amp;L and exposure breakdowns.
+        </p>
+      );
+    }
     return (
       <section className="panel" aria-labelledby="portfolio-pnl-title">
         <h2 className="panel-title" id="portfolio-pnl-title">
@@ -190,25 +199,29 @@ export function PortfolioPnlChart({
     );
   }
 
+  const Wrapper = embedded ? "div" : "section";
+
   return (
-    <section
-      className="panel"
-      aria-labelledby="portfolio-pnl-title"
+    <Wrapper
+      className={embedded ? "stack-sm" : "panel"}
+      aria-labelledby={embedded ? undefined : "portfolio-pnl-title"}
       data-testid="portfolio-pnl-panel"
     >
       <div className="chart-panel-head">
         <div className="chart-panel-title-block">
-          <div className="chart-panel-title-row">
-            <h2 className="panel-title m-0" id="portfolio-pnl-title">
-              {compact ? "Portfolio P&L breakdown" : "Portfolio P&L & exposure"}
-            </h2>
-            {simulated ? (
-              <span className="stream-status-text">
-                <span className={`dot ${paused ? "dot-warn" : "dot-ok"}`} aria-hidden="true" />
-                {paused ? "Stream paused" : "Simulated live stream"}
-              </span>
-            ) : null}
-          </div>
+          {!embedded ? (
+            <div className="chart-panel-title-row">
+              <h2 className="panel-title m-0" id="portfolio-pnl-title">
+                {compact ? "Portfolio P&L breakdown" : "Portfolio P&L & exposure"}
+              </h2>
+              {simulated ? (
+                <span className="stream-status-text">
+                  <span className={`dot ${paused ? "dot-warn" : "dot-ok"}`} aria-hidden="true" />
+                  {paused ? "Stream paused" : "Simulated live stream"}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
           {compact ? (
             <div className="chart-kpi-inline">
               <span className={`num ${totalTone !== "flat" ? totalTone : ""}`}>
@@ -221,6 +234,17 @@ export function PortfolioPnlChart({
                 <span className="gain num">{summary.winners}</span> gainers ·{" "}
                 <span className="loss num">{summary.losers}</span> losers
               </span>
+              {embedded && simulated ? (
+                <>
+                  <span className="muted" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="stream-status-text">
+                    <span className={`dot ${paused ? "dot-warn" : "dot-ok"}`} aria-hidden="true" />
+                    {paused ? "Stream paused" : "Simulated live stream"}
+                  </span>
+                </>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -247,7 +271,7 @@ export function PortfolioPnlChart({
               {paused ? "Resume" : "Pause"}
             </Button>
           ) : null}
-          {compact ? (
+          {compact && !embedded ? (
             <Link to="/positions" className="chart-link">
               All positions
             </Link>
@@ -310,9 +334,6 @@ export function PortfolioPnlChart({
             <div className="pnl-subchart-head">
               <span className="figure-label">
                 {metric === "pl" ? "Unrealized P&L by position" : "Return on cost by position"}
-              </span>
-              <span className="muted" style={{ fontSize: 11.5 }}>
-                Click any bar to inspect lots
               </span>
               <span className="muted caption">Click any bar to inspect lots</span>
             </div>
@@ -563,6 +584,6 @@ export function PortfolioPnlChart({
           </div>
         ) : null}
       </div>
-    </section>
+    </Wrapper>
   );
 }

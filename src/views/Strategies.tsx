@@ -126,16 +126,25 @@ export function Strategies() {
         Saved versions progress from research to shadow, canary, and live approval in Automation.
       </p>
       <div className="panel">
-        <Grid
-          rows={rows}
-          columns={COLUMNS}
-          rowId={(row) => row.name}
-          onRow={(row) =>
-            navigate(row.name === "ai-ensemble" ? "/signals" : `/strategies/${row.name}`)
-          }
-          empty={overview.isLoading ? "Loading" : "No strategies"}
-          dark={dark}
-        />
+        <Loadable
+          query={overview}
+          rows={5}
+          isEmpty={rows.length === 0}
+          empty="No strategies defined yet"
+          emptyIcon="layout-auto"
+          emptyAction={<LibraryBar />}
+        >
+          <Grid
+            rows={rows}
+            columns={COLUMNS}
+            rowId={(row) => row.name}
+            onRow={(row) =>
+              navigate(row.name === "ai-ensemble" ? "/signals" : `/strategies/${row.name}`)
+            }
+            empty="No strategies"
+            dark={dark}
+          />
+        </Loadable>
       </div>
       <Archived />
       <Promotion />
@@ -351,28 +360,36 @@ export function StrategyDetail() {
       <VersionHistory name={name} />
       <section className="panel">
         <PanelTitle>Recent signals</PanelTitle>
-        <HTMLTable compact striped className="table-full">
-          <thead>
-            <tr>
-              <Th>Run</Th>
-              <Th>Weights</Th>
-              <Th>Run status</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {(stats.data?.signals ?? []).slice(0, 15).map((signal) => (
-              <tr key={signal.time}>
-                <td className="num">{time(signal.time)}</td>
-                <td className="num">
-                  {Object.entries(signal.weights)
-                    .map(([symbol, weight]) => `${symbol} ${percent(weight, 0)}`)
-                    .join(" · ")}
-                </td>
-                <td>{signal.status}</td>
+        <Loadable
+          query={stats}
+          rows={3}
+          isEmpty={(stats.data?.signals ?? []).length === 0}
+          empty="No signals recorded yet"
+          emptyIcon="pulse"
+        >
+          <HTMLTable compact striped className="table-full">
+            <thead>
+              <tr>
+                <Th>Run</Th>
+                <Th>Weights</Th>
+                <Th>Run status</Th>
               </tr>
-            ))}
-          </tbody>
-        </HTMLTable>
+            </thead>
+            <tbody>
+              {(stats.data?.signals ?? []).slice(0, 15).map((signal) => (
+                <tr key={signal.time}>
+                  <td className="num">{time(signal.time)}</td>
+                  <td className="num">
+                    {Object.entries(signal.weights)
+                      .map(([symbol, weight]) => `${symbol} ${percent(weight, 0)}`)
+                      .join(" · ")}
+                  </td>
+                  <td>{signal.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </HTMLTable>
+        </Loadable>
       </section>
       {item.spec.signal === "sma" ? (
         <section className="panel">

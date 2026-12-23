@@ -26,12 +26,14 @@ import { Explained, Th } from "../components/Explained";
 import { aligned, darkGrid, lightGrid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
 import { money, quantity, time } from "../format";
+import { matchesPhrase } from "../forms/validation";
 import { page } from "../glossary";
 import { focusSymbol, useCommand } from "../shell/commands";
 import { ENV_COLUMN } from "../shell/EnvChip";
 import { useEnv } from "../shell/env";
 import { HotkeyTip } from "../shell/HotkeyTip";
 import { useDark } from "../shell/theme";
+import { useTicket } from "../shell/ticket";
 import { notifyInfo, notifySuccess, scheduleUndoable } from "../toaster";
 import { LotPicks } from "./Ledger";
 
@@ -203,12 +205,39 @@ function CancelAll({ count }: { count: number }) {
       >
         <DialogBody>
           <p>Stops every iceberg and algorithm order, then cancels every open order.</p>
-          <FormGroup label="Type CANCEL ALL to confirm" labelFor="cancel-all">
+          <FormGroup
+            label="Type CANCEL ALL to confirm"
+            labelFor="cancel-all"
+            intent={
+              typed.trim().length === 0
+                ? "none"
+                : matchesPhrase(typed, "CANCEL ALL")
+                  ? "success"
+                  : "danger"
+            }
+            helperText={
+              matchesPhrase(typed, "CANCEL ALL")
+                ? "Confirmation matches."
+                : "Case-insensitive exact phrase required."
+            }
+          >
             <InputGroup
               id="cancel-all"
               placeholder="CANCEL ALL"
               value={typed}
+              intent={
+                typed.trim().length > 0 && !matchesPhrase(typed, "CANCEL ALL") ? "danger" : "none"
+              }
               onValueChange={setTyped}
+              inputRef={(el) => {
+                if (el)
+                  el.setAttribute(
+                    "aria-invalid",
+                    typed.trim().length > 0 && !matchesPhrase(typed, "CANCEL ALL")
+                      ? "true"
+                      : "false",
+                  );
+              }}
               autoFocus
             />
           </FormGroup>
@@ -222,7 +251,7 @@ function CancelAll({ count }: { count: number }) {
               <Button onClick={() => setOpen(false)}>Cancel</Button>
               <Button
                 intent="danger"
-                disabled={typed !== "CANCEL ALL"}
+                disabled={!matchesPhrase(typed, "CANCEL ALL")}
                 loading={cancel.isPending}
                 onClick={() => cancel.mutate({})}
               >
@@ -318,6 +347,7 @@ function OrderDrawer({
 export function Orders() {
   const dark = useDark();
   const env = useEnv();
+  const openTicket = useTicket();
   const orders = api.useQuery(
     "get",
     "/orders",
@@ -425,6 +455,11 @@ export function Orders() {
                 isEmpty={working.length === 0}
                 empty="No open orders"
                 emptyIcon="exchange"
+                emptyAction={
+                  <Button small outlined icon="plus" onClick={() => openTicket()}>
+                    New order
+                  </Button>
+                }
               >
                 <AgGridReact<Order>
                   theme={theme}

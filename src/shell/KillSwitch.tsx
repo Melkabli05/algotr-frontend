@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
+import { matchesPhrase, validateReason } from "../forms/validation";
 import { useCommand } from "./commands";
 import { HotkeyTip } from "./HotkeyTip";
 
@@ -41,6 +42,11 @@ export function KillSwitch() {
     setTyped("");
     halt.reset();
   };
+  const reasonError = validateReason(reason, 3);
+  const reasonBad = reason.trim().length > 0 && reasonError !== null;
+  const wordMatches = matchesPhrase(typed, WORD);
+  const wordBad = typed.trim().length > 0 && !wordMatches;
+
   if (automation.data?.halted) {
     return (
       <Button
@@ -83,21 +89,43 @@ export function KillSwitch() {
             </p>
           ) : (
             <>
-              <FormGroup label="Reason" labelFor="halt-reason">
+              <FormGroup
+                label="Reason"
+                labelFor="halt-reason"
+                intent={reasonBad ? "danger" : "none"}
+                helperText={
+                  reasonBad ? reasonError : "Recorded in the audit log (at least 3 characters)."
+                }
+              >
                 <InputGroup
                   id="halt-reason"
                   value={reason}
+                  intent={reasonBad ? "danger" : "none"}
                   onValueChange={setReason}
                   placeholder="Why trading stops"
+                  inputRef={(el) => {
+                    if (el) el.setAttribute("aria-invalid", reasonBad ? "true" : "false");
+                  }}
                   autoFocus
                 />
               </FormGroup>
-              <FormGroup label={`Type ${WORD} to confirm`} labelFor="halt-word">
+              <FormGroup
+                label={`Type ${WORD} to confirm`}
+                labelFor="halt-word"
+                intent={wordBad ? "danger" : wordMatches ? "success" : "none"}
+                helperText={
+                  wordMatches ? "Confirmation matches." : "Case-insensitive exact word required."
+                }
+              >
                 <InputGroup
                   id="halt-word"
                   value={typed}
+                  intent={wordBad ? "danger" : "none"}
                   onValueChange={setTyped}
                   placeholder={WORD}
+                  inputRef={(el) => {
+                    if (el) el.setAttribute("aria-invalid", wordBad ? "true" : "false");
+                  }}
                 />
               </FormGroup>
               {halt.error ? <Callout intent="danger">{detail(halt.error)}</Callout> : null}
@@ -115,7 +143,7 @@ export function KillSwitch() {
               ) : (
                 <Button
                   intent="danger"
-                  disabled={typed !== WORD || reason.trim().length < 3}
+                  disabled={!wordMatches || reasonError !== null}
                   loading={halt.isPending}
                   onClick={() => halt.mutate({ body: { reason: reason.trim() } })}
                 >

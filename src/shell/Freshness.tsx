@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
-import { useStream } from "../stream/store";
+import { time } from "../format";
+import { stream as streamStore, useStream } from "../stream/store";
 import { useEnv } from "./env";
 
 export function useFreshness() {
@@ -60,11 +61,24 @@ export function StaleBanner() {
     >
       <div className="row">
         <span className="grow">{parts.join(" · ")}</span>
-        {env === "paper" ? (
-          <Button small minimal icon="minimize" onClick={() => setDismissed(key)}>
-            Acknowledge
+        <div className="inline-actions">
+          <Button
+            small
+            minimal
+            icon="refresh"
+            onClick={() => {
+              streamStore.start();
+              void freshness.refetch();
+            }}
+          >
+            Reconnect
           </Button>
-        ) : null}
+          {env === "paper" ? (
+            <Button small minimal icon="minimize" onClick={() => setDismissed(key)}>
+              Acknowledge
+            </Button>
+          ) : null}
+        </div>
       </div>
     </Callout>
   );
@@ -132,7 +146,7 @@ export function CriticalStrip() {
     >
       {open.slice(0, 5).map((alert) => (
         <div key={alert.id} className="row mt-2">
-          <span className="num muted">{new Date(alert.time).toLocaleTimeString()}</span>
+          <span className="num muted">{time(alert.time)}</span>
           <span className="grow">
             <strong>{alert.title}</strong>
             {alert.detail ? ` · ${alert.detail}` : ""}

@@ -1,24 +1,35 @@
-import { Button, ControlGroup, HTMLSelect, InputGroup } from "@blueprintjs/core";
+import { Button, HTMLSelect, InputGroup } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { detail, fetchClient } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
+import { matchesPhrase, normalizeSymbol, parseFlexibleNumber } from "../forms/validation";
 import { useEnv } from "../shell/env";
 
 export function parseQuick(
   qty: string,
   price: string,
 ): { qty: number; price: number | null } | null {
-  const amount = Number(qty);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const amount = parseFlexibleNumber(qty);
+  if (amount === null || Number.isNaN(amount) || amount <= 0) return null;
   if (!price.trim()) return { qty: amount, price: null };
-  const limit = Number(price);
-  return Number.isFinite(limit) && limit > 0 ? { qty: amount, price: limit } : null;
+  const limit = parseFlexibleNumber(price);
+  return limit !== null && Number.isFinite(limit) && limit > 0
+    ? { qty: amount, price: limit }
+    : null;
 }
 
 export function confirmedPhrase(typed: string, qty: string): boolean {
-  const clean = typed.trim();
-  return clean.toUpperCase() === "CONFIRM" || (clean !== "" && Number(clean) === Number(qty));
+  if (matchesPhrase(typed, "CONFIRM")) return true;
+  const typedNum = parseFlexibleNumber(typed);
+  const qtyNum = parseFlexibleNumber(qty);
+  return (
+    typedNum !== null &&
+    qtyNum !== null &&
+    !Number.isNaN(typedNum) &&
+    !Number.isNaN(qtyNum) &&
+    typedNum === qtyNum
+  );
 }
 
 export function QuickOrder({
@@ -37,26 +48,45 @@ export function QuickOrder({
   const env = useEnv();
   const live = env !== "paper";
   const client = useQueryClient();
-  const listId = useId();
+  const baseId = useId();
+  const listId = `${baseId}-list`;
   const [symbol, setSymbol] = useState(fixed ?? symbols[0] ?? "");
   const [side, setSide] = useState<"buy" | "sell">(initial?.side ?? "buy");
   const [qty, setQty] = useState(initial?.qty != null ? String(initial.qty) : "");
   const [price, setPrice] = useState(initial?.price != null ? String(initial.price) : "");
   const [typed, setTyped] = useState("");
+  const [attempted, setAttempted] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const target = (fixed ?? symbol).trim().toUpperCase();
+
+  const target = normalizeSymbol(fixed ?? symbol);
+  const qtyNum = parseFlexibleNumber(qty);
+  const priceNum = parseFlexibleNumber(price);
+
+  const symbolErr = attempted && !target ? "Enter a symbol." : null;
+  const qtyErr =
+    attempted && (qtyNum === null || Number.isNaN(qtyNum) || qtyNum <= 0)
+      ? "Enter a positive quantity."
+      : null;
+  const priceErr =
+    price.trim() && (priceNum === null || Number.isNaN(priceNum) || priceNum <= 0)
+      ? "Enter a positive limit price or leave blank."
+      : null;
+  const confirmErr =
+    attempted && live && !confirmedPhrase(typed, qty) ? "Type quantity or CONFIRM." : null;
+
   const submit = async () => {
+    setAttempted(true);
     const parsed = parseQuick(qty, price);
     if (!parsed || !target) {
       setMessage({
         ok: false,
-        text: "A symbol, a positive quantity and, if any, a positive price",
+        text: "Fix the highlighted fields before sending.",
       });
       return;
     }
     if (live && !confirmedPhrase(typed, qty)) {
-      setMessage({ ok: false, text: "Type the quantity or CONFIRM to send on a live account" });
+      setMessage({ ok: false, text: "Type the quantity or CONFIRM to send on a live account." });
       return;
     }
     const body = {
@@ -82,65 +112,157 @@ export function QuickOrder({
       setMessage({ ok: true, text: `Sent: ${side} ${parsed.qty} ${target}` });
       setQty("");
       setTyped("");
+      setAttempted(false);
       void invalidateTrading(client);
       onDone?.();
     }
   };
+
   return (
     <form
       className="stack-xs"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
-      <ControlGroup fill>
+      <div className="m3-quick-grid">
         {fixed ? null : (
-          <>
+          <div className="m3-quick-field">
+            <label htmlFor={`${baseId}-sym`} className="m3-sublabel">
+              Symbol
+            </label>
             <InputGroup
-              aria-label="Symbol"
-              placeholder="Symbol"
+              id={`${baseId}-sym`}
+              placeholder="e.g. SPUS"
               value={symbol}
+              intent={symbolErr ? "danger" : "none"}
               onValueChange={setSymbol}
-              list={listId}
+              onBlur={() => setSymbol((prev) => normalizeSymbol(prev))}
+              inputRef={(el) => {
+                if (!el) return;
+                el.setAttribute("list", listId);
+                el.setAttribute("aria-invalid", symbolErr ? "true" : "false");
+                if (symbolErr) el.setAttribute("aria-describedby", `${baseId}-sym-err`);
+                else el.removeAttribute("aria-describedby");
+              }}
             />
             <datalist id={listId}>
               {symbols.map((item) => (
                 <option key={item} value={item} />
               ))}
             </datalist>
-          </>
+            {symbolErr ? (
+              <span id={`${baseId}-sym-err`} className="loss">
+                {symbolErr}
+              </span>
+            ) : null}
+          </div>
         )}
-        <HTMLSelect
-          aria-label="Side"
-          value={side}
-          options={[
-            { value: "buy", label: "Buy" },
-            { value: "sell", label: "Sell" },
-          ]}
-          onChange={(event) => setSide(event.currentTarget.value as "buy" | "sell")}
-        />
-        <InputGroup aria-label="Quantity" placeholder="Qty" value={qty} onValueChange={setQty} />
-        <InputGroup
-          aria-label="Limit price"
-          placeholder={mid ? `Limit, blank = market (${mid.toFixed(2)})` : "Limit, blank = market"}
-          value={price}
-          onValueChange={setPrice}
-        />
-        {live ? (
-          <InputGroup
-            aria-label="Type the quantity or CONFIRM"
-            placeholder="Qty or CONFIRM"
-            value={typed}
-            onValueChange={setTyped}
+
+        <div className="m3-quick-field m3-quick-side">
+          <label htmlFor={`${baseId}-side`} className="m3-sublabel">
+            Side
+          </label>
+          <HTMLSelect
+            id={`${baseId}-side`}
+            fill
+            value={side}
+            options={[
+              { value: "buy", label: "Buy" },
+              { value: "sell", label: "Sell" },
+            ]}
+            onChange={(event) => setSide(event.currentTarget.value as "buy" | "sell")}
           />
+        </div>
+
+        <div className="m3-quick-field">
+          <label htmlFor={`${baseId}-qty`} className="m3-sublabel">
+            Quantity
+          </label>
+          <InputGroup
+            id={`${baseId}-qty`}
+            placeholder="e.g. 10"
+            value={qty}
+            intent={qtyErr ? "danger" : "none"}
+            onValueChange={setQty}
+            inputRef={(el) => {
+              if (!el) return;
+              el.setAttribute("aria-invalid", qtyErr ? "true" : "false");
+              if (qtyErr) el.setAttribute("aria-describedby", `${baseId}-qty-err`);
+              else el.removeAttribute("aria-describedby");
+            }}
+          />
+          {qtyErr ? (
+            <span id={`${baseId}-qty-err`} className="loss">
+              {qtyErr}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="m3-quick-field">
+          <label htmlFor={`${baseId}-price`} className="m3-sublabel">
+            Limit (blank = market)
+          </label>
+          <InputGroup
+            id={`${baseId}-price`}
+            placeholder={mid ? `Market (~${mid.toFixed(2)})` : "Market"}
+            value={price}
+            intent={priceErr ? "danger" : "none"}
+            onValueChange={setPrice}
+            inputRef={(el) => {
+              if (!el) return;
+              el.setAttribute("aria-invalid", priceErr ? "true" : "false");
+              if (priceErr) el.setAttribute("aria-describedby", `${baseId}-price-err`);
+              else el.removeAttribute("aria-describedby");
+            }}
+          />
+          {priceErr ? (
+            <span id={`${baseId}-price-err`} className="loss">
+              {priceErr}
+            </span>
+          ) : null}
+        </div>
+
+        {live ? (
+          <div className="m3-quick-field">
+            <label htmlFor={`${baseId}-confirm`} className="m3-sublabel">
+              Confirm (qty or CONFIRM)
+            </label>
+            <InputGroup
+              id={`${baseId}-confirm`}
+              placeholder="Qty or CONFIRM"
+              value={typed}
+              intent={confirmErr ? "danger" : "none"}
+              onValueChange={setTyped}
+              inputRef={(el) => {
+                if (!el) return;
+                el.setAttribute("aria-invalid", confirmErr ? "true" : "false");
+                if (confirmErr) el.setAttribute("aria-describedby", `${baseId}-confirm-err`);
+                else el.removeAttribute("aria-describedby");
+              }}
+            />
+            {confirmErr ? (
+              <span id={`${baseId}-confirm-err`} className="loss">
+                {confirmErr}
+              </span>
+            ) : null}
+          </div>
         ) : null}
-        <Button type="submit" loading={busy} intent={side === "buy" ? "success" : "danger"}>
-          Enter
-        </Button>
-      </ControlGroup>
+
+        <div className="m3-quick-submit">
+          <Button type="submit" loading={busy} intent={side === "buy" ? "success" : "danger"}>
+            {side === "buy" ? "Buy" : "Sell"}
+          </Button>
+        </div>
+      </div>
       {live ? <span className="env env-live env-small">REAL CAPITAL</span> : null}
-      {message ? <span className={message.ok ? "gain" : "loss"}>{message.text}</span> : null}
+      {message ? (
+        <span role="status" className={message.ok ? "gain" : "loss"}>
+          {message.text}
+        </span>
+      ) : null}
     </form>
   );
 }

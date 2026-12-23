@@ -16,6 +16,8 @@ import { api, detail } from "../api/client";
 import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
+import { time } from "../format";
+import { validateReason } from "../forms/validation";
 import { explain, page } from "../glossary";
 import { notifySuccess } from "../toaster";
 
@@ -35,7 +37,13 @@ const STATE_INTENT: Record<string, "success" | "warning" | "danger"> = {
 };
 
 function when(value: string | null | undefined): string {
-  return value ? new Date(value).toLocaleString() : "—";
+  return value ? time(value) : "—";
+}
+
+function modelTypeLabel(value: string): string {
+  if (value === "rl_agent") return "RL agent";
+  if (value === "classifier") return "Text classifier";
+  return value.replace(/_/g, " ");
 }
 
 function days(since: string): number {
@@ -52,10 +60,14 @@ interface Ask {
 
 function ReasonDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }) {
   const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const reasonError = validateReason(reason, 3);
+  const showError = touched && Boolean(reasonError);
   const close = () => {
     setReason("");
+    setTouched(false);
     setError(null);
     onClose();
   };
@@ -63,12 +75,25 @@ function ReasonDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }
     <Dialog isOpen={ask != null} onClose={close} title={ask?.title}>
       <DialogBody>
         <p>{ask?.note}</p>
-        <FormGroup label="Reason, kept in the audit log" labelFor="automation-reason">
+        <FormGroup
+          label="Reason"
+          labelFor="automation-reason"
+          helperText={
+            showError ? reasonError : "Recorded in the audit log (at least 3 characters)."
+          }
+          intent={showError ? "danger" : "none"}
+        >
           <InputGroup
             id="automation-reason"
             placeholder="Why this change is made"
             value={reason}
-            onValueChange={setReason}
+            intent={showError ? "danger" : "none"}
+            aria-invalid={showError}
+            onValueChange={(next) => {
+              setReason(next);
+              if (!touched && next.trim().length > 0) setTouched(true);
+            }}
+            onBlur={() => setTouched(true)}
             autoFocus
           />
         </FormGroup>
@@ -80,7 +105,7 @@ function ReasonDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }
             <Button onClick={close}>Cancel</Button>
             <Button
               intent={ask?.intent}
-              disabled={reason.trim().length < 3}
+              disabled={Boolean(reasonError)}
               loading={busy}
               onClick={async () => {
                 if (!ask) return;
@@ -413,7 +438,7 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
           <thead>
             <tr>
               <Th text="The model and its version.">Model</Th>
-              <Th text="rl_agent: a reinforcement-learning agent. classifier: scores text.">
+              <Th text="RL agent: reinforcement-learning policy. Text classifier: scores headlines and filings.">
                 Type
               </Th>
               <Th text={explain("deployment stage")}>Stage</Th>
@@ -429,7 +454,7 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
             {(models.data ?? []).map((item) => (
               <tr key={item.model_id}>
                 <td>{item.model_id}</td>
-                <td>{item.model_type}</td>
+                <td>{modelTypeLabel(item.model_type)}</td>
                 <td>
                   <Tag minimal intent={item.deployment_stage === "production" ? "success" : "none"}>
                     {item.deployment_stage}

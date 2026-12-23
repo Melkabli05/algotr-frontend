@@ -1,6 +1,6 @@
 import { Button, Callout } from "@blueprintjs/core";
 import { useCallback, useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router";
+import { Outlet, useLocation, useNavigate } from "react-router";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { OrderTicket } from "../views/OrderTicket";
 import { useFocusedSymbol } from "./commands";
@@ -20,6 +20,7 @@ export function Shell() {
   const [collapsed, setCollapsed] = usePref("nav-collapsed", false);
   const zone = useTimezone();
   const phone = usePhone();
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   useEffect(() => {
     document.body.classList.toggle("is-phone", phone);
@@ -39,17 +40,33 @@ export function Shell() {
       <ThemeActionContext.Provider value={setTheme}>
         <TicketContext.Provider value={open}>
           <div className={`shell${collapsed ? " shell-collapsed" : ""}`} data-timezone={zone}>
+            <a className="skip-link" href="#main-content">
+              Skip to main content
+            </a>
             <EnvTint />
             <Hotkeys />
             <Sidebar collapsed={collapsed} onToggleCollapse={() => setCollapsed((c) => !c)} />
             <TopBar theme={theme} toggleTheme={toggleTheme} />
-            <main className="shell-main">
+            <main id="main-content" tabIndex={-1} className="shell-main">
               <CriticalStrip />
               <StaleBanner />
               {phone && !allowedOnPhone(pathname) ? (
                 <Callout intent="primary" icon="mobile-phone" title="Desktop required">
-                  This view modifies orders, strategies, or settings. Use a wider viewport to place
-                  or edit changes; monitoring views and the kill switch remain available here.
+                  <div className="stack-sm">
+                    <p className="m-0">
+                      This view modifies orders, strategies, or settings. Use a wider viewport to
+                      place or edit changes; monitoring views and the kill switch remain available
+                      here.
+                    </p>
+                    <div className="inline-actions">
+                      <Button intent="primary" icon="dashboard" onClick={() => navigate("/")}>
+                        Go to Dashboard
+                      </Button>
+                      <Button outlined icon="th-list" onClick={() => navigate("/positions")}>
+                        View Positions
+                      </Button>
+                    </div>
+                  </div>
                 </Callout>
               ) : (
                 <ErrorBoundary resetKey={pathname}>
