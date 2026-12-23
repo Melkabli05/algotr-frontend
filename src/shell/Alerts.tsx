@@ -108,11 +108,16 @@ export function Alerts() {
     >
       <Button
         minimal
+        className="m3-badge-button"
         icon="notifications"
         aria-label={`Alerts, ${unread} unread`}
-        text={unread ? String(unread) : undefined}
-        intent={unread ? "warning" : "none"}
-      />
+      >
+        {unread ? (
+          <span className="m3-badge" aria-hidden="true">
+            {unread > 99 ? "99+" : unread}
+          </span>
+        ) : null}
+      </Button>
     </PopoverNext>
   );
 }

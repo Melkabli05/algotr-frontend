@@ -383,7 +383,7 @@ export function Signals() {
       <DriftBanner />
       <div className="signals-grid">
         <section className="panel stack">
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <HTMLSelect
               value={model}
               onChange={(event) => setModel(event.currentTarget.value)}
@@ -402,7 +402,14 @@ export function Signals() {
               ]}
               aria-label="Symbol"
             />
-            <Button small active={moves} onClick={() => setMoves(!moves)}>
+            <Button
+              small
+              className="m3-filter-chip"
+              outlined={!moves}
+              active={moves}
+              icon={moves ? "tick" : undefined}
+              onClick={() => setMoves(!moves)}
+            >
               Moves only
             </Button>
           </div>

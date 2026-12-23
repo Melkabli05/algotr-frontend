@@ -115,6 +115,7 @@ export function Compliance() {
           </h2>
           <Button
             small
+            className="m3-filter-chip"
             outlined={!onlyHeld}
             active={onlyHeld}
             icon={onlyHeld ? "tick" : undefined}

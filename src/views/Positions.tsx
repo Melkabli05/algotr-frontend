@@ -99,7 +99,13 @@ function BulkClose({ symbols, onDone }: { symbols: string[]; onDone: () => void 
           Close selected
         </Button>
       </HotkeyTip>
-      <Dialog isOpen={open} onClose={() => setOpen(false)} title="Close positions">
+      <Dialog
+        className="m3-danger-dialog"
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        title="Close positions"
+        icon="warning-sign"
+      >
         <DialogBody>
           <p>Market orders sell all of {symbols.join(", ")}.</p>
           <FormGroup label={`Type ${phrase} to confirm`} labelFor="close-phrase">

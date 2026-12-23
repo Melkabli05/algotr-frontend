@@ -27,7 +27,7 @@ const base = themeQuartz.withParams({
 });
 
 export const darkGrid = base.withPart(colorSchemeDark).withParams({
-  backgroundColor: THEME_PALETTE.dark.panel,
+  backgroundColor: THEME_PALETTE.dark.surfaceLow,
   headerBackgroundColor: THEME_PALETTE.dark.surfaceHigh,
   borderColor: THEME_PALETTE.dark.rule,
   foregroundColor: THEME_PALETTE.dark.ink,
@@ -42,7 +42,7 @@ export const lightGrid = base.withPart(colorSchemeLight).withParams({
   foregroundColor: THEME_PALETTE.light.ink,
   headerTextColor: THEME_PALETTE.light.muted,
   accentColor: THEME_PALETTE.light.accent,
-  rowHoverColor: "rgba(29, 27, 32, 0.06)",
+  rowHoverColor: "rgba(29, 27, 32, 0.08)",
 });
 
 const RIGHT = "ag-right-aligned-cell";

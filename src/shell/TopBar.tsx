@@ -33,7 +33,7 @@ export function TopBar({ theme, toggleTheme }: Props) {
         tone={tone(data?.day_pl)}
       />
       <Figure label="Autopilot drawdown" value={percent(automation.data?.book.drawdown)} />
-      <div style={{ flex: 1 }} />
+      <div className="top-spacer" />
       <Button
         minimal
         icon="key-command"

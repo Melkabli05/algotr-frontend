@@ -125,6 +125,7 @@ export function Sidebar() {
               <MenuItem
                 icon={item.icon}
                 text={item.label}
+                aria-label={item.label}
                 htmlTitle={page(item.label)}
                 active={item.path === "/" ? pathname === "/" : pathname.startsWith(item.path)}
                 onClick={() => navigate(item.path)}

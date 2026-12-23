@@ -60,7 +60,13 @@ export function KillSwitch() {
           Kill switch
         </Button>
       </HotkeyTip>
-      <Dialog isOpen={step > 0} onClose={close} title="Kill switch" icon="stop">
+      <Dialog
+        className="m3-danger-dialog"
+        isOpen={step > 0}
+        onClose={close}
+        title="Kill switch"
+        icon="stop"
+      >
         <DialogBody>
           {step === 1 ? (
             <p>

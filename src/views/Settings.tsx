@@ -404,7 +404,6 @@ function PriceAlerts() {
       <PanelTitle>Price alerts</PanelTitle>
       <div className="row" style={{ flexWrap: "wrap" }}>
         <InputGroup
-          small
           aria-label="Symbol"
           placeholder="Symbol"
           value={symbol}
@@ -421,7 +420,6 @@ function PriceAlerts() {
           onChange={(event) => setAbove(event.currentTarget.value === "above")}
         />
         <NumericInput
-          small
           aria-label="Price"
           placeholder="Price"
           min={0}
@@ -430,7 +428,6 @@ function PriceAlerts() {
           style={{ width: 118 }}
         />
         <Button
-          small
           intent="primary"
           disabled={!price || !symbol.trim()}
           loading={add.isPending}

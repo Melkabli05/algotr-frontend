@@ -741,7 +741,13 @@ export function DefinitionActions({ name }: { name: string }) {
       </Button>
       {exportError ? <span className="loss">{exportError}</span> : null}
       {mode ? <StrategyEditor mode={mode} onClose={() => setMode(null)} /> : null}
-      <Dialog isOpen={archiving} onClose={() => setArchiving(false)} title="Archive strategy">
+      <Dialog
+        className="m3-danger-dialog"
+        isOpen={archiving}
+        onClose={() => setArchiving(false)}
+        title="Archive strategy"
+        icon="archive"
+      >
         <DialogBody>
           <p>
             It leaves every list, backtest and lifecycle check until restored. Its versions are kept

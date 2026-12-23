@@ -176,7 +176,13 @@ function CancelAll({ count }: { count: number }) {
           Cancel all
         </Button>
       </HotkeyTip>
-      <Dialog isOpen={open} onClose={() => setOpen(false)} title="Cancel every open order">
+      <Dialog
+        className="m3-danger-dialog"
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        title="Cancel every open order"
+        icon="disable"
+      >
         <DialogBody>
           <p>Stops every iceberg and algorithm order, then cancels every open order.</p>
           <FormGroup label="Type CANCEL ALL to confirm" labelFor="cancel-all">
