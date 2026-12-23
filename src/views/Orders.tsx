@@ -17,19 +17,22 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef, GridApi } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
 import type { components } from "../api/schema";
 import { moneyCell, numClass, quantityCell, timeCell } from "../components/cells";
 import { Explained, Th } from "../components/Explained";
 import { aligned, darkGrid, lightGrid } from "../components/Grid";
+import { Loadable } from "../components/Loadable";
 import { money, quantity, time } from "../format";
 import { page } from "../glossary";
 import { focusSymbol, useCommand } from "../shell/commands";
 import { ENV_COLUMN } from "../shell/EnvChip";
+import { useEnv } from "../shell/env";
 import { HotkeyTip } from "../shell/HotkeyTip";
 import { useDark } from "../shell/theme";
+import { notifyInfo, notifySuccess, scheduleUndoable } from "../toaster";
 import { LotPicks } from "./Ledger";
 
 type Order = components["schemas"]["Order"];
@@ -98,16 +101,24 @@ const COLUMNS: ColDef<Order>[] = [
 ];
 
 function ChangeOrder({ order, onClose }: { order: Order | null; onClose: () => void }) {
-  const [qty, setQty] = useState<number | null>(null);
-  const [price, setPrice] = useState<number | null>(null);
+  const [qty, setQty] = useState<number | null>(order?.qty ?? null);
+  const [price, setPrice] = useState<number | null>(order?.limit_price ?? null);
   const client = useQueryClient();
+  useEffect(() => {
+    setQty(order?.qty ?? null);
+    setPrice(order?.limit_price ?? null);
+  }, [order]);
   const change = api.useMutation("patch", "/orders/{order_id}", {
     onSuccess: () => {
       void invalidateTrading(client);
+      if (order) void notifySuccess(`Updated ${order.symbol} ${order.side} order`);
       onClose();
     },
   });
   if (!order) return null;
+  const dirty =
+    (qty != null && qty !== order.qty) ||
+    (order.limit_price != null && price != null && price !== order.limit_price);
   return (
     <Dialog isOpen onClose={onClose} title={`Change ${order.symbol} ${order.side}`}>
       <DialogBody>
@@ -115,6 +126,7 @@ function ChangeOrder({ order, onClose }: { order: Order | null; onClose: () => v
           <NumericInput
             id="change-qty"
             fill
+            min={0}
             placeholder={quantity(order.qty)}
             value={qty ?? ""}
             onValueChange={(value) => setQty(Number.isFinite(value) ? value : null)}
@@ -125,6 +137,8 @@ function ChangeOrder({ order, onClose }: { order: Order | null; onClose: () => v
             <NumericInput
               id="change-price"
               fill
+              min={0}
+              minorStepSize={0.0001}
               placeholder={money(order.limit_price)}
               value={price ?? ""}
               onValueChange={(value) => setPrice(Number.isFinite(value) ? value : null)}
@@ -139,16 +153,19 @@ function ChangeOrder({ order, onClose }: { order: Order | null; onClose: () => v
             <Button onClick={onClose}>Cancel</Button>
             <Button
               intent="primary"
-              disabled={qty == null && price == null}
+              disabled={!dirty}
               loading={change.isPending}
               onClick={() =>
                 change.mutate({
                   params: { path: { order_id: order.id } },
-                  body: { qty: qty ?? undefined, limit_price: price ?? undefined },
+                  body: {
+                    qty: qty != null && qty !== order.qty ? qty : undefined,
+                    limit_price: price != null && price !== order.limit_price ? price : undefined,
+                  },
                 })
               }
             >
-              Change
+              Save changes
             </Button>
           </>
         }
@@ -165,6 +182,7 @@ function CancelAll({ count }: { count: number }) {
   const cancel = api.useMutation("delete", "/orders", {
     onSuccess: () => {
       void invalidateTrading(client);
+      void notifySuccess("All open orders canceled");
       setOpen(false);
       setTyped("");
     },
@@ -236,10 +254,10 @@ function OrderDrawer({
       icon="exchange"
     >
       {order ? (
-        <div style={{ padding: 16 }} className="stack">
+        <div className="drawer-pad stack">
           <section>
             <h3 className="panel-title">Lifecycle</h3>
-            <HTMLTable compact>
+            <HTMLTable compact className="table-full">
               <tbody>
                 {stages(order).map((stage) => (
                   <tr key={stage.label}>
@@ -266,7 +284,7 @@ function OrderDrawer({
                 Slippage{" "}
                 {parent.slippage_bps == null ? "—" : `${parent.slippage_bps.toFixed(1)} bps`}
               </p>
-              <HTMLTable compact striped className="num">
+              <HTMLTable compact striped className="num table-full">
                 <thead>
                   <tr>
                     <Th>Slice</Th>
@@ -299,6 +317,7 @@ function OrderDrawer({
 
 export function Orders() {
   const dark = useDark();
+  const env = useEnv();
   const orders = api.useQuery(
     "get",
     "/orders",
@@ -307,17 +326,41 @@ export function Orders() {
   );
   const algos = api.useQuery("get", "/orders/algo");
   const client = useQueryClient();
+  const [pendingCancels, setPendingCancels] = useState<string[]>([]);
   const cancel = api.useMutation("delete", "/orders/{order_id}", {
     onSuccess: () => {
       void invalidateTrading(client);
     },
   });
+
+  const requestCancel = (order: Order) => {
+    if (env === "paper") {
+      if (pendingCancels.includes(order.id)) return;
+      setPendingCancels((list) => [...list, order.id]);
+      scheduleUndoable({
+        message: `Canceling ${order.side} ${quantity(order.qty)} ${order.symbol}…`,
+        onCommit: () => {
+          setPendingCancels((list) => list.filter((id) => id !== order.id));
+          cancel.mutate({ params: { path: { order_id: order.id } } });
+        },
+        onUndo: () => {
+          setPendingCancels((list) => list.filter((id) => id !== order.id));
+          void notifyInfo(`Kept ${order.symbol} order open`);
+        },
+      });
+    } else {
+      cancel.mutate(
+        { params: { path: { order_id: order.id } } },
+        { onSuccess: () => void notifySuccess(`Canceled ${order.symbol} order`) },
+      );
+    }
+  };
+
   const [open, setOpen] = useState<Order | null>(null);
   const [changing, setChanging] = useState<Order | null>(null);
   const [selected, setSelected] = useState<Order | null>(null);
   useCommand("cancel-selected", () => {
-    if (selected && WORKING.includes(selected.status))
-      cancel.mutate({ params: { path: { order_id: selected.id } } });
+    if (selected && WORKING.includes(selected.status)) requestCancel(selected);
   });
   const grid = useRef<GridApi<Order> | null>(null);
   const all = orders.data ?? [];
@@ -334,12 +377,13 @@ export function Orders() {
     sortable: false,
     cellRenderer: (params: { data?: Order }) =>
       params.data ? (
-        <span style={{ display: "flex", gap: 4 }}>
+        <span className="inline-actions">
           <Button
             small
             minimal
             icon="edit"
-            aria-label="Change order"
+            aria-label={`Change ${params.data.symbol} order`}
+            disabled={pendingCancels.includes(params.data.id)}
             onClick={(event) => {
               event.stopPropagation();
               setChanging(params.data ?? null);
@@ -350,10 +394,11 @@ export function Orders() {
             minimal
             intent="danger"
             icon="cross"
-            aria-label="Cancel order"
+            aria-label={`Cancel ${params.data.symbol} order`}
+            disabled={pendingCancels.includes(params.data.id)}
             onClick={(event) => {
               event.stopPropagation();
-              if (params.data) cancel.mutate({ params: { path: { order_id: params.data.id } } });
+              if (params.data) requestCancel(params.data);
             }}
           />
         </span>
@@ -362,8 +407,8 @@ export function Orders() {
   const theme = dark ? darkGrid : lightGrid;
   return (
     <div className="stack">
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <h1 className="panel-title" style={{ margin: 0, flex: 1 }}>
+      <div className="view-head">
+        <h1 className="panel-title m-0">
           <Explained text={page("Orders")}>Orders</Explained>
         </h1>
         <CancelAll count={working.length} />
@@ -375,20 +420,32 @@ export function Orders() {
           title={`Open (${working.length})`}
           panel={
             <div className="panel">
-              <AgGridReact<Order>
-                theme={theme}
-                rowData={working}
-                columnDefs={aligned([...COLUMNS, actions])}
-                domLayout="autoHeight"
-                getRowId={(params) => params.data.id}
-                onRowClicked={(event) => {
-                  setSelected(event.data ?? null);
-                  setOpen(event.data ?? null);
-                  if (event.data) focusSymbol(event.data.symbol);
-                }}
-                overlayNoRowsTemplate="No open orders"
-                autoSizeStrategy={{ type: "fitGridWidth" }}
-              />
+              <Loadable
+                query={orders}
+                isEmpty={working.length === 0}
+                empty="No open orders"
+                emptyIcon="exchange"
+              >
+                <AgGridReact<Order>
+                  theme={theme}
+                  rowData={working}
+                  columnDefs={aligned([...COLUMNS, actions])}
+                  domLayout="autoHeight"
+                  getRowId={(params) => params.data.id}
+                  getRowClass={(params) =>
+                    params.data && pendingCancels.includes(params.data.id)
+                      ? "pending-cancel"
+                      : undefined
+                  }
+                  onRowClicked={(event) => {
+                    setSelected(event.data ?? null);
+                    setOpen(event.data ?? null);
+                    if (event.data) focusSymbol(event.data.symbol);
+                  }}
+                  overlayNoRowsTemplate="No open orders"
+                  autoSizeStrategy={{ type: "fitGridWidth" }}
+                />
+              </Loadable>
             </div>
           }
         />
@@ -397,37 +454,44 @@ export function Orders() {
           title="History"
           panel={
             <div className="panel stack">
-              <div>
-                <Button
-                  small
-                  icon="download"
-                  onClick={() => grid.current?.exportDataAsCsv({ fileName: "orders.csv" })}
-                >
-                  Export CSV
-                </Button>
-              </div>
-              <AgGridReact<Order>
-                theme={theme}
-                rowData={all}
-                columnDefs={aligned(COLUMNS).map((column) => ({
-                  ...column,
-                  filter: true,
-                  floatingFilter: true,
-                }))}
-                domLayout="normal"
-                getRowId={(params) => params.data.id}
-                onGridReady={(event) => {
-                  grid.current = event.api;
-                }}
-                onRowClicked={(event) => {
-                  setSelected(event.data ?? null);
-                  setOpen(event.data ?? null);
-                  if (event.data) focusSymbol(event.data.symbol);
-                }}
-                overlayNoRowsTemplate="No orders yet"
-                autoSizeStrategy={{ type: "fitGridWidth" }}
-                containerStyle={{ height: 520 }}
-              />
+              <Loadable
+                query={orders}
+                isEmpty={all.length === 0}
+                empty="No orders recorded yet"
+                emptyIcon="history"
+              >
+                <div className="inline-actions">
+                  <Button
+                    small
+                    icon="download"
+                    onClick={() => grid.current?.exportDataAsCsv({ fileName: "orders.csv" })}
+                  >
+                    Export CSV
+                  </Button>
+                </div>
+                <AgGridReact<Order>
+                  theme={theme}
+                  rowData={all}
+                  columnDefs={aligned(COLUMNS).map((column) => ({
+                    ...column,
+                    filter: true,
+                    floatingFilter: true,
+                  }))}
+                  domLayout="normal"
+                  getRowId={(params) => params.data.id}
+                  onGridReady={(event) => {
+                    grid.current = event.api;
+                  }}
+                  onRowClicked={(event) => {
+                    setSelected(event.data ?? null);
+                    setOpen(event.data ?? null);
+                    if (event.data) focusSymbol(event.data.symbol);
+                  }}
+                  overlayNoRowsTemplate="No orders yet"
+                  autoSizeStrategy={{ type: "fitGridWidth" }}
+                  containerStyle={{ height: 520 }}
+                />
+              </Loadable>
             </div>
           }
         />

@@ -49,18 +49,18 @@ export function Recovery() {
           : `CRITICAL — drawdown ${percent(found.book.drawdown)} (sells only from ${percent(found.config.max_drawdown * 0.75)})`
       }
     >
-      <p style={{ margin: "4px 0" }}>
+      <p className="my-1">
         <strong>Why:</strong> {halted ?? WHY[state] ?? state}. Drawdown{" "}
         {percent(found.book.drawdown)} of a {percent(found.config.max_drawdown, 0)} limit.
       </p>
       {last ? (
-        <p style={{ margin: "4px 0" }}>
+        <p className="my-1">
           <strong>Already done:</strong> last run {time(last.time)} was {last.status}
           {last.executed?.length ? `, ${sold} sells and ${bought} buys sent` : ", no orders sent"}
           {last.detail ? `: ${last.detail}` : ""}.
         </p>
       ) : null}
-      <ol style={{ margin: "4px 0 8px", paddingLeft: 18 }}>
+      <ol className="recovery-list">
         <li>Read the risk events that led here.</li>
         <li>Check positions and the ledger against Alpaca.</li>
         <li>

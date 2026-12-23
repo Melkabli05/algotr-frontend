@@ -5,6 +5,7 @@ import {
   DialogBody,
   DialogFooter,
   HTMLTable,
+  Icon,
   Tag,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,6 +25,7 @@ import { day, money, percent, signedPercent, time } from "../format";
 import { page } from "../glossary";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
+import { notifySuccess } from "../toaster";
 import { Promotion, Tracking } from "./Promotion";
 import { Archived, DefinitionActions, LibraryBar, VersionHistory } from "./StrategyLibrary";
 
@@ -120,10 +122,8 @@ export function Strategies() {
         <LibraryBar />
         <RunNow />
       </div>
-      <p className="muted" style={{ margin: 0 }}>
-        Each saved version of a rule is fixed; editing makes a new one. A version earns the right to
-        trade through its lifecycle: research, validated, shadow (paper only), canary (a tenth of
-        its capital), then live once you approve it on the Automation page.
+      <p className="muted m-0">
+        Saved versions progress from research to shadow, canary, and live approval in Automation.
       </p>
       <div className="panel">
         <Grid
@@ -151,6 +151,7 @@ function Pause({ name, config }: { name: string; config: Config }) {
     onSuccess: () => {
       void invalidateAutomation(client);
       setOpen(false);
+      notifySuccess(paused ? `Resumed ${name}` : `Paused ${name}`);
     },
   });
   const next = paused
@@ -245,13 +246,13 @@ export function StrategyDetail() {
   const colors = themePalette(dark);
   return (
     <div className="stack">
-      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+      <div className="view-head">
         <h1 className="panel-title grow">{item.spec.title}</h1>
         <Tag minimal>{standing(item, config)}</Tag>
         <DefinitionActions name={name} />
         {config ? <Pause name={name} config={config} /> : null}
       </div>
-      <p className="muted" style={{ margin: 0 }}>
+      <p className="muted m-0">
         {item.spec.description} {item.spec.note}
       </p>
       <section className="panel strip">
@@ -305,9 +306,13 @@ export function StrategyDetail() {
         <section className="panel">
           <PanelTitle>Checks</PanelTitle>
           {research?.checks.map((found) => (
-            <div key={found.name}>
-              <span className={found.passed ? "gain" : "loss"}>{found.passed ? "✓" : "✕"}</span>{" "}
-              {found.name}
+            <div key={found.name} className="inline-actions">
+              <Icon
+                icon={found.passed ? "tick" : "cross"}
+                size={14}
+                className={found.passed ? "status-icon-gain" : "status-icon-loss"}
+              />
+              <span>{found.name}</span>
             </div>
           ))}
           {research?.evidence ? (
@@ -346,7 +351,7 @@ export function StrategyDetail() {
       <VersionHistory name={name} />
       <section className="panel">
         <PanelTitle>Recent signals</PanelTitle>
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th>Run</Th>
@@ -403,6 +408,7 @@ function RunNow() {
       void invalidateAutomation(client);
       void invalidateTrading(client);
       setAsked(false);
+      notifySuccess("Autopilot run completed");
     },
   });
   const mode = automation.data?.config.mode ?? "off";

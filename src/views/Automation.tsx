@@ -17,6 +17,7 @@ import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { explain, page } from "../glossary";
+import { notifySuccess } from "../toaster";
 
 const STAGE_INTENT: Record<string, "none" | "primary" | "success" | "warning" | "danger"> = {
   research: "none",
@@ -86,6 +87,7 @@ function ReasonDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }
                 setBusy(true);
                 try {
                   await ask.run(reason.trim());
+                  notifySuccess(`${ask.title} completed`);
                   close();
                 } catch (found) {
                   setError(found);
@@ -112,7 +114,7 @@ function Lifecycle({ setAsk }: { setAsk: (ask: Ask) => void }) {
     <section className="panel stack">
       <PanelTitle>Lifecycle</PanelTitle>
       <Loadable query={strategies} isEmpty={!strategies.data?.length} empty="No strategies yet">
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th>Strategy</Th>
@@ -148,7 +150,7 @@ function Lifecycle({ setAsk }: { setAsk: (ask: Ask) => void }) {
                       {item.stage === "live" ? "monitored" : "not judged yet"}
                     </span>
                   ) : (
-                    <div className="stack" style={{ gap: 2 }}>
+                    <div className="stack-xs">
                       {item.gates.map((gate) => (
                         <span key={gate.name} className={gate.passed ? "gain" : "loss"}>
                           <Explained text={gate.detail}>
@@ -195,7 +197,7 @@ function Lifecycle({ setAsk }: { setAsk: (ask: Ask) => void }) {
         </Explained>
       </h3>
       <Loadable query={events} isEmpty={!events.data?.length} empty="No moves yet">
-        <HTMLTable compact style={{ width: "100%" }}>
+        <HTMLTable compact className="table-full">
           <thead>
             <tr>
               <Th>Time</Th>
@@ -257,7 +259,7 @@ function Safety({ setAsk }: { setAsk: (ask: Ask) => void }) {
             {overview.data.stopped}
           </Callout>
         ) : null}
-        <div className="row" style={{ gap: 24 }}>
+        <div className="row row-wide">
           {["global", "account"].map((name) => (
             <Switch
               key={name}
@@ -271,7 +273,7 @@ function Safety({ setAsk }: { setAsk: (ask: Ask) => void }) {
           ))}
         </div>
         {switches.filter((item) => item.scope === "strategy").length ? (
-          <HTMLTable compact style={{ width: "100%" }}>
+          <HTMLTable compact className="table-full">
             <thead>
               <tr>
                 <Th text="A switch that stops one strategy.">Strategy switch</Th>
@@ -302,7 +304,7 @@ function Safety({ setAsk }: { setAsk: (ask: Ask) => void }) {
             </tbody>
           </HTMLTable>
         ) : null}
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th text="What the breaker guards: the whole system, the portfolio, or one strategy.">
@@ -371,7 +373,7 @@ function Safety({ setAsk }: { setAsk: (ask: Ask) => void }) {
           </tbody>
         </HTMLTable>
         {overview.data?.events.length ? (
-          <HTMLTable compact style={{ width: "100%" }}>
+          <HTMLTable compact className="table-full">
             <thead>
               <tr>
                 <Th>Time</Th>
@@ -407,7 +409,7 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
     <section className="panel stack">
       <PanelTitle text={explain("model registry")}>Model registry</PanelTitle>
       <Loadable query={models} isEmpty={!models.data?.length} empty="No models registered yet">
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th text="The model and its version.">Model</Th>
@@ -500,7 +502,7 @@ function DataQuality() {
         isEmpty={!report.data?.findings.length}
         empty="No problem found in the market data"
       >
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th text="When it was found.">Found</Th>
@@ -533,7 +535,7 @@ export function Automation() {
   const [ask, setAsk] = useState<Ask | null>(null);
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("automation")}>Automation</Explained>
       </h1>
       <Lifecycle setAsk={setAsk} />

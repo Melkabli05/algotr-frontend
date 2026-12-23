@@ -6,7 +6,7 @@ export function EnvChip({ large = false }: { large?: boolean }) {
   const live = env !== "paper";
   return (
     <span className={`env ${live ? "env-live" : "env-paper"} ${large ? "" : "env-small"}`}>
-      {live ? <Icon icon="lock" size={large ? 12 : 10} style={{ marginRight: 4 }} /> : null}
+      {live ? <Icon icon="lock" size={large ? 12 : 10} className="env-lock-icon" /> : null}
       {env === "paper" ? "PAPER" : env === "live" ? "LIVE" : "ACCOUNT UNKNOWN"}
     </span>
   );

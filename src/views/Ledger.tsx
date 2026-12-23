@@ -128,7 +128,7 @@ export function LotPicks({ orderId, symbol }: { orderId: string; symbol: string 
                   small
                   min={0}
                   max={lot.qty}
-                  style={{ width: 80 }}
+                  className="field-xs"
                   aria-label={`Close from the lot opened ${time(lot.opened)}`}
                   value={chosen[lot.id] ?? 0}
                   onValueChange={(value) =>

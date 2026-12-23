@@ -1,10 +1,8 @@
+import { Button, Tooltip } from "@blueprintjs/core";
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import { api } from "../api/client";
-import { Explained } from "../components/Explained";
-import { time } from "../format";
-import { explain } from "../glossary";
 import { useStream } from "../stream/store";
-import { FeedDots } from "./Freshness";
 
 const PROBE_MS = 10_000;
 
@@ -47,54 +45,34 @@ export function session(
   return "Market closed";
 }
 
-function Dot({ ok, label, tip }: { ok: boolean | null; label: string; tip?: string }) {
-  const kind = ok == null ? "" : ok ? "dot-ok" : "dot-error";
-  return (
-    <span>
-      <span className={`dot ${kind}`} aria-hidden />
-      <Explained text={tip}>{label}</Explained>
-    </span>
-  );
-}
-
-const STREAM_TIP =
-  "The terminal's live connection to this platform, which carries prices and order updates.";
-
-export function Footer() {
+export function HealthStatus() {
+  const navigate = useNavigate();
   const latency = useLatency();
   const stream = useStream();
-  const account = api.useQuery("get", "/account");
   const clock = api.useQuery("get", "/market/clock", undefined, { refetchInterval: 60_000 });
-  const feed = api.useQuery("get", "/market/feed", undefined, { staleTime: 600_000 });
+  const healthy = latency != null && stream.connected;
+  const label = !stream.connected
+    ? "Stream offline"
+    : latency == null
+      ? "API offline"
+      : session(clock.data, new Date());
+  const detail = [
+    latency == null ? "API offline" : `API ${latency} ms`,
+    stream.connected ? "Stream live" : "Stream offline",
+    session(clock.data, new Date()),
+  ].join(" · ");
   return (
-    <footer className="shell-foot">
-      <Dot
-        ok={latency != null}
-        label={latency == null ? "API down" : `API ${latency} ms`}
-        tip={explain("api")}
-      />
-      <Dot
-        ok={stream.connected}
-        label={stream.connected ? "Stream" : "Stream down"}
-        tip={STREAM_TIP}
-      />
-      <Dot
-        ok={account.data ? account.data.status === "ACTIVE" : null}
-        label="Broker"
-        tip={explain("broker")}
-      />
-      <Explained text={explain("last quote")}>
-        {stream.last ? `Last quote ${time(new Date(stream.last))}` : "No quotes yet"}
-      </Explained>
-      <Explained text={explain("market")}>{session(clock.data, new Date())}</Explained>
-      {feed.data ? (
-        <Explained text={explain("stock data")}>
-          Stock data {feed.data.feed.toUpperCase()}
-        </Explained>
-      ) : null}
-      <span className="grow" />
-      <Explained text={explain("data feeds")}>Feeds</Explained>
-      <FeedDots />
-    </footer>
+    <Tooltip content={detail} compact>
+      <Button
+        minimal
+        small
+        className="m3-health-btn"
+        onClick={() => navigate("/system")}
+        aria-label={`System status: ${label}`}
+      >
+        <span className={`dot ${healthy ? "dot-ok" : "dot-warn"}`} aria-hidden="true" />
+        <span className="m3-health-label">{label}</span>
+      </Button>
+    </Tooltip>
   );
 }

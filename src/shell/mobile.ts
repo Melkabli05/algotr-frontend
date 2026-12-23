@@ -1,7 +1,20 @@
 import { useSyncExternalStore } from "react";
 
-export const PHONE = "(max-width: 700px)";
-export const PHONE_VIEWS = ["/", "/positions", "/dashboard", "/signals"];
+export const PHONE = "(max-width: 599px)";
+export const PHONE_VIEWS = [
+  "/",
+  "/dashboard",
+  "/command-center",
+  "/positions",
+  "/markets",
+  "/risk",
+  "/signals",
+  "/system",
+  "/blotter",
+  "/compliance",
+  "/reconciliation",
+  "/audit",
+];
 
 export function usePhone(): boolean {
   return useSyncExternalStore(

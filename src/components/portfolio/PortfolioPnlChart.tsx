@@ -183,7 +183,7 @@ export function PortfolioPnlChart({
         <h2 className="panel-title" id="portfolio-pnl-title">
           Portfolio P&amp;L
         </h2>
-        <p className="muted" style={{ margin: 0 }}>
+        <p className="muted m-0">
           Open positions will appear here with real-time P&amp;L and exposure breakdowns.
         </p>
       </section>
@@ -199,7 +199,7 @@ export function PortfolioPnlChart({
       <div className="chart-panel-head">
         <div className="chart-panel-title-block">
           <div className="chart-panel-title-row">
-            <h2 className="panel-title" id="portfolio-pnl-title" style={{ margin: 0 }}>
+            <h2 className="panel-title m-0" id="portfolio-pnl-title">
               {compact ? "Portfolio P&L breakdown" : "Portfolio P&L & exposure"}
             </h2>
             {simulated ? (
@@ -311,9 +311,7 @@ export function PortfolioPnlChart({
               <span className="figure-label">
                 {metric === "pl" ? "Unrealized P&L by position" : "Return on cost by position"}
               </span>
-              <span className="muted" style={{ fontSize: 11.5 }}>
-                Click any bar to inspect lots
-              </span>
+              <span className="muted caption">Click any bar to inspect lots</span>
             </div>
           ) : null}
           <div

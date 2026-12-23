@@ -12,6 +12,7 @@ import { download } from "../csv";
 import { money, quantity } from "../format";
 import { page } from "../glossary";
 import { ENV_COLUMN } from "../shell/EnvChip";
+import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
 
 type Trade = components["schemas"]["app__features__tca__service__Trade"];
@@ -112,7 +113,7 @@ function Breakdown({ title, rows }: { title: string; rows: Summary[] }) {
   return (
     <section className="panel">
       <h2 className="panel-title">{title}</h2>
-      <HTMLTable compact striped className="num" style={{ width: "100%" }}>
+      <HTMLTable compact striped className="num table-full">
         <thead>
           <tr>
             <Th>Name</Th>
@@ -265,7 +266,7 @@ function TradeDrawer({ trade, onClose }: { trade: Trade | undefined; onClose: ()
       title={trade ? `${trade.side} ${trade.qty} ${trade.symbol}` : ""}
     >
       {trade ? (
-        <div style={{ padding: 16 }} className="stack">
+        <div className="drawer-pad stack">
           <HTMLTable compact className="num">
             <tbody>
               {steps.map((step) => (
@@ -302,7 +303,7 @@ function TradeDrawer({ trade, onClose }: { trade: Trade | undefined; onClose: ()
 
 export function Blotter() {
   const dark = useDark();
-  const [days, setDays] = useState(30);
+  const [days, setDays] = usePref("blotter-days", 30);
   const found = api.useQuery("get", "/tca", { params: { query: { days } } }, { staleTime: 60_000 });
   const data = found.data;
   const total = data?.total;
@@ -387,11 +388,11 @@ export function Blotter() {
           dark={dark}
         />
         {(data?.notes ?? []).map((note) => (
-          <p key={note} className="muted" style={{ margin: 0 }}>
+          <p key={note} className="muted m-0">
             {note}
           </p>
         ))}
-        <p className="muted" style={{ margin: 0 }}>
+        <p className="muted m-0">
           <Tag minimal intent="danger">
             red
           </Tag>{" "}

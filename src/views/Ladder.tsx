@@ -55,7 +55,7 @@ function Ticket({
     <PopoverNext
       placement="left"
       content={
-        <div style={{ padding: 12, width: 460, maxWidth: "calc(100vw - 32px)" }}>
+        <div className="m3-popover-pad">
           <QuickOrder symbol={symbol} mid={mid} initial={{ side, price, qty }} />
         </div>
       }
@@ -218,12 +218,7 @@ export function Ladder({
   };
   return (
     <>
-      <HTMLTable
-        compact
-        className="num ladder"
-        style={{ width: "100%" }}
-        onMouseLeave={() => setDrag(null)}
-      >
+      <HTMLTable compact className="num ladder table-full" onMouseLeave={() => setDrag(null)}>
         <thead>
           <tr>
             <Th>Price</Th>

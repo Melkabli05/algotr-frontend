@@ -74,7 +74,7 @@ export function Alerts() {
       placement="bottom-end"
       onClosing={markSeen}
       content={
-        <Menu style={{ maxWidth: 440 }}>
+        <Menu className="m3-menu-wide">
           <MenuDivider title="Alerts" />
           {alerts.length === 0 ? <MenuItem disabled text="No alerts" /> : null}
           {alerts.map((alert) => (

@@ -10,7 +10,9 @@ import { Grid } from "../components/Grid";
 import { percent, signedPercent } from "../format";
 import { page } from "../glossary";
 import { themePalette } from "../shell/palette";
+import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
+import { notifySuccess } from "../toaster";
 import { ConfidenceBadge, confidenceOf, useConfidence } from "./confidence";
 import { Outcomes } from "./Outcomes";
 import {
@@ -30,7 +32,10 @@ function DriftBanner() {
   const drift = api.useQuery("get", "/drift/status", undefined, { refetchInterval: 60_000 });
   const client = useQueryClient();
   const check = api.useMutation("post", "/drift/check", {
-    onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/drift/status"] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["get", "/drift/status"] });
+      notifySuccess("Drift check completed");
+    },
   });
   const streams = drift.data?.streams ?? [];
   const cut = streams.filter((stream) => stream.until);
@@ -46,8 +51,8 @@ function DriftBanner() {
       : "No adverse drift in the last 30 days";
   return (
     <Callout intent={state} icon={state === "success" ? "tick-circle" : "warning-sign"} compact>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <span style={{ flex: 1 }}>Drift · {line}</span>
+      <div className="panel-head">
+        <span className="grow">Drift · {line}</span>
         <div className="row">
           <Button
             small
@@ -69,7 +74,7 @@ function DriftBanner() {
         </div>
       </div>
       <Collapse isOpen={open}>
-        <HTMLTable compact style={{ width: "100%" }}>
+        <HTMLTable compact className="table-full">
           <thead>
             <tr>
               <Th>Stream</Th>
@@ -153,8 +158,12 @@ export function Detail({
   const client = useQueryClient();
   const feedback = api.useQuery("get", "/systematic/signals/feedback");
   const give = api.useMutation("post", "/systematic/signals/feedback", {
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: ["get", "/systematic/signals/feedback"] }),
+    onSuccess: (_data, vars) => {
+      void client.invalidateQueries({ queryKey: ["get", "/systematic/signals/feedback"] });
+      notifySuccess(
+        vars.body.verdict === "agree" ? "Recorded agreement with decision" : "Flagged for review",
+      );
+    },
   });
   const { decision, symbol } = signal;
   const bars = waterfall(decision, symbol);
@@ -173,8 +182,8 @@ export function Detail({
   return (
     <div className="stack">
       <section className="panel">
-        <div style={{ display: "flex", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
-          <h2 style={{ margin: 0, fontSize: 16 }}>
+        <div className="view-head">
+          <h2 className="status-value m-0">
             {signal.direction} {symbol} · {percent(signal.weight)}
           </h2>
           <span className="muted">
@@ -186,7 +195,7 @@ export function Detail({
           </Tag>
         </div>
         <p>{narrative(signal, explanations)}</p>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div className="inline-actions">
           <Button
             small
             icon="thumbs-up"
@@ -282,7 +291,7 @@ export function Detail({
       <div className="grid-2-wide">
         <section className="panel">
           <PanelTitle>Features</PanelTitle>
-          <HTMLTable compact striped style={{ width: "100%" }}>
+          <HTMLTable compact striped className="table-full">
             <thead>
               <tr>
                 <Th>Feature</Th>
@@ -352,7 +361,7 @@ export function Signals() {
   const overview = api.useQuery("get", "/systematic/overview", undefined, { staleTime: 60_000 });
   const [model, setModel] = useState<string>("all");
   const [symbol, setSymbol] = useState<string>("all");
-  const [moves, setMoves] = useState(false);
+  const [moves, setMoves] = usePref("signals-moves-only", false);
   const [chosen, setChosen] = useState<string | null>(null);
   const found = useMemo(
     () => [ppo.data, sac.data, a2c.data].filter((item): item is Explanations => Boolean(item)),
@@ -377,13 +386,13 @@ export function Signals() {
   const symbols = [...new Set(all.map((signal) => signal.symbol))];
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Signals and explanations")}>Signals and explanations</Explained>
       </h1>
       <DriftBanner />
       <div className="signals-grid">
         <section className="panel stack">
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <div className="form-row">
             <HTMLSelect
               value={model}
               onChange={(event) => setModel(event.currentTarget.value)}
@@ -432,15 +441,13 @@ export function Signals() {
         ) : (
           <section className="panel">
             <PanelTitle>Decision detail</PanelTitle>
-            <p className="muted" style={{ margin: 0 }}>
+            <p className="muted m-0">
               Select a decision to inspect its SHAP attribution and features.
             </p>
           </section>
         )}
       </div>
-      <h2 className="panel-title" style={{ margin: "8px 0 0" }}>
-        Prediction outcomes
-      </h2>
+      <h2 className="panel-title mt-2">Prediction outcomes</h2>
       <Outcomes />
     </div>
   );

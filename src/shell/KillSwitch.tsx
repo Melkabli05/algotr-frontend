@@ -44,8 +44,10 @@ export function KillSwitch() {
   if (automation.data?.halted) {
     return (
       <Button
+        className="kill-btn"
         intent="warning"
         icon="play"
+        aria-label="Resume autopilot"
         loading={resume.isPending}
         onClick={() => resume.mutate({})}
       >
@@ -56,7 +58,13 @@ export function KillSwitch() {
   return (
     <>
       <HotkeyTip combo="esc esc">
-        <Button intent="danger" icon="stop" onClick={() => setStep(1)}>
+        <Button
+          className="kill-btn"
+          intent="danger"
+          icon="stop"
+          aria-label="Kill switch"
+          onClick={() => setStep(1)}
+        >
           Kill switch
         </Button>
       </HotkeyTip>

@@ -112,7 +112,7 @@ function Vitals() {
         to="/strategies"
         label="Active strategies"
         value={
-          <span className="row" style={{ gap: 14 }}>
+          <span className="row row-md">
             <span title="running">
               {overview.data ? running + (overview.data.ensemble_active ? 1 : 0) : "—"}
             </span>
@@ -207,7 +207,7 @@ function Activity() {
         title={chosen?.title}
       >
         {chosen ? (
-          <div style={{ padding: 16 }} className="stack">
+          <div className="drawer-pad stack">
             <HTMLTable compact>
               <tbody>
                 <tr>
@@ -282,7 +282,7 @@ function Signals() {
           </span>
         </div>
       ) : null}
-      <HTMLTable compact interactive style={{ width: "100%" }}>
+      <HTMLTable compact interactive className="table-full">
         <thead>
           <tr>
             <Th>Day</Th>
@@ -319,7 +319,7 @@ function Signals() {
           ) : null}
         </tbody>
       </HTMLTable>
-      <p className="muted" style={{ margin: 0 }}>
+      <p className="muted m-0">
         A move of 2 points or more reads as Buy or Sell; confidence is how often the agent's own
         stochastic policy makes the same move. Agents trade only after passing the gates.
       </p>
@@ -332,7 +332,7 @@ function Signals() {
         }
       >
         {chosen && explanations ? (
-          <div style={{ padding: 16, overflow: "auto" }}>
+          <div className="drawer-pad scroll-y">
             <Detail signal={chosen} explanations={explanations} traded={false} />
           </div>
         ) : null}
@@ -358,7 +358,7 @@ function Connection() {
   return (
     <section className={`panel stack ${down ? "panel-bad" : stale ? "panel-warn" : ""}`}>
       <PanelTitle>Alpaca connection</PanelTitle>
-      <HTMLTable compact style={{ width: "100%" }}>
+      <HTMLTable compact className="table-full">
         <tbody>
           <tr>
             <td>Terminal stream</td>
@@ -429,7 +429,7 @@ function Connection() {
 export function CommandCenter() {
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Command center")}>Command center</Explained>
       </h1>
       <Recovery />

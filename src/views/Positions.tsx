@@ -30,9 +30,11 @@ import { page } from "../glossary";
 import { focusSymbol, useCommand } from "../shell/commands";
 import { EnvChip } from "../shell/EnvChip";
 import { HotkeyTip } from "../shell/HotkeyTip";
+import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
 import { quoteStale } from "../stream/fresh";
 import { useStream } from "../stream/store";
+import { notifySuccess } from "../toaster";
 import { POSITION_COLUMNS, type Row } from "./Dashboard";
 import { Reconciliation } from "./Ledger";
 import { Sizing } from "./Sizing";
@@ -84,6 +86,9 @@ function BulkClose({ symbols, onDone }: { symbols: string[]; onDone: () => void 
     void invalidateTrading(client);
     if (failed.length) setError(failed.join("; "));
     else {
+      void notifySuccess(
+        `Submitted close orders for ${symbols.length} position${symbols.length === 1 ? "" : "s"}`,
+      );
       setOpen(false);
       setTyped("");
       onDone();
@@ -137,7 +142,7 @@ function BulkClose({ symbols, onDone }: { symbols: string[]; onDone: () => void 
 }
 
 function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () => void }) {
-  const [method, setMethod] = useState<Method>("fifo");
+  const [method, setMethod] = usePref<Method>("cost-basis-method", "fifo");
   const symbol = row?.symbol ?? "";
   const enabled = { enabled: Boolean(row) };
   const fills = api.useQuery(
@@ -190,13 +195,14 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
       icon="th-list"
     >
       {row ? (
-        <div style={{ padding: 16, overflowY: "auto" }} className="stack">
+        <div className="drawer-pad stack">
           <Sizing
             symbol={row.symbol}
             value={row.value}
             price={row.price}
             equity={row.weight ? row.value / row.weight : 0}
             whole={row.asset_class !== "crypto"}
+            onOpenTicket={onClose}
           />
           <div className="strip">
             <Figure label="Value" value={money(row.value)} />
@@ -216,10 +222,8 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
               note={screen.data?.reason}
             />
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span className="panel-title" style={{ margin: 0 }}>
-              Cost basis
-            </span>
+          <div className="inline-actions">
+            <span className="panel-title m-0">Cost basis</span>
             <SegmentedControl
               small
               value={method}
@@ -233,7 +237,7 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
           </div>
           <section>
             <h3 className="panel-title">Open lots</h3>
-            <HTMLTable compact striped style={{ width: "100%" }}>
+            <HTMLTable compact striped className="table-full">
               <thead>
                 <tr>
                   <Th>Opened</Th>
@@ -260,7 +264,7 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
           </section>
           <section>
             <h3 className="panel-title">Trades</h3>
-            <HTMLTable compact striped style={{ width: "100%" }}>
+            <HTMLTable compact striped className="table-full">
               <thead>
                 <tr>
                   <Th>Time</Th>
@@ -322,7 +326,7 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
               <h3 className="panel-title">Headlines</h3>
               {news.data.headlines.length === 0 ? <p className="muted">No headlines</p> : null}
               {news.data.headlines.slice(0, 10).map((item) => (
-                <p key={item.id} style={{ margin: "4px 0" }}>
+                <p key={item.id} className="mt-2 m-0">
                   <span className="num muted">{time(item.time)} </span>
                   {item.headline}{" "}
                   {item.sentiment ? (
@@ -388,8 +392,8 @@ export function Positions() {
   const open = rows.find((row) => row.symbol === chosen) ?? null;
   return (
     <div className="stack">
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <h1 className="panel-title" style={{ margin: 0, flex: 1 }}>
+      <div className="view-head">
+        <h1 className="panel-title m-0">
           <Explained text={page("Positions")}>Positions</Explained>
         </h1>
         <BulkClose
@@ -447,7 +451,7 @@ export function Positions() {
               : undefined;
           }}
         />
-        <p className="muted" style={{ margin: "6px 0 0" }}>
+        <p className="muted mt-2 m-0">
           {pnlStream.simulated
             ? "Showing simulated live stream while the trading API is offline. Click any row or chart bar to inspect position details."
             : "Faded rows have no quote for 30 seconds (coins) or a minute (stocks while the market is open): their prices are the last received."}

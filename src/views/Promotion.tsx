@@ -52,13 +52,13 @@ export function Promotion() {
     <section className="panel stack">
       <PanelTitle>Promotion readiness</PanelTitle>
       <Loadable query={overview}>
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th>Strategy</Th>
               <Th>Stage</Th>
               <Th>Gates</Th>
-              <Th style={{ width: 200 }}>Days in a row</Th>
+              <Th className="col-days">Days in a row</Th>
               <Th>Days in stage</Th>
               <Th>Next step</Th>
             </tr>
@@ -132,7 +132,7 @@ export function Promotion() {
         isEmpty={(execution.data?.summaries ?? []).length === 0}
         empty="No settled autopilot fills yet"
       >
-        <HTMLTable compact className="num" style={{ width: "100%" }}>
+        <HTMLTable compact className="num table-full">
           <thead>
             <tr>
               <Th>Asset</Th>

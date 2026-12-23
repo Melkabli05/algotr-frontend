@@ -38,7 +38,7 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <section className="panel stack" role="alert">
         <Callout intent="danger" icon="error" title={this.props.title ?? "This view hit an error"}>
-          <p style={{ margin: "4px 0 8px" }}>{message}</p>
+          <p className="my-1 mb-2">{message}</p>
           <div className="row">
             <Button small intent="primary" icon="refresh" onClick={this.reset}>
               Try again

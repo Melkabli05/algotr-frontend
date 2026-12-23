@@ -88,8 +88,7 @@ export function QuickOrder({
   };
   return (
     <form
-      className="stack"
-      style={{ gap: 4 }}
+      className="stack-xs"
       onSubmit={(event) => {
         event.preventDefault();
         submit();

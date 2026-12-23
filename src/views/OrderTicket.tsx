@@ -2,18 +2,17 @@ import {
   Button,
   Callout,
   ControlGroup,
-  Dialog,
-  DialogBody,
-  DialogFooter,
+  Drawer,
   FormGroup,
   HTMLSelect,
   HTMLTable,
   InputGroup,
   NumericInput,
+  Position,
   SegmentedControl,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
 import type { components } from "../api/schema";
@@ -22,8 +21,11 @@ import { Figure } from "../components/Figure";
 import { useDebounced } from "../debounce";
 import { money, percent, quantity, time } from "../format";
 import { useEnv } from "../shell/env";
+import { usePhone } from "../shell/mobile";
+import { usePref } from "../shell/prefs";
 import type { TicketStart } from "../shell/ticket";
 import { useStream } from "../stream/store";
+import { notifySuccess } from "../toaster";
 
 type Request = components["schemas"]["OrderRequest"];
 type AlgoRequest = components["schemas"]["AlgoRequest"];
@@ -52,6 +54,21 @@ const EXITS: { value: Exits; label: string }[] = [
   { value: "oto", label: "One triggers other" },
   { value: "oco", label: "One cancels other" },
 ];
+
+const NOTIONAL_CHIPS = [
+  { label: "$1k", dollars: 1_000 },
+  { label: "$2.5k", dollars: 2_500 },
+  { label: "$5k", dollars: 5_000 },
+  { label: "$10k", dollars: 10_000 },
+];
+
+const SHARE_CHIPS = [
+  { label: "25%", share: 0.25 },
+  { label: "50%", share: 0.5 },
+  { label: "100%", share: 1 },
+];
+
+const DEFAULT_SYMBOLS = ["SPUS", "HLAL", "UMMA", "BTC/USD", "ETH/USD"];
 
 export interface Form {
   symbol: string;
@@ -142,14 +159,14 @@ function CostPanel({ body, enabled }: { body: Request; enabled: boolean }) {
   if (!data) return null;
   if (!data.marketable)
     return (
-      <p className="muted num" style={{ margin: "8px 0 0" }}>
+      <p className="muted num mt-2 m-0">
         Chance the price touches the limit, {data.horizon}:{" "}
         {data.fill_probability == null ? "—" : percent(data.fill_probability, 0)} · random-walk
         estimate from 20 sessions
       </p>
     );
   return (
-    <div className="stack" style={{ gap: 4, marginTop: 8 }}>
+    <div className="stack-xs mt-2">
       <div className="strip">
         <Figure
           label="Expected cost"
@@ -190,7 +207,7 @@ function RiskDelta({
           ? percent(value)
           : value.toFixed(2);
   return (
-    <HTMLTable compact className="num" style={{ width: "100%", marginTop: 8 }}>
+    <HTMLTable compact className="num table-full mt-2">
       <thead>
         <tr>
           <Th>After this order</Th>
@@ -237,14 +254,14 @@ function AlgoPreview({ body, enabled }: { body: AlgoRequest; enabled: boolean })
   if (!plan) return null;
   const first = plan.slices.slice(0, 4);
   return (
-    <div className="stack" style={{ gap: 6 }}>
+    <div className="stack-sm">
       <div className="strip">
         <Figure label="Slices" value={plan.slices.length} />
         <Figure label="From" value={time(plan.start)} />
         <Figure label="To" value={time(plan.end)} />
         <Figure label="Arrival price" value={money(plan.arrival_price)} />
       </div>
-      <HTMLTable compact className="num">
+      <HTMLTable compact className="num table-full">
         <tbody>
           {first.map((item) => (
             <tr key={item.due}>
@@ -274,15 +291,16 @@ export function OrderTicket({
   onClose: () => void;
   initial?: TicketStart;
 }) {
+  const phone = usePhone();
   const [symbol, setSymbol] = useState(initial?.symbol ?? "SPUS");
   const [side, setSide] = useState<"buy" | "sell">(initial?.side ?? "buy");
-  const [route, setRoute] = useState<Route>("direct");
-  const [kind, setKind] = useState<Kind>("limit");
+  const [route, setRoute] = usePref<Route>("ticket-route", "direct");
+  const [kind, setKind] = usePref<Kind>("ticket-kind", "limit");
+  const [tif, setTif] = usePref<"day" | "gtc">("ticket-tif", "day");
   const [qty, setQty] = useState(1);
   const [limit, setLimit] = useState<number | null>(null);
   const [stop, setStop] = useState<number | null>(null);
   const [trail, setTrail] = useState<number | null>(1);
-  const [tif, setTif] = useState<"day" | "gtc">("day");
   const [exits, setExits] = useState<Exits>("simple");
   const [takeProfit, setTakeProfit] = useState<number | null>(null);
   const [stopLoss, setStopLoss] = useState<number | null>(null);
@@ -293,6 +311,32 @@ export function OrderTicket({
   const [typed, setTyped] = useState("");
   const env = useEnv();
   const live = env !== "paper";
+
+  const symbolsQuery = api.useQuery("get", "/stream/symbols", undefined, {
+    enabled: isOpen,
+    staleTime: 300_000,
+  });
+  const positionsQuery = api.useQuery("get", "/positions", undefined, {
+    enabled: isOpen,
+    staleTime: 15_000,
+  });
+
+  const knownSymbols = useMemo(() => {
+    const set = new Set<string>(DEFAULT_SYMBOLS);
+    for (const s of symbolsQuery.data ?? []) set.add(s);
+    for (const p of positionsQuery.data ?? []) set.add(p.symbol);
+    return Array.from(set).sort();
+  }, [symbolsQuery.data, positionsQuery.data]);
+
+  const normalizedSymbol = symbol.trim().toUpperCase();
+  const heldPosition = useMemo(
+    () =>
+      (positionsQuery.data ?? []).find(
+        (p) => p.symbol === normalizedSymbol || p.symbol === normalizedSymbol.replace("/", ""),
+      ),
+    [positionsQuery.data, normalizedSymbol],
+  );
+
   useEffect(() => {
     if (!initial) return;
     if (initial.symbol) setSymbol(initial.symbol);
@@ -304,23 +348,25 @@ export function OrderTicket({
     } else setLimit(null);
     if (initial.qty != null) setQty(initial.qty);
     if (initial.route) setRoute(initial.route);
-  }, [initial]);
+  }, [initial, setKind, setRoute]);
+
   const client = useQueryClient();
-  const quote = useStream().quotes[symbol.trim().toUpperCase()];
+  const quote = useStream().quotes[normalizedSymbol];
   const latest = api.useQuery(
     "get",
     "/market/bars",
-    { params: { query: { symbol: symbol.trim().toUpperCase(), timeframe: "1Min", limit: 1 } } },
-    { enabled: isOpen && !quote && symbol.trim().length > 0, retry: false },
+    { params: { query: { symbol: normalizedSymbol, timeframe: "1Min", limit: 1 } } },
+    { enabled: isOpen && !quote && normalizedSymbol.length > 0, retry: false },
   );
   const touch = quote
     ? side === "buy"
       ? quote.ask_price
       : quote.bid_price
-    : (latest.data?.at(-1)?.close ?? null);
+    : (latest.data?.at(-1)?.close ?? heldPosition?.current_price ?? null);
   useEffect(() => {
     if (limit == null && touch) setLimit(touch);
   }, [limit, touch]);
+
   const direct = route === "direct";
   const shownKind: Kind = direct
     ? kind
@@ -367,6 +413,9 @@ export function OrderTicket({
   const done = {
     onSuccess: () => {
       void invalidateTrading(client);
+      void notifySuccess(
+        `${side === "buy" ? "Buy" : "Sell"} ${quantity(qty)} ${request.symbol} submitted`,
+      );
       setTyped("");
       onClose();
     },
@@ -384,10 +433,28 @@ export function OrderTicket({
     else place.mutate({ body: request });
   };
   const verdict = check.data;
+  const isCrypto = normalizedSymbol.includes("/");
+  const applyDollars = (dollars: number) => {
+    const px = limit ?? touch;
+    if (!px || px <= 0) return;
+    const raw = dollars / px;
+    setQty(isCrypto ? Number(raw.toFixed(4)) : Math.max(1, Math.floor(raw)));
+  };
+  const applyHeldShare = (share: number) => {
+    if (!heldPosition || heldPosition.qty <= 0) return;
+    const raw = heldPosition.qty * share;
+    setQty(isCrypto ? Number(raw.toFixed(4)) : Math.max(1, Math.floor(raw)));
+  };
+
   return (
-    <Dialog
+    <Drawer
+      className="m3-side-sheet"
       isOpen={isOpen}
       onClose={onClose}
+      position={Position.RIGHT}
+      size={phone ? "100%" : "480px"}
+      hasBackdrop={phone}
+      enforceFocus={phone}
       title={
         <span className="row">
           New order
@@ -397,19 +464,38 @@ export function OrderTicket({
         </span>
       }
       icon="exchange"
-      style={{ width: 560, maxWidth: "calc(100vw - 32px)" }}
     >
-      <DialogBody className="ticket-body">
+      <div className="drawer-pad stack ticket-body">
         <FormGroup
           label="Symbol"
           labelFor="ticket-symbol"
+          className="m-0"
           helperText={
-            quote ? `Bid ${money(quote.bid_price)} · Ask ${money(quote.ask_price)}` : undefined
+            quote
+              ? `Bid ${money(quote.bid_price)} · Ask ${money(quote.ask_price)}`
+              : heldPosition
+                ? `Held ${quantity(heldPosition.qty)} · Last ${money(heldPosition.current_price)}`
+                : undefined
           }
         >
-          <InputGroup id="ticket-symbol" value={symbol} onValueChange={setSymbol} autoFocus />
+          <InputGroup
+            id="ticket-symbol"
+            value={symbol}
+            onValueChange={setSymbol}
+            inputRef={(el) => {
+              if (el) el.setAttribute("list", "ticket-symbols");
+            }}
+            placeholder="e.g. SPUS or BTC/USD"
+            autoFocus
+          />
+          <datalist id="ticket-symbols">
+            {knownSymbols.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
         </FormGroup>
-        <ControlGroup fill style={{ marginBottom: 12 }}>
+
+        <ControlGroup fill>
           <SegmentedControl
             value={side}
             onValueChange={(value) => setSide(value as "buy" | "sell")}
@@ -445,12 +531,13 @@ export function OrderTicket({
               onChange={(event) => setTif(event.currentTarget.value as "day" | "gtc")}
               options={[
                 { value: "day", label: "Day" },
-                { value: "gtc", label: "Good till canceled" },
+                { value: "gtc", label: "GTC" },
               ]}
               aria-label="Time in force"
             />
           ) : null}
         </ControlGroup>
+
         <div className="settings-fields">
           <FormGroup label="Quantity" labelFor="ticket-qty">
             <NumericInput
@@ -519,8 +606,30 @@ export function OrderTicket({
             </FormGroup>
           ) : null}
         </div>
+
+        <div className="m3-quick-chips">
+          <span className="muted">Quick size:</span>
+          {side === "sell" && heldPosition && heldPosition.qty > 0
+            ? SHARE_CHIPS.map((chip) => (
+                <Button key={chip.label} small outlined onClick={() => applyHeldShare(chip.share)}>
+                  {chip.label}
+                </Button>
+              ))
+            : NOTIONAL_CHIPS.map((chip) => (
+                <Button
+                  key={chip.label}
+                  small
+                  outlined
+                  disabled={!limit && !touch}
+                  onClick={() => applyDollars(chip.dollars)}
+                >
+                  {chip.label}
+                </Button>
+              ))}
+        </div>
+
         {direct ? (
-          <FormGroup label="Exits" labelFor="ticket-exits" inline>
+          <FormGroup label="Exits" labelFor="ticket-exits" inline className="m-0">
             <HTMLSelect
               id="ticket-exits"
               value={exits}
@@ -540,11 +649,13 @@ export function OrderTicket({
             <Price id="ticket-loss" label="Stop loss" value={stopLoss} onChange={setStopLoss} />
           </div>
         ) : null}
-        <div className="strip" style={{ marginTop: 8 }}>
+
+        <div className="strip">
           <Figure label="Estimated cost" value={money(verdict?.cost)} />
           <Figure label="Position after" value={money(verdict?.position_value)} />
           <Figure label="Share of account" value={percent(verdict?.position_share)} />
         </div>
+
         <CostPanel
           body={
             direct
@@ -567,11 +678,10 @@ export function OrderTicket({
           enabled={ready && Boolean(verdict?.allowed)}
         />
         {pendingAlgo ? (
-          <div style={{ marginTop: 12 }}>
-            <AlgoPreview body={pendingAlgo} enabled={isOpen && pendingAlgo.qty > 0} />
-          </div>
+          <AlgoPreview body={pendingAlgo} enabled={isOpen && pendingAlgo.qty > 0} />
         ) : null}
-        <div style={{ marginTop: 12 }} aria-live="polite">
+
+        <div aria-live="polite" className="stack-sm">
           {check.error ? <Callout intent="danger">{detail(check.error)}</Callout> : null}
           {verdict ? (
             <Callout
@@ -583,11 +693,12 @@ export function OrderTicket({
           ) : null}
           {failed ? <Callout intent="danger">{detail(failed)}</Callout> : null}
         </div>
+
         {live ? (
           <FormGroup
             label={<span>Type the quantity or CONFIRM</span>}
             labelFor="ticket-confirm"
-            style={{ marginTop: 12 }}
+            className="m-0"
           >
             <InputGroup
               id="ticket-confirm"
@@ -597,11 +708,13 @@ export function OrderTicket({
             />
           </FormGroup>
         ) : null}
-      </DialogBody>
-      <DialogFooter
-        actions={
-          <>
-            <Button onClick={onClose}>Cancel</Button>
+
+        <div className="view-head mt-2">
+          <div>{live ? <span className="env env-live env-small">REAL CAPITAL</span> : null}</div>
+          <div className="inline-actions">
+            <Button outlined onClick={onClose}>
+              Cancel
+            </Button>
             <Button
               intent={side === "buy" ? "success" : "danger"}
               disabled={!verdict?.allowed || !confirmed}
@@ -611,11 +724,9 @@ export function OrderTicket({
               {side === "buy" ? "Buy" : "Sell"} {request.symbol}
               {direct ? "" : ` by ${ROUTES.find((item) => item.value === route)?.label}`}
             </Button>
-          </>
-        }
-      >
-        {live ? <span className="env env-live env-small">REAL CAPITAL</span> : null}
-      </DialogFooter>
-    </Dialog>
+          </div>
+        </div>
+      </div>
+    </Drawer>
   );
 }

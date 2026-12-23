@@ -248,7 +248,7 @@ export function StreamingEquityChart({
       <div className="chart-panel-head">
         <div className="chart-panel-title-block">
           <div className="chart-panel-title-row">
-            <h2 className="panel-title" id="equity-title" style={{ margin: 0 }}>
+            <h2 className="panel-title m-0" id="equity-title">
               Streaming equity curve
             </h2>
             <span className="stream-status-text" data-testid="equity-stream-status">

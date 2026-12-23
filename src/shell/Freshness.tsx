@@ -131,7 +131,7 @@ export function CriticalStrip() {
       title={`${open.length} critical alerts to acknowledge`}
     >
       {open.slice(0, 5).map((alert) => (
-        <div key={alert.id} className="row" style={{ marginTop: 4 }}>
+        <div key={alert.id} className="row mt-2">
           <span className="num muted">{new Date(alert.time).toLocaleTimeString()}</span>
           <span className="grow">
             <strong>{alert.title}</strong>

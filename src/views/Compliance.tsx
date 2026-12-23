@@ -1,16 +1,19 @@
 import { Button, Callout, HTMLTable, Tag } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { api } from "../api/client";
 import { invalidateCompliance } from "../api/invalidation";
 import { Explained, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
+import { Loadable } from "../components/Loadable";
 import { download } from "../csv";
 import { money, percent } from "../format";
 import { page } from "../glossary";
+import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
+import { notifySuccess } from "../toaster";
 
 interface Screened {
   symbol: string;
@@ -55,9 +58,12 @@ export function Compliance() {
     params: { query: { method: "fifo" } },
   });
   const rescan = api.useMutation("post", "/scanner/run", {
-    onSuccess: () => void invalidateCompliance(client),
+    onSuccess: () => {
+      void invalidateCompliance(client);
+      notifySuccess("Shariah re-screen started");
+    },
   });
-  const [onlyHeld, setOnlyHeld] = useState(false);
+  const [onlyHeld, setOnlyHeld] = usePref("compliance-only-held", false);
   const rows = useMemo<Screened[]>(() => {
     const ratio = (symbol: string) => {
       const found = ratios.data?.[symbol];
@@ -92,7 +98,7 @@ export function Compliance() {
   const statement = purification.data;
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Compliance")}>Compliance</Explained>
       </h1>
       <section className="panel strip">
@@ -109,42 +115,49 @@ export function Compliance() {
         />
       </section>
       <section className="panel stack">
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <h2 className="panel-title" style={{ margin: 0, flex: 1 }}>
-            Shariah screening
-          </h2>
-          <Button
-            small
-            className="m3-filter-chip"
-            outlined={!onlyHeld}
-            active={onlyHeld}
-            icon={onlyHeld ? "tick" : undefined}
-            onClick={() => setOnlyHeld(!onlyHeld)}
-          >
-            Holdings only
-          </Button>
-          <Button small icon="refresh" loading={rescan.isPending} onClick={() => rescan.mutate({})}>
-            Re-screen all
-          </Button>
+        <div className="panel-head">
+          <h2 className="panel-title m-0 grow">Shariah screening</h2>
+          <div className="inline-actions">
+            <Button
+              small
+              className="m3-filter-chip"
+              outlined={!onlyHeld}
+              active={onlyHeld}
+              icon={onlyHeld ? "tick" : undefined}
+              onClick={() => setOnlyHeld(!onlyHeld)}
+            >
+              Holdings only
+            </Button>
+            <Button
+              small
+              icon="refresh"
+              loading={rescan.isPending}
+              onClick={() => rescan.mutate({})}
+            >
+              Re-screen all
+            </Button>
+          </div>
         </div>
-        {rescan.isSuccess ? (
-          <Callout intent="success" compact>
-            The lists are being downloaded again; the table updates when the scan ends.
-          </Callout>
-        ) : null}
-        <Grid
-          rows={rows.filter((row) => !onlyHeld || row.held)}
-          columns={COLUMNS}
-          rowId={(row) => row.symbol}
-          height={420}
-          empty="No lists"
-          dark={dark}
-        />
+        <Loadable
+          query={holdings}
+          isEmpty={rows.filter((row) => !onlyHeld || row.held).length === 0}
+          empty="No screened symbols"
+          emptyIcon="shield"
+        >
+          <Grid
+            rows={rows.filter((row) => !onlyHeld || row.held)}
+            columns={COLUMNS}
+            rowId={(row) => row.symbol}
+            height={420}
+            empty="No lists"
+            dark={dark}
+          />
+        </Loadable>
       </section>
       <div className="grid-2">
         <section className="panel stack">
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <h2 className="panel-title" style={{ margin: 0, flex: 1 }}>
+          <div className="panel-head">
+            <h2 className="panel-title m-0 grow">
               {statement?.year ? `Purification, ${statement.year}` : "Purification"}
             </h2>
             <Button
@@ -174,7 +187,7 @@ export function Compliance() {
               Export CSV
             </Button>
           </div>
-          <HTMLTable compact striped style={{ width: "100%" }}>
+          <HTMLTable compact striped className="table-full">
             <thead>
               <tr>
                 <Th>Source</Th>
@@ -221,10 +234,8 @@ export function Compliance() {
           ) : null}
         </section>
         <section className="panel stack">
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <h2 className="panel-title" style={{ margin: 0, flex: 1 }}>
-              Wash sales
-            </h2>
+          <div className="panel-head">
+            <h2 className="panel-title m-0 grow">Wash sales</h2>
             <Button
               small
               icon="download"
@@ -248,7 +259,7 @@ export function Compliance() {
           </div>
           {washes.length === 0 ? <p className="muted">No wash sales</p> : null}
           {washes.length ? (
-            <HTMLTable compact striped style={{ width: "100%" }}>
+            <HTMLTable compact striped className="table-full">
               <thead>
                 <tr>
                   <Th>Symbol</Th>
@@ -271,7 +282,7 @@ export function Compliance() {
               </tbody>
             </HTMLTable>
           ) : null}
-          <p className="muted" style={{ margin: 0 }}>
+          <p className="muted m-0">
             The disallowed loss is added to the basis of the shares bought back; their lots show it
             under Wash sale.
           </p>

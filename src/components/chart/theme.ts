@@ -12,15 +12,11 @@ const FONT = "IBM Plex Mono, monospace";
 
 const SURFACES = THEME_PALETTE;
 
-const BLUE_ORANGE = {
-  dark: { gain: "#4c9aff", loss: "#f08a24" },
-  light: { gain: "#1d6fd6", loss: "#c25e00" },
-};
-
 export function palette(dark: boolean, colours: Colours) {
   const surface = SURFACES[dark ? "dark" : "light"];
-  const pair = colours === "blue" ? BLUE_ORANGE[dark ? "dark" : "light"] : surface;
-  return { ...surface, gain: pair.gain, loss: pair.loss };
+  const gain = colours === "blue" ? surface.blueGain : surface.gain;
+  const loss = colours === "blue" ? surface.blueLoss : surface.loss;
+  return { ...surface, gain, loss };
 }
 
 function fixed(value: number, digits: number): string {
@@ -106,14 +102,17 @@ export function chartStyles(
   colours: Colours,
   digits: number,
 ): Partial<Styles> {
-  const { muted, rule, ink, label, gain, loss, accent, onPrimary } = palette(dark, colours);
+  const { muted, rule, ink, label, onInverse, gain, loss, accent, onPrimary } = palette(
+    dark,
+    colours,
+  );
   const axis = {
     axisLine: { color: rule },
     tickLine: { color: rule },
     tickText: { color: muted, family: FONT, size: 11 },
   };
   const crosshairText = {
-    color: "#ffffff",
+    color: onInverse,
     family: FONT,
     size: 11,
     borderColor: "transparent",

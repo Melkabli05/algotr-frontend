@@ -224,7 +224,7 @@ export function Storyboard({ events }: { events: Event[] }) {
         isEmpty={(misses.data ?? []).length === 0}
         empty="None in this window"
       >
-        <HTMLTable compact striped className="num" style={{ width: "100%" }}>
+        <HTMLTable compact striped className="num table-full">
           <thead>
             <tr>
               <Th>Time</Th>

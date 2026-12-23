@@ -1,12 +1,13 @@
 import { Button, Callout, HTMLTable, Tab, Tabs, Tag } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { api, detail } from "../api/client";
 import type { components } from "../api/schema";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { day, percent, signedPercent, time } from "../format";
 import { page } from "../glossary";
+import { usePref } from "../shell/prefs";
+import { notifySuccess } from "../toaster";
 
 type Judgement = components["schemas"]["Judgement"];
 type Group = { name: string; verdict: Judgement; note?: string };
@@ -24,7 +25,7 @@ function Passed({ value }: { value: boolean }) {
 
 function Groups({ groups }: { groups: Group[] }) {
   return (
-    <HTMLTable compact striped style={{ width: "100%" }}>
+    <HTMLTable compact striped className="table-full">
       <thead>
         <tr>
           <Th>Candidate</Th>
@@ -54,7 +55,7 @@ function Groups({ groups }: { groups: Group[] }) {
             <td>{ratio(verdict.reality_check_p, 3)}</td>
             <td
               title={verdict.gates
-                .map((gate) => `${gate.passed ? "✓" : "✗"} ${gate.name}`)
+                .map((gate) => `${gate.passed ? "PASS" : "FAIL"}: ${gate.name}`)
                 .join("\n")}
             >
               {verdict.gates.filter((gate) => gate.passed).length}/{verdict.gates.length}
@@ -73,7 +74,10 @@ function RuleLab() {
   const client = useQueryClient();
   const lab = api.useQuery("get", "/systematic/lab");
   const run = api.useMutation("post", "/systematic/lab", {
-    onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/systematic/lab"] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["get", "/systematic/lab"] });
+      notifySuccess("Rule lab run completed");
+    },
   });
   return (
     <div className="stack">
@@ -98,7 +102,7 @@ function RuleLab() {
               {ratio(family.reality_check_p, 3)}
             </span>
           </div>
-          <HTMLTable compact striped style={{ width: "100%" }}>
+          <HTMLTable compact striped className="table-full">
             <thead>
               <tr>
                 <Th>Variant</Th>
@@ -136,7 +140,7 @@ function RuleLab() {
       ))}
       {(lab.data?.families ?? []).length === 0 ? (
         <section className="panel">
-          <p className="muted" style={{ margin: 0 }}>
+          <p className="muted m-0">
             {lab.isLoading
               ? "Loading rule lab results…"
               : "No rule lab runs yet — click Run lab to evaluate every variant."}
@@ -155,7 +159,7 @@ function Agents() {
     <div className="stack">
       <section className="panel stack">
         <PanelTitle>Agents followed</PanelTitle>
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th>Agent</Th>
@@ -215,7 +219,10 @@ function Finrl() {
   const client = useQueryClient();
   const finrl = api.useQuery("get", "/systematic/lab/finrl");
   const run = api.useMutation("post", "/systematic/lab/finrl", {
-    onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/systematic/lab/finrl"] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["get", "/systematic/lab/finrl"] });
+      notifySuccess("FinRL evaluation completed");
+    },
   });
   const result = finrl.data?.result;
   return (
@@ -272,7 +279,10 @@ function Scanner() {
   const shadow = api.useQuery("get", "/scanner/shadow");
   const sleeve = api.useQuery("get", "/scanner/sleeve");
   const run = api.useMutation("post", "/scanner/evaluate", {
-    onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/scanner/evaluation"] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["get", "/scanner/evaluation"] });
+      notifySuccess("Scanner evaluation completed");
+    },
   });
   const found = evaluation.data;
   const horizons = shadow.data?.horizons ?? [];
@@ -292,7 +302,7 @@ function Scanner() {
           </Button>
         </div>
         {run.isError ? <Callout intent="danger">{detail(run.error)}</Callout> : null}
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th>Variant</Th>
@@ -329,7 +339,7 @@ function Scanner() {
                 <td>{percent(row.deflated_sharpe, 0)}</td>
                 <td
                   title={row.checks
-                    .map((check) => `${check.passed ? "✓" : "✗"} ${check.name}`)
+                    .map((check) => `${check.passed ? "PASS" : "FAIL"}: ${check.name}`)
                     .join("\n")}
                 >
                   {row.checks.filter((check) => check.passed).length}/{row.checks.length}
@@ -346,7 +356,7 @@ function Scanner() {
           </tbody>
         </HTMLTable>
         {(found?.notes ?? []).map((note) => (
-          <p key={note} className="muted" style={{ margin: 0 }}>
+          <p key={note} className="muted m-0">
             {note}
           </p>
         ))}
@@ -354,7 +364,7 @@ function Scanner() {
       <div className="settings-grid">
         <section className="panel stack">
           <PanelTitle>Shadow picks, mean excess over SPUS</PanelTitle>
-          <HTMLTable compact striped style={{ width: "100%" }}>
+          <HTMLTable compact striped className="table-full">
             <thead>
               <tr>
                 <Th>Variant</Th>
@@ -394,7 +404,7 @@ function Scanner() {
             </h2>
             {sleeve.data ? <Passed value={sleeve.data.passed} /> : null}
           </div>
-          <HTMLTable compact style={{ width: "100%" }}>
+          <HTMLTable compact className="table-full">
             <tbody>
               {(sleeve.data?.criteria ?? []).map((item) => (
                 <tr key={item.name}>
@@ -429,10 +439,10 @@ function Scanner() {
 const TABS = ["lab", "agents", "finrl", "scanner"] as const;
 
 export function Research() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("lab");
+  const [tab, setTab] = usePref<(typeof TABS)[number]>("research-tab", "lab");
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Research")}>Research</Explained>
       </h1>
       <Tabs

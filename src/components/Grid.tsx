@@ -20,14 +20,15 @@ const base = themeQuartz.withParams({
   fontSize: 13,
   headerFontSize: 12,
   headerFontWeight: 600,
-  rowHeight: 38,
+  rowHeight: 40,
   headerHeight: 40,
   spacing: 6,
-  wrapperBorderRadius: 12,
+  wrapperBorder: false,
+  wrapperBorderRadius: 0,
 });
 
 export const darkGrid = base.withPart(colorSchemeDark).withParams({
-  backgroundColor: THEME_PALETTE.dark.surfaceLow,
+  backgroundColor: THEME_PALETTE.dark.panel,
   headerBackgroundColor: THEME_PALETTE.dark.surfaceHigh,
   borderColor: THEME_PALETTE.dark.rule,
   foregroundColor: THEME_PALETTE.dark.ink,
@@ -36,7 +37,7 @@ export const darkGrid = base.withPart(colorSchemeDark).withParams({
   rowHoverColor: "rgba(230, 224, 233, 0.08)",
 });
 export const lightGrid = base.withPart(colorSchemeLight).withParams({
-  backgroundColor: THEME_PALETTE.light.surfaceLow,
+  backgroundColor: THEME_PALETTE.light.panel,
   headerBackgroundColor: THEME_PALETTE.light.surfaceHigh,
   borderColor: THEME_PALETTE.light.rule,
   foregroundColor: THEME_PALETTE.light.ink,

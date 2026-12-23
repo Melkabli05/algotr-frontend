@@ -1,6 +1,6 @@
 import { HTMLSelect } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
@@ -27,6 +27,7 @@ import { StreamingEquityChart } from "../components/portfolio/StreamingEquityCha
 import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
 import { money, percent, signedMoney, signedPercent, time, tone } from "../format";
 import { page } from "../glossary";
+import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
 import { useStream } from "../stream/store";
 import { Recovery } from "./Recovery";
@@ -157,7 +158,7 @@ function Equity({
   streamConnected: boolean;
 }) {
   const dark = useDark();
-  const [period, setPeriod] = useState<Period>("1M");
+  const [period, setPeriod] = usePref<Period>("dashboard-period", "1M");
   const bars = BARS[period];
   const history = api.useQuery("get", "/portfolio/history", { params: { query: { period } } });
   const spy = api.useQuery("get", "/market/bars", {
@@ -200,7 +201,7 @@ function Equity({
 const KINDS = ["all", "order", "fill", "run", "risk", "signal", "research", "system"] as const;
 
 export function Feed() {
-  const [kind, setKind] = useState<(typeof KINDS)[number]>("all");
+  const [kind, setKind] = usePref<(typeof KINDS)[number]>("dashboard-feed-kind", "all");
   const activity = api.useQuery(
     "get",
     "/activity",
@@ -212,8 +213,8 @@ export function Feed() {
   );
   return (
     <section className="panel" aria-labelledby="feed-title">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h2 className="panel-title" id="feed-title">
+      <div className="panel-head">
+        <h2 className="panel-title m-0" id="feed-title">
           Activity, last 24 hours
         </h2>
         <HTMLSelect
@@ -250,7 +251,7 @@ function Meter({ label, value, limit }: { label: string; value: number; limit: n
   const used = limit ? Math.max(0, value) / limit : 0;
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between" }}>
+      <div className="panel-head">
         <span>{label}</span>
         <span className="num">
           {percent(value)} of {percent(limit, 0)}
@@ -300,7 +301,7 @@ function Rail({
     <aside className="stack" aria-label="Live status">
       <section className="panel">
         <PanelTitle>Kill switch</PanelTitle>
-        <div style={{ fontSize: 16 }}>
+        <div className="status-value">
           <span className={`dot ${STATE_DOT[state] ?? ""}`} aria-hidden />
           {state[0]?.toUpperCase() + state.slice(1)}
         </div>
@@ -338,9 +339,7 @@ function Rail({
       <section className="panel">
         <PanelTitle>System</PanelTitle>
         {(status.data?.checks ?? []).length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>
-            {status.isLoading ? "Loading…" : "No checks reported"}
-          </p>
+          <p className="muted m-0">{status.isLoading ? "Loading…" : "No checks reported"}</p>
         ) : null}
         {(status.data?.checks ?? []).map((check) => (
           <div key={check.name} title={check.detail}>
@@ -398,7 +397,7 @@ export function Dashboard() {
 
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Dashboard")}>Dashboard</Explained>
       </h1>
       <div className="dashboard">

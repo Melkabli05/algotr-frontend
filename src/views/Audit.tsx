@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { components } from "../api/schema";
 import { Explained } from "../components/Explained";
 import { Grid } from "../components/Grid";
+import { Loadable } from "../components/Loadable";
 import { download } from "../csv";
 import { time } from "../format";
 import { page } from "../glossary";
@@ -38,7 +39,7 @@ export function Audit() {
   const check = trail.data?.verification;
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Audit log")}>Audit log</Explained>
       </h1>
       {check ? (
@@ -77,15 +78,22 @@ export function Audit() {
             Export CSV
           </Button>
         </div>
-        <Grid
-          rows={rows}
-          columns={COLUMNS}
-          rowId={(entry) => String(entry.seq)}
-          onRow={setChosen}
-          height={460}
-          empty="No entries"
-          dark={dark}
-        />
+        <Loadable
+          query={trail}
+          isEmpty={rows.length === 0}
+          empty="No audit entries"
+          emptyIcon="history"
+        >
+          <Grid
+            rows={rows}
+            columns={COLUMNS}
+            rowId={(entry) => String(entry.seq)}
+            onRow={setChosen}
+            height={460}
+            empty="No entries"
+            dark={dark}
+          />
+        </Loadable>
       </section>
       {chosen ? (
         <section className="panel stack">

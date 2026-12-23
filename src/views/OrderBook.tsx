@@ -7,6 +7,7 @@ import { Figure } from "../components/Figure";
 import { money, quantity, time } from "../format";
 import { page } from "../glossary";
 import { themePalette } from "../shell/palette";
+import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
 import { useStream } from "../stream/store";
 import { Ladder } from "./Ladder";
@@ -34,7 +35,7 @@ export function OrderBook() {
   const status = api.useQuery("get", "/book/status", undefined, { refetchInterval: 10_000 });
   const symbols = (status.data?.books ?? []).map((book) => book.symbol);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [levels, setLevels] = useState(10);
+  const [levels, setLevels] = usePref("orderbook-levels", 10);
   const symbol = chosen ?? symbols[0] ?? "";
   const view = api.useQuery(
     "get",
@@ -62,7 +63,7 @@ export function OrderBook() {
   const ofi5 = (flows.data ?? []).reduce((sum, point) => sum + point.ofi, 0);
   return (
     <div className="stack">
-      <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
+      <div className="view-head">
         <h1 className="panel-title grow">
           <Explained text={page("Order book")}>Order book</Explained>
         </h1>
@@ -82,11 +83,11 @@ export function OrderBook() {
         />
       </div>
       {!book ? (
-        <section className="panel stack" style={{ gap: 6 }}>
-          <p style={{ margin: 0, fontWeight: 500 }}>
+        <section className="panel stack-sm">
+          <p className="m-0 font-medium">
             {symbols.length ? "Loading order book…" : "No books followed"}
           </p>
-          <p className="muted" style={{ margin: 0 }}>
+          <p className="muted m-0">
             Alpaca has books for coins only; a stock has one best bid and ask.
           </p>
         </section>
@@ -131,7 +132,7 @@ export function OrderBook() {
           <section className="panel">
             <PanelTitle>Ladder</PanelTitle>
             <QuickOrder symbols={symbols} mid={book.mid} key={symbol} />
-            <p className="muted" style={{ margin: "4px 0" }}>
+            <p className="muted my-1">
               Click a price or size for a ticket at that level; drag across depth bars for a TWAP;
               drag your order to move it; right-click for more.
             </p>

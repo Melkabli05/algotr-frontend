@@ -23,7 +23,7 @@ export function IndicatorSettings({
       isOpen={name != null}
       onClose={onClose}
       title={info ? `${info.label} settings` : "Settings"}
-      style={{ width: 360, maxWidth: "calc(100vw - 32px)" }}
+      className="m3-dialog-sm"
     >
       <DialogBody>
         {values.length ? (
@@ -38,7 +38,7 @@ export function IndicatorSettings({
                     value={item.value}
                     min={1}
                     stepSize={1}
-                    style={{ width: 96 }}
+                    className="field-xs"
                     onValueChange={(next) =>
                       setValues((all) =>
                         all.map((entry, at) =>

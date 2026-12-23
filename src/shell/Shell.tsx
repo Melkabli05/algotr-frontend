@@ -5,11 +5,11 @@ import { ErrorBoundary } from "../components/ErrorBoundary";
 import { OrderTicket } from "../views/OrderTicket";
 import { useFocusedSymbol } from "./commands";
 import { EnvTint } from "./EnvTint";
-import { Footer } from "./Footer";
 import { CriticalStrip, StaleBanner } from "./Freshness";
 import { Hotkeys } from "./Hotkeys";
 import { HotkeyTip } from "./HotkeyTip";
 import { allowedOnPhone, usePhone } from "./mobile";
+import { usePref, useTimezone } from "./prefs";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { ThemeActionContext, ThemeContext, useTheme } from "./theme";
@@ -17,6 +17,8 @@ import { TicketContext, type TicketStart } from "./ticket";
 
 export function Shell() {
   const [theme, toggleTheme, setTheme] = useTheme();
+  const [collapsed, setCollapsed] = usePref("nav-collapsed", false);
+  const zone = useTimezone();
   const phone = usePhone();
   const { pathname } = useLocation();
   useEffect(() => {
@@ -36,19 +38,18 @@ export function Shell() {
     <ThemeContext.Provider value={theme}>
       <ThemeActionContext.Provider value={setTheme}>
         <TicketContext.Provider value={open}>
-          <div className="shell">
+          <div className={`shell${collapsed ? " shell-collapsed" : ""}`} data-timezone={zone}>
             <EnvTint />
             <Hotkeys />
-            <Sidebar />
+            <Sidebar collapsed={collapsed} onToggleCollapse={() => setCollapsed((c) => !c)} />
             <TopBar theme={theme} toggleTheme={toggleTheme} />
             <main className="shell-main">
               <CriticalStrip />
               <StaleBanner />
               {phone && !allowedOnPhone(pathname) ? (
-                <Callout intent="primary" icon="mobile-phone" title="Not on a phone">
-                  This view changes orders, strategies or settings, which the phone view leaves to
-                  the desktop. The phone shows the command center, positions, the dashboard, signals
-                  and alerts, and keeps the kill switch.
+                <Callout intent="primary" icon="mobile-phone" title="Desktop required">
+                  This view modifies orders, strategies, or settings. Use a wider viewport to place
+                  or edit changes; monitoring views and the kill switch remain available here.
                 </Callout>
               ) : (
                 <ErrorBoundary resetKey={pathname}>
@@ -56,7 +57,6 @@ export function Shell() {
                 </ErrorBoundary>
               )}
             </main>
-            <Footer />
             <HotkeyTip combo="b">
               <Button
                 className="ticket-button m3-fab"

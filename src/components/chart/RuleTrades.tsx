@@ -26,7 +26,7 @@ export function RuleTrades({
         <Figure label="Fee" value={`${trace.fee_bps} bps`} />
       </div>
       <div className="rule-trades">
-        <HTMLTable compact interactive style={{ width: "100%" }}>
+        <HTMLTable compact interactive className="table-full">
           <thead>
             <tr>
               <th>#</th>

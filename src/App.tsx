@@ -1,11 +1,14 @@
-import { Spinner } from "@blueprintjs/core";
+import { ProgressBar } from "@blueprintjs/core";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Shell } from "./shell/Shell";
 import { Automation } from "./views/Automation";
-import { CommandCenter } from "./views/CommandCenter";
+import { Dashboard } from "./views/Dashboard";
 
+const CommandCenter = lazy(() =>
+  import("./views/CommandCenter").then((found) => ({ default: found.CommandCenter })),
+);
 const Positions = lazy(() =>
   import("./views/Positions").then((found) => ({ default: found.Positions })),
 );
@@ -26,9 +29,6 @@ const Risk = lazy(() => import("./views/Risk").then((found) => ({ default: found
 const Compliance = lazy(() =>
   import("./views/Compliance").then((found) => ({ default: found.Compliance })),
 );
-const Dashboard = lazy(() =>
-  import("./views/Dashboard").then((found) => ({ default: found.Dashboard })),
-);
 const Reconciliation = lazy(() =>
   import("./views/Reconciliation").then((found) => ({ default: found.Reconciliation })),
 );
@@ -48,11 +48,12 @@ export function App() {
   return (
     <ErrorBoundary title="The terminal hit an unexpected error">
       <BrowserRouter basename="/ui">
-        <Suspense fallback={<Spinner size={24} />}>
+        <Suspense fallback={<ProgressBar className="route-progress" intent="primary" />}>
           <Routes>
             <Route element={<Shell />}>
-              <Route index element={<CommandCenter />} />
+              <Route index element={<Dashboard />} />
               <Route path="dashboard" element={<Dashboard />} />
+              <Route path="command-center" element={<CommandCenter />} />
               <Route path="reconciliation" element={<Reconciliation />} />
               <Route path="markets" element={<Markets />} />
               <Route path="positions" element={<Positions />} />

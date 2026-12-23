@@ -1,4 +1,4 @@
-import { Button, Callout, Classes } from "@blueprintjs/core";
+import { Button, Callout, Classes, Icon, type IconName } from "@blueprintjs/core";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { detail } from "../api/client";
@@ -24,19 +24,23 @@ interface Query {
 export function Loadable({
   query,
   empty,
+  emptyIcon,
+  emptyAction,
   isEmpty = false,
   rows = 3,
   children,
 }: {
   query: Query;
   empty?: string;
+  emptyIcon?: IconName;
+  emptyAction?: ReactNode;
   isEmpty?: boolean;
   rows?: number;
   children: ReactNode;
 }) {
   if (query.isLoading)
     return (
-      <div className="stack" style={{ gap: 6 }} aria-busy="true">
+      <div className="stack-sm" aria-busy="true">
         {SKELETONS.slice(0, rows).map((key) => (
           <div key={key} className={`${Classes.SKELETON} skeleton-row`} />
         ))}
@@ -54,6 +58,15 @@ export function Loadable({
         <Link to="/system">System health</Link>
       </Callout>
     );
-  if (isEmpty && empty) return <p className="muted">{empty}</p>;
+  if (isEmpty && empty)
+    return (
+      <div className="m3-empty-state">
+        <div className="m3-empty-state-row">
+          {emptyIcon ? <Icon icon={emptyIcon} size={16} /> : null}
+          <span>{empty}</span>
+        </div>
+        {emptyAction ?? null}
+      </div>
+    );
   return <>{children}</>;
 }

@@ -9,6 +9,7 @@ import {
   FormGroup,
   HTMLSelect,
   HTMLTable,
+  Icon,
   InputGroup,
   NumericInput,
   Switch,
@@ -28,6 +29,7 @@ import { useDebounced } from "../debounce";
 import { day, percent, time } from "../format";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
+import { notifySuccess } from "../toaster";
 import {
   changed,
   type Draft,
@@ -98,6 +100,7 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
   });
   const done = (name: string) => {
     void invalidateStrategies(client);
+    notifySuccess(`Saved strategy ${name}`);
     onClose();
     navigate(`/strategies/${name}`);
   };
@@ -148,12 +151,7 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
         ? "Duplicate strategy"
         : "New strategy";
   return (
-    <Dialog
-      isOpen
-      onClose={onClose}
-      title={title}
-      style={{ width: 640, maxWidth: "calc(100vw - 32px)" }}
-    >
+    <Dialog isOpen onClose={onClose} title={title} className="m3-wide-dialog">
       <DialogBody>
         {mode.kind === "create" ? (
           <FormGroup label="Start from" labelFor="strategy-template">
@@ -202,7 +200,6 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
             id="strategy-description"
             fill
             rows={3}
-            style={{ fontFamily: "inherit" }}
             value={draft.description}
             onChange={(event) => set("description", event.target.value)}
           />
@@ -399,14 +396,14 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
           />
         </FormGroup>
         {warnings.length ? (
-          <Callout intent="warning" style={{ marginBottom: 8 }}>
+          <Callout intent="warning" className="mb-2">
             {warnings.map((warning) => (
               <div key={warning}>{warning}</div>
             ))}
           </Callout>
         ) : null}
         {problems.length ? (
-          <div className="muted" style={{ marginBottom: 8 }}>
+          <div className="muted mb-2">
             Before it can be saved:
             {problems.map((problem) => (
               <div key={problem}>· {problem}</div>
@@ -429,12 +426,12 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
           <PreviewPanel found={preview.data} stale={tested !== JSON.stringify(draft)} />
         ) : null}
         {preview.error ? (
-          <Callout intent="danger" style={{ marginTop: 8 }}>
+          <Callout intent="danger" className="mt-2">
             {detail(preview.error)}
           </Callout>
         ) : null}
         {error ? (
-          <Callout intent="danger" style={{ marginTop: 8 }}>
+          <Callout intent="danger" className="mt-2">
             {detail(error)}
           </Callout>
         ) : null}
@@ -442,7 +439,7 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
       <DialogFooter
         actions={
           <>
-            <span className="muted grow" style={{ fontSize: 12 }}>
+            <span className="muted grow caption">
               A rule backtested for the first time counts as a trial
             </span>
             <Button onClick={onClose}>Cancel</Button>
@@ -464,7 +461,7 @@ function PreviewPanel({ found, stale }: { found: Preview; stale: boolean }) {
   const colors = themePalette(dark);
   const result = found.result;
   return (
-    <section className="panel" style={{ marginTop: 8 }}>
+    <section className="panel mt-2">
       <h2 className="panel-title">
         Backtest, {day(result.start)} to {day(result.end)}
         {stale ? " · the draft has changed since" : ""}
@@ -489,9 +486,13 @@ function PreviewPanel({ found, stale }: { found: Preview; stale: boolean }) {
         />
       </div>
       {result.checks.map((item) => (
-        <div key={item.name}>
-          <span className={item.passed ? "gain" : "loss"}>{item.passed ? "✓" : "✕"}</span>{" "}
-          {item.name}
+        <div key={item.name} className="inline-actions">
+          <Icon
+            icon={item.passed ? "tick" : "cross"}
+            size={14}
+            className={item.passed ? "status-icon-gain" : "status-icon-loss"}
+          />
+          <span>{item.name}</span>
         </div>
       ))}
       <p className="muted">
@@ -659,7 +660,10 @@ export function Archived() {
     { enabled: open },
   );
   const restore = api.useMutation("post", "/strategies/{name}/restore", {
-    onSuccess: () => void invalidateStrategies(client),
+    onSuccess: (_data, vars) => {
+      void invalidateStrategies(client);
+      notifySuccess(`Restored ${vars.params.path.name}`);
+    },
   });
   const archived = (listed.data ?? []).filter((item) => item.archived);
   return (
@@ -667,7 +671,7 @@ export function Archived() {
       <Switch label="Show archived" checked={open} onChange={() => setOpen(!open)} />
       {open ? (
         archived.length ? (
-          <HTMLTable compact style={{ width: "100%" }}>
+          <HTMLTable compact className="table-full">
             <thead>
               <tr>
                 <Th>Strategy</Th>
@@ -714,6 +718,7 @@ export function DefinitionActions({ name }: { name: string }) {
   const archive = api.useMutation("post", "/strategies/{name}/archive", {
     onSuccess: () => {
       void invalidateStrategies(client);
+      notifySuccess(`Archived ${name}`);
       navigate("/strategies");
     },
   });
@@ -790,7 +795,7 @@ export function VersionHistory({ name }: { name: string }) {
       <h2 className="panel-title">
         Versions · {current.source === "template" ? "built in" : current.source}
       </h2>
-      <HTMLTable compact style={{ width: "100%" }}>
+      <HTMLTable compact className="table-full">
         <thead>
           <tr>
             <Th>Version</Th>
@@ -826,7 +831,7 @@ export function VersionHistory({ name }: { name: string }) {
       >
         <DialogBody>
           {version.data ? (
-            <HTMLTable compact style={{ width: "100%" }}>
+            <HTMLTable compact className="table-full">
               <tbody>
                 {STRATEGY_LABELS.map(([key, label]) => (
                   <tr key={key}>

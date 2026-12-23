@@ -6,6 +6,7 @@ import { Explained, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { money, quantity, signedMoney, time } from "../format";
 import { page } from "../glossary";
+import { notifySuccess } from "../toaster";
 
 const STATE = {
   match: { intent: "success", label: "in sync" },
@@ -25,9 +26,18 @@ const TRIGGER = {
 export function Reconciliation() {
   const client = useQueryClient();
   const found = api.useQuery("get", "/ledger/comparison", undefined, { refetchInterval: 30_000 });
-  const done = { onSuccess: () => void invalidateLedger(client) };
-  const sync = api.useMutation("post", "/ledger/sync", done);
-  const adopt = api.useMutation("post", "/ledger/adopt/{symbol}", done);
+  const sync = api.useMutation("post", "/ledger/sync", {
+    onSuccess: () => {
+      void invalidateLedger(client);
+      notifySuccess("Ledger reconciled with Alpaca");
+    },
+  });
+  const adopt = api.useMutation("post", "/ledger/adopt/{symbol}", {
+    onSuccess: (_data, vars) => {
+      void invalidateLedger(client);
+      notifySuccess(`Updated ${vars.params.path.symbol} to match Alpaca`);
+    },
+  });
   const data = found.data;
   const rows = [...(data?.rows ?? [])].sort(
     (a, b) =>
@@ -82,7 +92,7 @@ export function Reconciliation() {
       </Callout>
       <section className="panel">
         <Loadable query={found} rows={5}>
-          <HTMLTable compact striped style={{ width: "100%" }}>
+          <HTMLTable compact striped className="table-full">
             <thead>
               <tr>
                 <Th>Symbol</Th>

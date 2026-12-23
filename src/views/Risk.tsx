@@ -59,7 +59,7 @@ function KillPanel() {
         })}
       </ol>
       {config ? (
-        <p className="muted" style={{ marginBottom: 0 }}>
+        <p className="muted mb-0">
           Autopilot drawdown {percent(automation.data?.book.drawdown)}: watch from{" "}
           {percent(config.max_drawdown * 0.25)}, half size from{" "}
           {percent(config.max_drawdown * config.reduce_at)}, sells only from{" "}
@@ -79,7 +79,7 @@ export function Risk() {
   if (!data)
     return (
       <div className="stack">
-        <h1 className="panel-title" style={{ margin: 0 }}>
+        <h1 className="panel-title m-0">
           <Explained text={page("Risk")}>Risk</Explained>
         </h1>
         <KillPanel />
@@ -98,7 +98,7 @@ export function Risk() {
   const positionCap = data.limits.find((limit) => limit.name === "Position size")?.threshold;
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Risk")}>Risk</Explained>
       </h1>
       <KillPanel />
@@ -118,13 +118,13 @@ export function Risk() {
       </section>
       <section className="panel">
         <PanelTitle>Limits</PanelTitle>
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th>Limit</Th>
               <Th>Now</Th>
               <Th>Threshold</Th>
-              <Th style={{ width: "30%" }}>Use</Th>
+              <Th className="col-meter">Use</Th>
               <Th>Last triggered</Th>
             </tr>
           </thead>
@@ -293,7 +293,7 @@ export function Risk() {
       </div>
       <Storyboard events={data.events} />
       <section className="panel">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div className="panel-head">
           <PanelTitle>Risk events</PanelTitle>
           <HTMLSelect
             minimal

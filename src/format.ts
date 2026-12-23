@@ -16,29 +16,22 @@ export const signedPercent = (value: number | null | undefined, digits = 2): str
 export const quantity = (value: number | null | undefined): string =>
   value == null ? "—" : plain.format(value);
 
-export const ZONES = ["local", "UTC", "America/New_York"] as const;
-export type Zone = (typeof ZONES)[number];
-const ZONE_KEY = "algotr-zone";
+import { getTimezone, setTimezone, ZONES, type Zone } from "./shell/prefs";
+
+export { ZONES, type Zone };
 
 export function savedZone(): Zone {
-  try {
-    const found = localStorage.getItem(ZONE_KEY);
-    return ZONES.find((zone) => zone === found) ?? "local";
-  } catch {
-    return "local";
-  }
+  return getTimezone();
 }
 
 export function saveZone(zone: Zone): void {
-  try {
-    localStorage.setItem(ZONE_KEY, zone);
-  } catch {
-    return;
-  }
+  setTimezone(zone);
 }
 
-const zone = savedZone();
-const timeZone = zone === "local" ? undefined : zone;
+function activeTimeZone(): string | undefined {
+  const zone = getTimezone();
+  return zone === "local" ? undefined : zone;
+}
 
 export const time = (value: string | Date): string =>
   new Date(value).toLocaleString("en-US", {
@@ -47,7 +40,7 @@ export const time = (value: string | Date): string =>
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone,
+    timeZone: activeTimeZone(),
   });
 
 export const tone = (value: number | null | undefined): "gain" | "loss" | "flat" =>
@@ -58,5 +51,5 @@ export const day = (value: string | Date): string =>
     year: "numeric",
     month: "short",
     day: "numeric",
-    timeZone,
+    timeZone: activeTimeZone(),
   });

@@ -38,10 +38,19 @@ export function Chart({
   label: string;
 }) {
   const dark = useDark();
-  const { muted: text, rule, surfaceHigh, ink, accent, gain, loss } = themePalette(dark);
-  const seriesPalette = dark
-    ? [accent, gain, "#efb8c8", "#f6bd60", "#ccc2dc", loss]
-    : [accent, gain, "#7d5260", "#8c5000", "#625b71", loss];
+  const {
+    muted: text,
+    rule,
+    surfaceHigh,
+    ink,
+    accent,
+    gain,
+    loss,
+    tertiary,
+    warn,
+    secondary,
+  } = themePalette(dark);
+  const seriesPalette = [accent, gain, tertiary, warn, secondary, loss];
   const baseTooltip = {
     backgroundColor: surfaceHigh,
     borderColor: rule,

@@ -20,9 +20,12 @@ import { api, detail } from "../api/client";
 import { invalidateSettings } from "../api/invalidation";
 import type { components } from "../api/schema";
 import { Explained, PanelTitle, Th } from "../components/Explained";
-import { savedZone, saveZone, time, ZONES, type Zone } from "../format";
+import { Loadable } from "../components/Loadable";
+import { saveZone, time, ZONES, type Zone } from "../format";
 import { page } from "../glossary";
+import { useTimezone } from "../shell/prefs";
 import { type Theme, useThemeControl } from "../shell/theme";
+import { notifyInfo, notifySuccess, scheduleUndoable } from "../toaster";
 
 type Limits = components["schemas"]["RiskLimits"];
 type Config = components["schemas"]["AutomationConfig"];
@@ -103,7 +106,7 @@ function Confirm({
   return (
     <Dialog isOpen onClose={onClose} title={title}>
       <DialogBody>
-        <HTMLTable compact>
+        <HTMLTable compact className="table-full">
           <thead>
             <tr>
               <Th>Setting</Th>
@@ -121,7 +124,7 @@ function Confirm({
             ))}
           </tbody>
         </HTMLTable>
-        <p className="muted" style={{ marginTop: 12 }}>
+        <p className="muted mt-3">
           {note ?? "The change is written to the audit log with what it replaced."}
         </p>
         {error ? (
@@ -188,37 +191,59 @@ function RiskLimits() {
   const [draft, setDraft] = useState<Limits>();
   const [confirming, setConfirming] = useState(false);
   useEffect(() => setDraft(limits.data), [limits.data]);
-  const done = () => {
-    void invalidateSettings(client);
-    setConfirming(false);
-  };
-  const save = api.useMutation("put", "/settings/limits", { onSuccess: done });
-  const reset = api.useMutation("delete", "/settings/limits", { onSuccess: done });
-  if (!limits.data || !draft) return null;
-  const found = changes(LIMITS, limits.data, draft);
+  const save = api.useMutation("put", "/settings/limits", {
+    onSuccess: () => {
+      void invalidateSettings(client);
+      void notifySuccess("Risk limits saved");
+      setConfirming(false);
+    },
+  });
+  const reset = api.useMutation("delete", "/settings/limits", {
+    onSuccess: () => {
+      void invalidateSettings(client);
+      void notifyInfo("Risk limits restored to defaults");
+      setConfirming(false);
+    },
+  });
+  const found = limits.data && draft ? changes(LIMITS, limits.data, draft) : [];
   return (
     <section className="panel stack">
-      <div className="row">
-        <h2 className="panel-title grow">Risk limits</h2>
-        <Button small loading={reset.isPending} onClick={() => reset.mutate({})}>
-          Environment defaults
-        </Button>
-        <Button small intent="primary" disabled={!found.length} onClick={() => setConfirming(true)}>
-          Review changes
-        </Button>
+      <div className="panel-head">
+        <h2 className="panel-title">Risk limits</h2>
+        {limits.data && draft ? (
+          <div className="inline-actions">
+            <Button small loading={reset.isPending} onClick={() => reset.mutate({})}>
+              Defaults
+            </Button>
+            <Button
+              small
+              intent="primary"
+              disabled={!found.length}
+              onClick={() => setConfirming(true)}
+            >
+              Review changes
+            </Button>
+          </div>
+        ) : null}
       </div>
-      <NumberFields fields={LIMITS} draft={draft} onChange={setDraft} />
-      <p className="muted">Every manual and autopilot buy is checked against these.</p>
-      {confirming ? (
-        <Confirm
-          title="Change risk limits"
-          found={found}
-          pending={save.isPending}
-          error={save.error}
-          onClose={() => setConfirming(false)}
-          onConfirm={() => save.mutate({ body: draft })}
-        />
-      ) : null}
+      <Loadable query={limits} rows={4}>
+        {draft ? (
+          <>
+            <NumberFields fields={LIMITS} draft={draft} onChange={setDraft} />
+            <p className="muted m-0">Every manual and autopilot buy is checked against these.</p>
+            {confirming ? (
+              <Confirm
+                title="Change risk limits"
+                found={found}
+                pending={save.isPending}
+                error={save.error}
+                onClose={() => setConfirming(false)}
+                onConfirm={() => save.mutate({ body: draft })}
+              />
+            ) : null}
+          </>
+        ) : null}
+      </Loadable>
     </section>
   );
 }
@@ -243,131 +268,152 @@ function Autopilot() {
   const save = api.useMutation("put", "/systematic/automation", {
     onSuccess: () => {
       void invalidateSettings(client);
+      void notifySuccess("Autopilot settings saved");
       setConfirming(false);
     },
   });
   const saved = automation.data?.config;
-  if (!saved || !draft) return null;
-  const found = [
-    ...(saved.mode !== draft.mode
-      ? [{ label: "Mode", before: saved.mode ?? "off", after: draft.mode ?? "off" }]
-      : []),
-    ...(saved.engine !== draft.engine
-      ? [{ label: "Engine", before: saved.engine ?? "", after: draft.engine ?? "" }]
-      : []),
-    ...changes(AUTOPILOT, saved, draft),
-    ...(JSON.stringify(saved.sleeve) !== JSON.stringify(draft.sleeve)
+  const found =
+    saved && draft
       ? [
-          {
-            label: "Scanner sleeve",
-            before: `${saved.sleeve?.mode ?? "off"}, ${written("percent", saved.sleeve?.share ?? 0)}`,
-            after: `${draft.sleeve?.mode ?? "off"}, ${written("percent", draft.sleeve?.share ?? 0)}`,
-          },
+          ...(saved.mode !== draft.mode
+            ? [{ label: "Mode", before: saved.mode ?? "off", after: draft.mode ?? "off" }]
+            : []),
+          ...(saved.engine !== draft.engine
+            ? [{ label: "Engine", before: saved.engine ?? "", after: draft.engine ?? "" }]
+            : []),
+          ...changes(AUTOPILOT, saved, draft),
+          ...(JSON.stringify(saved.sleeve) !== JSON.stringify(draft.sleeve)
+            ? [
+                {
+                  label: "Scanner sleeve",
+                  before: `${saved.sleeve?.mode ?? "off"}, ${written("percent", saved.sleeve?.share ?? 0)}`,
+                  after: `${draft.sleeve?.mode ?? "off"}, ${written("percent", draft.sleeve?.share ?? 0)}`,
+                },
+              ]
+            : []),
+          ...FLAGS.filter((flag) => saved[flag.key] !== draft[flag.key]).map((flag) => ({
+            label: flag.label,
+            before: saved[flag.key] ? "Yes" : "No",
+            after: draft[flag.key] ? "Yes" : "No",
+          })),
         ]
-      : []),
-    ...FLAGS.filter((flag) => saved[flag.key] !== draft[flag.key]).map((flag) => ({
-      label: flag.label,
-      before: saved[flag.key] ? "Yes" : "No",
-      after: draft[flag.key] ? "Yes" : "No",
-    })),
-  ];
-  const sleeve: Sleeve = draft.sleeve ?? { mode: "off", share: 0 };
+      : [];
+  const sleeve: Sleeve = draft?.sleeve ?? {
+    mode: "off",
+    share: 0,
+    variant: "",
+    override: false,
+  };
   return (
     <section className="panel stack">
-      <div className="row">
-        <h2 className="panel-title grow">Autopilot</h2>
-        <Button small intent="primary" disabled={!found.length} onClick={() => setConfirming(true)}>
-          Review changes
-        </Button>
-      </div>
-      <div className="settings-fields">
-        <FormGroup label="Mode" labelFor="mode">
-          <HTMLSelect
-            id="mode"
-            fill
-            value={draft.mode ?? "off"}
-            options={MODES}
-            onChange={(event) =>
-              setDraft({ ...draft, mode: event.currentTarget.value as Config["mode"] })
-            }
-          />
-        </FormGroup>
-        <FormGroup label="Engine" labelFor="engine">
-          <HTMLSelect
-            id="engine"
-            fill
-            value={draft.engine ?? "nautilus"}
-            options={[
-              { value: "nautilus", label: "Nautilus" },
-              { value: "alpaca", label: "Alpaca orders" },
-            ]}
-            onChange={(event) =>
-              setDraft({ ...draft, engine: event.currentTarget.value as Config["engine"] })
-            }
-          />
-        </FormGroup>
-      </div>
-      <NumberFields fields={AUTOPILOT} draft={draft} onChange={setDraft} />
-      {FLAGS.map((flag) => (
-        <Switch
-          key={flag.key}
-          label={flag.label}
-          checked={Boolean(draft[flag.key])}
-          onChange={() => setDraft({ ...draft, [flag.key]: !draft[flag.key] })}
-        />
-      ))}
-      <div className="settings-fields">
-        <FormGroup label="Scanner sleeve" labelFor="sleeve">
-          <HTMLSelect
-            id="sleeve"
-            fill
-            value={sleeve.mode ?? "off"}
-            options={[
-              { value: "off", label: "Off" },
-              { value: "shadow", label: "Shadow, no orders" },
-              { value: "trade", label: "Trade" },
-            ]}
-            onChange={(event) =>
-              setDraft({
-                ...draft,
-                sleeve: { ...sleeve, mode: event.currentTarget.value as Sleeve["mode"] },
-              })
-            }
-          />
-        </FormGroup>
-        <FormGroup label="Sleeve share" labelFor="share" labelInfo="% of the allocation">
-          <NumericInput
-            id="share"
+      <div className="panel-head">
+        <h2 className="panel-title">Autopilot</h2>
+        {saved && draft ? (
+          <Button
             small
-            fill
-            min={0}
-            max={25}
-            value={shown("percent", sleeve.share ?? 0)}
-            onValueChange={(value) =>
-              Number.isFinite(value) &&
-              setDraft({ ...draft, sleeve: { ...sleeve, share: value / 100 } })
-            }
-          />
-        </FormGroup>
+            intent="primary"
+            disabled={!found.length}
+            onClick={() => setConfirming(true)}
+          >
+            Review changes
+          </Button>
+        ) : null}
       </div>
-      <p className="muted">
-        A live account is traded only once ALPACA_TRADING_MODE=live is set on the server.
-      </p>
-      {confirming ? (
-        <Confirm
-          title="Change the autopilot"
-          found={found}
-          note={
-            saved.mode === "off" && draft.mode !== "off"
-              ? "Turning the autopilot on runs it straight away. The change is written to the audit log."
-              : undefined
-          }
-          pending={save.isPending}
-          error={save.error}
-          onClose={() => setConfirming(false)}
-          onConfirm={() => save.mutate({ body: draft })}
-        />
-      ) : null}
+      <Loadable query={automation} rows={4}>
+        {saved && draft ? (
+          <>
+            <div className="settings-fields">
+              <FormGroup label="Mode" labelFor="mode">
+                <HTMLSelect
+                  id="mode"
+                  fill
+                  value={draft.mode ?? "off"}
+                  options={MODES}
+                  onChange={(event) =>
+                    setDraft({ ...draft, mode: event.currentTarget.value as Config["mode"] })
+                  }
+                />
+              </FormGroup>
+              <FormGroup label="Engine" labelFor="engine">
+                <HTMLSelect
+                  id="engine"
+                  fill
+                  value={draft.engine ?? "nautilus"}
+                  options={[
+                    { value: "nautilus", label: "Nautilus" },
+                    { value: "alpaca", label: "Alpaca orders" },
+                  ]}
+                  onChange={(event) =>
+                    setDraft({ ...draft, engine: event.currentTarget.value as Config["engine"] })
+                  }
+                />
+              </FormGroup>
+            </div>
+            <NumberFields fields={AUTOPILOT} draft={draft} onChange={setDraft} />
+            {FLAGS.map((flag) => (
+              <Switch
+                key={flag.key}
+                label={flag.label}
+                checked={Boolean(draft[flag.key])}
+                onChange={() => setDraft({ ...draft, [flag.key]: !draft[flag.key] })}
+              />
+            ))}
+            <div className="settings-fields">
+              <FormGroup label="Scanner sleeve" labelFor="sleeve">
+                <HTMLSelect
+                  id="sleeve"
+                  fill
+                  value={sleeve.mode ?? "off"}
+                  options={[
+                    { value: "off", label: "Off" },
+                    { value: "shadow", label: "Shadow, no orders" },
+                    { value: "trade", label: "Trade" },
+                  ]}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      sleeve: { ...sleeve, mode: event.currentTarget.value as Sleeve["mode"] },
+                    })
+                  }
+                />
+              </FormGroup>
+              <FormGroup label="Sleeve share" labelFor="share" labelInfo="% of the allocation">
+                <NumericInput
+                  id="share"
+                  small
+                  fill
+                  min={0}
+                  max={25}
+                  value={shown("percent", sleeve.share ?? 0)}
+                  onValueChange={(value) =>
+                    Number.isFinite(value) &&
+                    setDraft({ ...draft, sleeve: { ...sleeve, share: value / 100 } })
+                  }
+                />
+              </FormGroup>
+            </div>
+            <p className="muted m-0">
+              A live account trades only once ALPACA_TRADING_MODE=live is set on the server.
+            </p>
+            {confirming ? (
+              <Confirm
+                title="Change the autopilot"
+                found={found}
+                note={
+                  saved.mode === "off" && draft.mode !== "off"
+                    ? "Turning the autopilot on runs it straight away. The change is written to the audit log."
+                    : undefined
+                }
+                pending={save.isPending}
+                error={save.error}
+                onClose={() => setConfirming(false)}
+                onConfirm={() => save.mutate({ body: draft })}
+              />
+            ) : null}
+          </>
+        ) : null}
+      </Loadable>
     </section>
   );
 }
@@ -390,25 +436,33 @@ function PriceAlerts() {
   const [symbol, setSymbol] = useState("BTC/USD");
   const [price, setPrice] = useState<number | null>(null);
   const [above, setAbove] = useState(true);
-  const done = {
+  const [hiddenIds, setHiddenIds] = useState<string[]>([]);
+  const add = api.useMutation("post", "/alerts/price", {
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["get", "/alerts/settings"] });
+      void notifySuccess(`Added price alert for ${symbol.trim().toUpperCase()}`);
+      setPrice(null);
+    },
+  });
+  const remove = api.useMutation("delete", "/alerts/price/{alert_id}", {
     onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/alerts/settings"] }),
-  };
-  const add = api.useMutation("post", "/alerts/price", done);
-  const remove = api.useMutation("delete", "/alerts/price/{alert_id}", done);
-  const prices = settings.data?.settings.prices ?? [];
+  });
+  const prices = (settings.data?.settings.prices ?? []).filter(
+    (item) => !hiddenIds.includes(item.id),
+  );
   const muted = Object.entries(settings.data?.settings.muted ?? {}).filter(
     ([, until]) => new Date(until).getTime() > Date.now(),
   );
   return (
     <section className="panel stack">
       <PanelTitle>Price alerts</PanelTitle>
-      <div className="row" style={{ flexWrap: "wrap" }}>
+      <div className="inline-actions">
         <InputGroup
           aria-label="Symbol"
           placeholder="Symbol"
           value={symbol}
           onValueChange={setSymbol}
-          style={{ width: 112 }}
+          className="field-sm"
         />
         <HTMLSelect
           aria-label="Direction"
@@ -425,7 +479,7 @@ function PriceAlerts() {
           min={0}
           value={price ?? ""}
           onValueChange={(value) => setPrice(Number.isFinite(value) && value > 0 ? value : null)}
-          style={{ width: 118 }}
+          className="field-sm"
         />
         <Button
           intent="primary"
@@ -436,42 +490,56 @@ function PriceAlerts() {
           Add
         </Button>
       </div>
-      <HTMLTable compact className="num" style={{ width: "100%" }}>
-        <tbody>
-          {prices.map((item) => (
-            <tr key={item.id}>
-              <td>{item.symbol}</td>
-              <td>{item.above ? "rises to" : "falls to"}</td>
-              <td>{item.price}</td>
-              <td>
-                <Button
-                  small
-                  minimal
-                  icon="cross"
-                  aria-label={`Remove the ${item.symbol} alert`}
-                  onClick={() => remove.mutate({ params: { path: { alert_id: item.id } } })}
-                />
-              </td>
-            </tr>
-          ))}
-          {prices.length === 0 ? (
-            <tr>
-              <td colSpan={4} className="muted">
-                None set; right-click a level on the order book to add one
-              </td>
-            </tr>
-          ) : null}
-        </tbody>
-      </HTMLTable>
+      <Loadable query={settings} rows={2}>
+        <HTMLTable compact className="num table-full">
+          <tbody>
+            {prices.map((item) => (
+              <tr key={item.id}>
+                <td>{item.symbol}</td>
+                <td>{item.above ? "rises to" : "falls to"}</td>
+                <td>{item.price}</td>
+                <td>
+                  <Button
+                    small
+                    minimal
+                    icon="cross"
+                    aria-label={`Remove the ${item.symbol} alert`}
+                    onClick={() => {
+                      setHiddenIds((ids) => [...ids, item.id]);
+                      scheduleUndoable({
+                        message: `Removed ${item.symbol} price alert`,
+                        onCommit: () => {
+                          remove.mutate({ params: { path: { alert_id: item.id } } });
+                        },
+                        onUndo: () => {
+                          setHiddenIds((ids) => ids.filter((id) => id !== item.id));
+                          void notifyInfo(`Restored ${item.symbol} alert`);
+                        },
+                      });
+                    }}
+                  />
+                </td>
+              </tr>
+            ))}
+            {prices.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="muted">
+                  None set; right-click a level on the order book to add one
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </HTMLTable>
+      </Loadable>
       {muted.length ? (
-        <p className="muted">
+        <p className="muted m-0">
           Muted:{" "}
           {muted
             .map(([key, until]) => `${key.replace(":", " for ")} until ${time(until)}`)
             .join(", ")}
         </p>
       ) : null}
-      <p className="muted">Each fires once when the quote's mid crosses it, then is removed.</p>
+      <p className="muted m-0">Each fires once when the quote's mid crosses it, then is removed.</p>
     </section>
   );
 }
@@ -482,108 +550,130 @@ function AlertRules() {
   const [draft, setDraft] = useState<AlertSettings>();
   useEffect(() => setDraft(settings.data?.settings), [settings.data]);
   const save = api.useMutation("put", "/alerts/settings", {
-    onSuccess: () => void invalidateSettings(client),
+    onSuccess: () => {
+      void invalidateSettings(client);
+      void notifySuccess("Alert channels saved");
+    },
   });
   const test = api.useMutation("post", "/alerts/test", {
-    onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/alerts"] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["get", "/alerts"] });
+      void notifyInfo("Test alert sent");
+    },
   });
   const view = settings.data;
-  if (!view || !draft) return null;
-  const rules = draft.rules ?? {};
+  const rules = draft?.rules ?? {};
   const toggle = (kind: string, channel: Channel) => {
+    if (!draft) return;
     const rule = { in_app: true, email: false, webhook: false, ...rules[kind as never] };
     setDraft({ ...draft, rules: { ...rules, [kind]: { ...rule, [channel]: !rule[channel] } } });
   };
-  const dirty = JSON.stringify(draft) !== JSON.stringify(view.settings);
+  const dirty = Boolean(view && draft && JSON.stringify(draft) !== JSON.stringify(view.settings));
   return (
     <section className="panel stack">
-      <div className="row">
-        <h2 className="panel-title grow">Alerts</h2>
-        <Button small loading={test.isPending} onClick={() => test.mutate({})}>
-          Send test
-        </Button>
-        <Button
-          small
-          intent="primary"
-          disabled={!dirty}
-          loading={save.isPending}
-          onClick={() => save.mutate({ body: draft })}
-        >
-          Save
-        </Button>
+      <div className="panel-head">
+        <h2 className="panel-title">Alerts</h2>
+        {view && draft ? (
+          <div className="inline-actions">
+            <Button small loading={test.isPending} onClick={() => test.mutate({})}>
+              Send test
+            </Button>
+            <Button
+              small
+              intent="primary"
+              disabled={!dirty}
+              loading={save.isPending}
+              onClick={() => save.mutate({ body: draft })}
+            >
+              Save
+            </Button>
+          </div>
+        ) : null}
       </div>
-      <HTMLTable compact>
-        <thead>
-          <tr>
-            <Th>Event</Th>
-            <Th>Tier</Th>
-            {CHANNELS.map((channel) => (
-              <th key={channel.key}>{channel.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {Object.entries(view.kinds).map(([kind, title]) => {
-            const fixed = view.unmutable.includes(kind);
-            const rule = rules[kind as never] as Record<Channel, boolean> | undefined;
-            return (
-              <tr key={kind}>
-                <td>
-                  {title}{" "}
-                  {fixed ? (
-                    <Tag minimal intent="warning">
-                      always sent
-                    </Tag>
-                  ) : null}
-                </td>
-                <td>
-                  <Tag minimal intent={TIER_INTENT[view.tiers[kind] ?? "P2"]}>
-                    {view.tiers[kind]}
-                  </Tag>
-                </td>
-                {CHANNELS.map((channel) => (
-                  <td key={channel.key}>
-                    <Checkbox
-                      aria-label={`${title}, ${channel.label}`}
-                      style={{ margin: 0 }}
-                      disabled={fixed}
-                      checked={fixed || Boolean(rule?.[channel.key] ?? channel.key === "in_app")}
-                      onChange={() => toggle(kind, channel.key)}
-                    />
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </HTMLTable>
-      <FormGroup label="Webhook URL" labelFor="webhook" labelInfo="Slack, Discord or any JSON POST">
-        <InputGroup
-          id="webhook"
-          small
-          value={draft.webhook_url ?? ""}
-          placeholder="https://hooks.slack.com/services/…"
-          onValueChange={(value) => setDraft({ ...draft, webhook_url: value || null })}
-        />
-      </FormGroup>
-      <p className="muted">
-        {view.email_ready
-          ? `Email goes to ${view.email_to}.`
-          : "Email is off: set SMTP_HOST, ALERT_EMAIL_FROM and ALERT_EMAIL_TO in .env."}
-      </p>
-      {test.data ? (
-        <Callout compact>
-          Test:{" "}
-          {Object.entries(test.data.channels ?? {})
-            .map(([channel, outcome]) => `${channel} ${outcome}`)
-            .join(", ") || "no channel configured"}
-        </Callout>
-      ) : null}
-      {save.error ? (
-        <Callout intent="danger" compact>
-          {detail(save.error)}
-        </Callout>
-      ) : null}
+      <Loadable query={settings} rows={4}>
+        {view && draft ? (
+          <>
+            <HTMLTable compact className="table-full">
+              <thead>
+                <tr>
+                  <Th>Event</Th>
+                  <Th>Tier</Th>
+                  {CHANNELS.map((channel) => (
+                    <th key={channel.key}>{channel.label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(view.kinds).map(([kind, title]) => {
+                  const fixed = view.unmutable.includes(kind);
+                  const rule = rules[kind as never] as Record<Channel, boolean> | undefined;
+                  return (
+                    <tr key={kind}>
+                      <td>
+                        {title}{" "}
+                        {fixed ? (
+                          <Tag minimal intent="warning">
+                            always sent
+                          </Tag>
+                        ) : null}
+                      </td>
+                      <td>
+                        <Tag minimal intent={TIER_INTENT[view.tiers[kind] ?? "P2"]}>
+                          {view.tiers[kind]}
+                        </Tag>
+                      </td>
+                      {CHANNELS.map((channel) => (
+                        <td key={channel.key}>
+                          <Checkbox
+                            aria-label={`${title}, ${channel.label}`}
+                            className="m-0"
+                            disabled={fixed}
+                            checked={
+                              fixed || Boolean(rule?.[channel.key] ?? channel.key === "in_app")
+                            }
+                            onChange={() => toggle(kind, channel.key)}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </HTMLTable>
+            <FormGroup
+              label="Webhook URL"
+              labelFor="webhook"
+              labelInfo="Slack, Discord or any JSON POST"
+            >
+              <InputGroup
+                id="webhook"
+                small
+                value={draft.webhook_url ?? ""}
+                placeholder="https://hooks.slack.com/services/…"
+                onValueChange={(value) => setDraft({ ...draft, webhook_url: value || null })}
+              />
+            </FormGroup>
+            <p className="muted m-0">
+              {view.email_ready
+                ? `Email goes to ${view.email_to}.`
+                : "Email is off: set SMTP_HOST, ALERT_EMAIL_FROM and ALERT_EMAIL_TO in .env."}
+            </p>
+            {test.data ? (
+              <Callout compact>
+                Test:{" "}
+                {Object.entries(test.data.channels ?? {})
+                  .map(([channel, outcome]) => `${channel} ${outcome}`)
+                  .join(", ") || "no channel configured"}
+              </Callout>
+            ) : null}
+            {save.error ? (
+              <Callout intent="danger" compact>
+                {detail(save.error)}
+              </Callout>
+            ) : null}
+          </>
+        ) : null}
+      </Loadable>
     </section>
   );
 }
@@ -595,33 +685,37 @@ function Universes() {
   return (
     <section className="panel stack">
       <PanelTitle>Universes</PanelTitle>
-      <HTMLTable compact style={{ width: "100%" }}>
-        <thead>
-          <tr>
-            <Th>Strategy</Th>
-            <Th>Symbols</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {(overview.data?.strategies ?? []).map((item) => (
-            <tr key={item.spec.name}>
-              <td>{item.spec.name}</td>
-              <td className="num">{item.spec.universe.join(", ")}</td>
+      <Loadable query={overview} rows={3}>
+        <HTMLTable compact className="table-full">
+          <thead>
+            <tr>
+              <Th>Strategy</Th>
+              <Th>Symbols</Th>
             </tr>
-          ))}
-          <tr>
-            <td>Scanner and manual buys</td>
-            <td className="num">{allowed} symbols on a Shariah list</td>
-          </tr>
-        </tbody>
-      </HTMLTable>
-      <p className="muted">Fixed in the strategy catalog; variants are tried in the rule lab.</p>
+          </thead>
+          <tbody>
+            {(overview.data?.strategies ?? []).map((item) => (
+              <tr key={item.spec.name}>
+                <td>{item.spec.name}</td>
+                <td className="num">{item.spec.universe.join(", ")}</td>
+              </tr>
+            ))}
+            <tr>
+              <td>Scanner and manual buys</td>
+              <td className="num">{allowed} symbols on a Shariah list</td>
+            </tr>
+          </tbody>
+        </HTMLTable>
+      </Loadable>
+      <p className="muted m-0">
+        Fixed in the strategy catalog; variants are tried in the rule lab.
+      </p>
     </section>
   );
 }
 
 function Display() {
-  const [zone, setZone] = useState<Zone>(savedZone);
+  const zone = useTimezone();
   const [theme, setTheme] = useThemeControl();
   return (
     <section className="panel stack">
@@ -647,9 +741,8 @@ function Display() {
           }))}
           onChange={(event) => {
             const next = event.currentTarget.value as Zone;
-            setZone(next);
             saveZone(next);
-            window.location.reload();
+            void notifyInfo(`Timezone set to ${next === "local" ? "local time" : next}`);
           }}
         />
       </FormGroup>
@@ -660,7 +753,7 @@ function Display() {
 export function Settings() {
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Settings")}>Settings</Explained>
       </h1>
       <div className="settings-grid">

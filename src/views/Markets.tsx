@@ -10,11 +10,13 @@ import { dayMs, fillMarkers, traceCandles, traceMarkers } from "../components/ch
 import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
+import { Loadable } from "../components/Loadable";
 import { barStart } from "../components/liveBars";
 import { type Focus, PriceChart } from "../components/PriceChart";
 import { money, signedPercent, time } from "../format";
 import { page } from "../glossary";
 import { focusSymbol, useFocusedSymbol } from "../shell/commands";
+import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
 import { useStream } from "../stream/store";
@@ -104,7 +106,7 @@ function Watchlist({ chosen, onPick }: { chosen: string; onPick: (symbol: string
   return (
     <section className="panel">
       <PanelTitle>Watchlist</PanelTitle>
-      <HTMLTable compact interactive style={{ width: "100%" }}>
+      <HTMLTable compact interactive className="table-full">
         <tbody className="num">
           {(symbols.data ?? []).map((symbol) => {
             const quote = quotes[symbol];
@@ -116,7 +118,7 @@ function Watchlist({ chosen, onPick }: { chosen: string; onPick: (symbol: string
                 className={symbol === chosen ? "chosen" : undefined}
               >
                 <td>{symbol}</td>
-                <td style={{ textAlign: "right" }}>{money(mid)}</td>
+                <td className="num-right">{money(mid)}</td>
               </tr>
             );
           })}
@@ -159,7 +161,7 @@ function SymbolNews({ symbol }: { symbol: string }) {
             </Tag>
           ) : null}
         </div>
-        <HTMLTable compact style={{ width: "100%" }}>
+        <HTMLTable compact className="table-full">
           <tbody>
             {(verdict.data?.reasons ?? []).map((reason) => (
               <tr key={reason.check}>
@@ -182,15 +184,13 @@ function SymbolNews({ symbol }: { symbol: string }) {
       </section>
       <section className="panel stack">
         <PanelTitle>Headlines</PanelTitle>
-        <HTMLTable compact style={{ width: "100%" }}>
+        <HTMLTable compact className="table-full">
           <tbody>
             {(news.data?.headlines ?? []).slice(0, 10).map((item) => {
               const score = item.sentiment?.score;
               return (
                 <tr key={item.id}>
-                  <td className="num muted" style={{ whiteSpace: "nowrap" }}>
-                    {time(item.time)}
-                  </td>
+                  <td className="num muted nowrap">{time(item.time)}</td>
                   <td>
                     <a href={item.url ?? undefined} target="_blank" rel="noreferrer">
                       {item.headline}
@@ -233,7 +233,7 @@ export function Markets() {
     }
   }, [asked]);
   useEffect(() => focusSymbol(symbol), [symbol]);
-  const [frame, setFrame] = useState<Timeframe>("1Day");
+  const [frame, setFrame] = usePref<Timeframe>("markets-timeframe", "1Day");
   const limit = LIMITS[frame];
   const [source, setSource] = useState("none");
   const [focus, setFocus] = useState<Focus | null>(null);
@@ -249,7 +249,7 @@ export function Markets() {
   }, [source, catalog.data, rule]);
   useEffect(() => {
     if (rule) setFrame("1Day");
-  }, [rule]);
+  }, [rule, setFrame]);
   const bars = api.useQuery(
     "get",
     "/market/bars",
@@ -328,7 +328,7 @@ export function Markets() {
   };
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Markets")}>Markets</Explained>
       </h1>
       <div className="markets">
@@ -349,7 +349,7 @@ export function Markets() {
                 aria-label="Symbol"
                 value={typed}
                 onValueChange={setTyped}
-                style={{ width: 140 }}
+                className="field-sm"
               />
             </form>
             <Button small intent="success" onClick={() => ticket({ symbol, side: "buy" })}>
@@ -445,28 +445,42 @@ export function Markets() {
             <Figure label="Picked" value={funnel.picked} />
           </div>
         ) : null}
-        <Grid
-          rows={scan.data?.candidates}
-          columns={CANDIDATES}
-          rowId={(row) => row.symbol}
-          onRow={(row) => pick(row.symbol)}
-          height={360}
+        <Loadable
+          query={scan}
+          isEmpty={(scan.data?.candidates ?? []).length === 0}
           empty="No scan yet"
-          dark={dark}
-        />
+          emptyIcon="search"
+        >
+          <Grid
+            rows={scan.data?.candidates}
+            columns={CANDIDATES}
+            rowId={(row) => row.symbol}
+            onRow={(row) => pick(row.symbol)}
+            height={360}
+            empty="No scan yet"
+            dark={dark}
+          />
+        </Loadable>
       </section>
       <section className="panel stack">
         <h2 className="panel-title">
           {coins.data?.as_of ? `Crypto, ${coins.data.as_of}` : "Crypto"}
         </h2>
-        <Grid
-          rows={coins.data?.rows}
-          columns={COINS}
-          rowId={(row) => row.coin}
-          onRow={(row) => pick(`${row.coin}/USD`)}
+        <Loadable
+          query={coins}
+          isEmpty={(coins.data?.rows ?? []).length === 0}
           empty="No crypto scan"
-          dark={dark}
-        />
+          emptyIcon="trending-up"
+        >
+          <Grid
+            rows={coins.data?.rows}
+            columns={COINS}
+            rowId={(row) => row.coin}
+            onRow={(row) => pick(`${row.coin}/USD`)}
+            empty="No crypto scan"
+            dark={dark}
+          />
+        </Loadable>
       </section>
     </div>
   );

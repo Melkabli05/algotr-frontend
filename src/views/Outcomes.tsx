@@ -51,7 +51,7 @@ export function Outcomes() {
               {market.label} on {market.day}
             </Tag>
           </div>
-          <HTMLTable compact className="num" style={{ width: "100%" }}>
+          <HTMLTable compact className="num table-full">
             <thead>
               <tr>
                 <Th>State</Th>
@@ -88,7 +88,7 @@ export function Outcomes() {
       <div className="settings-grid">
         <section className="panel">
           <PanelTitle>Right the next day</PanelTitle>
-          <HTMLTable compact striped className="num" style={{ width: "100%" }}>
+          <HTMLTable compact striped className="num table-full">
             <thead>
               <tr>
                 <Th>Source</Th>
@@ -198,7 +198,7 @@ export function Outcomes() {
       </div>
       <section className="panel">
         <PanelTitle>What the agents rely on, mean SHAP push and rank</PanelTitle>
-        <HTMLTable compact striped className="num" style={{ width: "100%" }}>
+        <HTMLTable compact striped className="num table-full">
           <thead>
             <tr>
               <Th>Indicator</Th>
@@ -245,7 +245,7 @@ export function Outcomes() {
       </section>
       <section className="panel">
         <PanelTitle>Recent outcomes</PanelTitle>
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th>Day</Th>
@@ -278,23 +278,13 @@ export function Outcomes() {
                     </Tag>
                   )}
                 </td>
-                <td
-                  className="muted"
-                  style={{
-                    maxWidth: 380,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {row.detail}
-                </td>
+                <td className="muted cell-truncate">{row.detail}</td>
               </tr>
             ))}
           </tbody>
         </HTMLTable>
         {data.notes.map((note) => (
-          <p key={note} className="muted" style={{ margin: 0 }}>
+          <p key={note} className="muted m-0">
             {note}
           </p>
         ))}

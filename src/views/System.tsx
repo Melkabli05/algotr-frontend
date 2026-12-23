@@ -61,7 +61,7 @@ function Components() {
       <div className="settings-grid">
         <section className="panel">
           <PanelTitle>Order path</PanelTitle>
-          <HTMLTable compact className="num" style={{ width: "100%" }}>
+          <HTMLTable compact className="num table-full">
             <thead>
               <tr>
                 <Th>Stage</Th>
@@ -102,7 +102,7 @@ function Components() {
         </section>
         <section className="panel">
           <PanelTitle>Streams</PanelTitle>
-          <HTMLTable compact className="num" style={{ width: "100%" }}>
+          <HTMLTable compact className="num table-full">
             <tbody>
               {(connection.data?.streams ?? []).map((item) => (
                 <tr key={item.name}>
@@ -131,7 +131,7 @@ function Components() {
         </section>
         <section className="panel">
           <PanelTitle>Data feeds</PanelTitle>
-          <HTMLTable compact style={{ width: "100%" }}>
+          <HTMLTable compact className="table-full">
             <tbody>
               {(freshness.data?.feeds ?? []).map((feed) => (
                 <tr key={feed.name}>
@@ -156,7 +156,7 @@ function Components() {
         </section>
         <section className="panel">
           <PanelTitle>Models and storage</PanelTitle>
-          <HTMLTable compact className="num" style={{ width: "100%" }}>
+          <HTMLTable compact className="num table-full">
             <tbody>
               <tr>
                 <td>Sidecar</td>
@@ -194,14 +194,14 @@ export function System() {
   const jobs = api.useQuery("get", "/system/jobs", undefined, { refetchInterval: 30_000 });
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("System")}>System</Explained>
       </h1>
       <Components />
       <div className="settings-grid">
         <section className="panel stack">
           <PanelTitle>Checks</PanelTitle>
-          <HTMLTable compact style={{ width: "100%" }}>
+          <HTMLTable compact className="table-full">
             <tbody>
               {(status.data?.checks ?? []).map((check) => (
                 <tr key={check.name}>
@@ -226,7 +226,7 @@ export function System() {
         </section>
         <section className="panel stack">
           <PanelTitle>Scheduled jobs</PanelTitle>
-          <HTMLTable compact style={{ width: "100%" }}>
+          <HTMLTable compact className="table-full">
             <thead>
               <tr>
                 <Th>Part</Th>

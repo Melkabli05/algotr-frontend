@@ -4,6 +4,7 @@ import {
   FormGroup,
   HTMLSelect,
   HTMLTable,
+  Icon,
   NumericInput,
   Switch,
   Tag,
@@ -18,10 +19,12 @@ import { Chart } from "../components/Chart";
 import { numClass, percentCell, timeCell, toneClass } from "../components/cells";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Grid } from "../components/Grid";
+import { Loadable } from "../components/Loadable";
 import { percent, signedPercent } from "../format";
 import { page } from "../glossary";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
+import { notifySuccess } from "../toaster";
 
 type Run = components["schemas"]["BacktestRun"];
 type Variant = components["schemas"]["Variant"];
@@ -51,6 +54,18 @@ const FAMILIES: Choice[] = [
   },
 ];
 
+const PRESETS: {
+  id: string;
+  label: string;
+  years: number;
+  window: [number, number, number];
+  top: [number, number];
+}[] = [
+  { id: "quick", label: "Quick (3 yr)", years: 3, window: [100, 200, 50], top: [1, 2] },
+  { id: "standard", label: "Standard (5 yr)", years: 5, window: [100, 250, 25], top: [1, 2] },
+  { id: "deep", label: "Deep (8 yr)", years: 8, window: [50, 250, 25], top: [1, 3] },
+];
+
 export function variantCount(
   window: [number, number, number],
   top: [number, number] | null,
@@ -69,7 +84,10 @@ function Form() {
   const [years, setYears] = useState(8);
   const [event, setEvent] = useState(false);
   const submit = api.useMutation("post", "/systematic/backtests", {
-    onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/systematic/backtests"] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["get", "/systematic/backtests"] });
+      void notifySuccess(`Queued backtest (${count} variant${count === 1 ? "" : "s"})`);
+    },
   });
   const pick = (value: Family) => {
     const found = FAMILIES.find((item) => item.value === value);
@@ -78,16 +96,45 @@ function Form() {
     setEvent(false);
   };
   const count = variantCount(window, chosen.momentum ? top : null);
+  const invalidWindow = window[0] > window[1] || window[2] <= 0;
+  const invalidTop = chosen.momentum && top[0] > top[1];
+  const validationError = invalidWindow
+    ? "Window start must be less than or equal to window end with a positive step."
+    : invalidTop
+      ? "Minimum funds held cannot exceed maximum funds held."
+      : count === 0
+        ? "Adjust sweep bounds so at least one variant runs."
+        : null;
   const set = (index: number) => (value: number) =>
     setWindow(
       (current) =>
-        current.map((item, at) => (at === index ? value : item)) as [number, number, number],
+        current.map((item, at) =>
+          at === index ? (Number.isFinite(value) ? value : item) : item,
+        ) as [number, number, number],
     );
   return (
     <section className="panel stack">
-      <PanelTitle>New backtest</PanelTitle>
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <FormGroup label="Rule" labelFor="bt-family" style={{ margin: 0 }}>
+      <div className="panel-head">
+        <PanelTitle>New backtest</PanelTitle>
+        <div className="m3-quick-chips">
+          {PRESETS.map((preset) => (
+            <Button
+              key={preset.id}
+              small
+              outlined
+              onClick={() => {
+                setYears(preset.years);
+                setWindow(preset.window);
+                setTop(preset.top);
+              }}
+            >
+              {preset.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div className="form-row">
+        <FormGroup label="Rule" labelFor="bt-family" className="m-0">
           <HTMLSelect
             id="bt-family"
             value={family}
@@ -95,59 +142,59 @@ function Form() {
             options={FAMILIES.map(({ value, label }) => ({ value, label }))}
           />
         </FormGroup>
-        <FormGroup label="Years" labelFor="bt-years" style={{ margin: 0 }}>
+        <FormGroup label="Years" labelFor="bt-years" className="m-0">
           <NumericInput
             id="bt-years"
             min={2}
             max={8}
             value={years}
-            onValueChange={setYears}
-            style={{ width: 60 }}
+            onValueChange={(value) => Number.isFinite(value) && setYears(value)}
+            className="field-xs"
           />
         </FormGroup>
-        <FormGroup label="Window, days: from, to, step" style={{ margin: 0 }}>
-          <div style={{ display: "flex", gap: 4 }}>
+        <FormGroup label="Window, days: from, to, step" className="m-0">
+          <div className="inline-actions">
             <NumericInput
               aria-label="Window from"
               min={1}
               value={window[0]}
               onValueChange={set(0)}
-              style={{ width: 70 }}
+              className="field-xs"
             />
             <NumericInput
               aria-label="Window to"
               min={1}
               value={window[1]}
               onValueChange={set(1)}
-              style={{ width: 70 }}
+              className="field-xs"
             />
             <NumericInput
               aria-label="Window step"
               min={1}
               value={window[2]}
               onValueChange={set(2)}
-              style={{ width: 60 }}
+              className="field-xs"
             />
           </div>
         </FormGroup>
         {chosen.momentum ? (
-          <FormGroup label="Funds held: from, to" style={{ margin: 0 }}>
-            <div style={{ display: "flex", gap: 4 }}>
+          <FormGroup label="Funds held: from, to" className="m-0">
+            <div className="inline-actions">
               <NumericInput
                 aria-label="Funds from"
                 min={1}
                 max={3}
                 value={top[0]}
-                onValueChange={(v) => setTop([v, top[1]])}
-                style={{ width: 60 }}
+                onValueChange={(v) => Number.isFinite(v) && setTop([v, top[1]])}
+                className="field-xs"
               />
               <NumericInput
                 aria-label="Funds to"
                 min={1}
                 max={3}
                 value={top[1]}
-                onValueChange={(v) => setTop([top[0], v])}
-                style={{ width: 60 }}
+                onValueChange={(v) => Number.isFinite(v) && setTop([top[0], v])}
+                className="field-xs"
               />
             </div>
           </FormGroup>
@@ -155,13 +202,14 @@ function Form() {
           <Switch
             checked={event}
             onChange={() => setEvent(!event)}
-            label="Then check the best in Nautilus"
-            style={{ margin: "0 0 6px" }}
+            label="Verify best in Nautilus"
+            className="m-0"
           />
         )}
         <Button
           intent="primary"
           icon="play"
+          disabled={Boolean(validationError)}
           loading={submit.isPending}
           onClick={() =>
             submit.mutate({
@@ -178,9 +226,13 @@ function Form() {
           Run {count} variant{count === 1 ? "" : "s"}
         </Button>
       </div>
-      <p className="muted" style={{ margin: 0 }}>
-        Every variant counts as a trial: each one tried raises the bar the deflated Sharpe sets for
-        every rule, including the ones trading.
+      {validationError ? (
+        <Callout intent="warning" compact>
+          {validationError}
+        </Callout>
+      ) : null}
+      <p className="muted m-0">
+        Every variant counts toward the deflated Sharpe trial count across all strategies.
       </p>
       {submit.error ? <Callout intent="danger">{detail(submit.error)}</Callout> : null}
     </section>
@@ -265,9 +317,9 @@ function Result({ run }: { run: Run }) {
   const passed = run.checks.every((check) => check.passed);
   return (
     <div className="stack">
-      <section className="panel">
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <h2 className="panel-title" style={{ margin: 0, flex: 1 }}>
+      <section className="panel stack">
+        <div className="panel-head">
+          <h2 className="panel-title">
             Best: {run.best}, {run.start} to {run.end}, {run.trials} trials counted
           </h2>
           <Tooltip content="Rules are fixed: a variant never trades. The catalog's rule trades once its lifecycle reaches canary.">
@@ -303,14 +355,20 @@ function Result({ run }: { run: Run }) {
             ],
           }}
         />
-        <div>
+        <div className="stack-xs">
           {run.checks.map((check) => (
-            <div key={check.name}>
-              <span className={check.passed ? "gain" : "loss"}>{check.passed ? "✓" : "✕"}</span>{" "}
-              {check.name}
+            <div key={check.name} className="inline-actions">
+              <Icon
+                icon={check.passed ? "tick" : "cross"}
+                size={14}
+                className={check.passed ? "status-icon-gain" : "status-icon-loss"}
+              />
+              <span>{check.name}</span>
             </div>
           ))}
-          {!passed ? <p className="muted">The best variant does not pass every check.</p> : null}
+          {!passed ? (
+            <p className="muted m-0">The best variant does not pass every check.</p>
+          ) : null}
         </div>
       </section>
       <div className="grid-2-wide">
@@ -369,7 +427,7 @@ function Result({ run }: { run: Run }) {
       <div className="grid-2">
         <section className="panel">
           <PanelTitle>Walk-forward folds of the best</PanelTitle>
-          <HTMLTable compact striped style={{ width: "100%" }}>
+          <HTMLTable compact striped className="table-full">
             <thead>
               <tr>
                 <Th>Fold</Th>
@@ -400,18 +458,28 @@ function Result({ run }: { run: Run }) {
             </tbody>
           </HTMLTable>
         </section>
-        <section className="panel">
+        <section className="panel stack-sm">
           <PanelTitle>Bias controls</PanelTitle>
           {run.bias.map((item) => (
-            <div key={item.name} style={{ marginBottom: 4 }}>
-              <span className={item.applied ? "gain" : item.applied === false ? "loss" : "muted"}>
-                {item.applied ? "✓" : item.applied === false ? "✕" : "–"}
-              </span>{" "}
-              <strong>{item.name}</strong> <span className="muted">· {item.detail}</span>
+            <div key={item.name} className="inline-actions">
+              <Icon
+                icon={item.applied ? "tick" : item.applied === false ? "cross" : "minus"}
+                size={14}
+                className={
+                  item.applied
+                    ? "status-icon-gain"
+                    : item.applied === false
+                      ? "status-icon-loss"
+                      : "status-icon-muted"
+                }
+              />
+              <span>
+                <strong>{item.name}</strong> <span className="muted">· {item.detail}</span>
+              </span>
             </div>
           ))}
           {run.event ? (
-            <p className="num">
+            <p className="num m-0">
               Nautilus: CAGR {percent(run.event.event.cagr)} against{" "}
               {percent(run.event.vector.cagr)} vectorised, gap {signedPercent(run.event.cagr_gap)} a
               year
@@ -421,7 +489,7 @@ function Result({ run }: { run: Run }) {
       </div>
       <section className="panel">
         <h2 className="panel-title">Trades of the best, {run.trades.length}</h2>
-        <HTMLTable compact striped style={{ width: "100%" }}>
+        <HTMLTable compact striped className="table-full">
           <thead>
             <tr>
               <Th>Entry</Th>
@@ -464,20 +532,27 @@ export function Backtesting() {
   const current = all.find((run) => run.id === chosen) ?? all[0];
   return (
     <div className="stack">
-      <h1 className="panel-title" style={{ margin: 0 }}>
+      <h1 className="panel-title m-0">
         <Explained text={page("Backtesting")}>Backtesting</Explained>
       </h1>
       <Form />
       <section className="panel">
         <PanelTitle>Runs</PanelTitle>
-        <Grid
-          rows={all}
-          columns={RUNS}
-          rowId={(row) => row.id}
-          onRow={(row) => setChosen(row.id)}
+        <Loadable
+          query={runs}
+          isEmpty={all.length === 0}
           empty="No backtests yet"
-          dark={dark}
-        />
+          emptyIcon="history"
+        >
+          <Grid
+            rows={all}
+            columns={RUNS}
+            rowId={(row) => row.id}
+            onRow={(row) => setChosen(row.id)}
+            empty="No backtests yet"
+            dark={dark}
+          />
+        </Loadable>
       </section>
       {current ? <Result run={current} /> : null}
     </div>
