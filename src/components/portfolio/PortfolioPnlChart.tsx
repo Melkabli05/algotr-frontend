@@ -311,6 +311,9 @@ export function PortfolioPnlChart({
               <span className="figure-label">
                 {metric === "pl" ? "Unrealized P&L by position" : "Return on cost by position"}
               </span>
+              <span className="muted" style={{ fontSize: 11.5 }}>
+                Click any bar to inspect lots
+              </span>
               <span className="muted caption">Click any bar to inspect lots</span>
             </div>
           ) : null}
