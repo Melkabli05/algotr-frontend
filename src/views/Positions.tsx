@@ -23,6 +23,8 @@ import { numClass } from "../components/cells";
 import { Explained, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { aligned, darkGrid, lightGrid } from "../components/Grid";
+import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
+import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
 import { money, quantity, signedMoney, time, tone } from "../format";
 import { page } from "../glossary";
 import { focusSymbol, useCommand } from "../shell/commands";
@@ -31,7 +33,7 @@ import { HotkeyTip } from "../shell/HotkeyTip";
 import { useDark } from "../shell/theme";
 import { quoteStale } from "../stream/fresh";
 import { useStream } from "../stream/store";
-import { POSITION_COLUMNS, positionRows, type Row } from "./Dashboard";
+import { POSITION_COLUMNS, type Row } from "./Dashboard";
 import { Reconciliation } from "./Ledger";
 import { Sizing } from "./Sizing";
 
@@ -360,6 +362,12 @@ export function Positions() {
   const [selected, setSelected] = useState<string[]>([]);
   const asked = (useLocation().state as { symbol?: string } | null)?.symbol;
   const [chosen, setChosen] = useState<string | null>(asked ?? null);
+  const pnlStream = usePortfolioPnlStream({
+    apiPositions: positions.data,
+    apiEquity: account.data?.equity,
+    quotes: stream.quotes,
+    loading: positions.isLoading,
+  });
   const rows = useMemo<Detailed[]>(() => {
     const verdicts = new Map((holdings.data ?? []).map((item) => [item.symbol, item.screening]));
     const opened = new Map<string, number>();
@@ -367,18 +375,16 @@ export function Positions() {
       const days = lot.days;
       opened.set(lot.symbol, Math.max(opened.get(lot.symbol) ?? 0, days));
     }
-    return positionRows(positions.data ?? [], account.data?.equity ?? 0, stream.quotes).map(
-      (row) => {
-        const verdict = verdicts.get(row.symbol);
-        return {
-          ...row,
-          shariah: verdict?.reason ?? "",
-          allowed: verdict ? verdict.allowed : null,
-          days: opened.get(row.symbol) ?? null,
-        };
-      },
-    );
-  }, [positions.data, account.data, stream.quotes, holdings.data, ledger.data]);
+    return pnlStream.rows.map((row) => {
+      const verdict = verdicts.get(row.symbol);
+      return {
+        ...row,
+        shariah: verdict?.reason ?? "",
+        allowed: verdict ? verdict.allowed : null,
+        days: opened.get(row.symbol) ?? null,
+      };
+    });
+  }, [pnlStream.rows, holdings.data, ledger.data]);
   const open = rows.find((row) => row.symbol === chosen) ?? null;
   return (
     <div className="stack">
@@ -391,6 +397,20 @@ export function Positions() {
           onDone={() => setSelected([])}
         />
       </div>
+      <PortfolioPnlChart
+        items={pnlStream.items}
+        summary={pnlStream.summary}
+        intradayPnl={pnlStream.intradayPnl}
+        dark={dark}
+        simulated={pnlStream.simulated}
+        paused={pnlStream.paused}
+        onTogglePause={pnlStream.togglePause}
+        selectedSymbol={chosen}
+        onSelectSymbol={(symbol) => {
+          setChosen(symbol);
+          focusSymbol(symbol);
+        }}
+      />
       <div className="panel">
         <AgGridReact<Detailed>
           theme={dark ? darkGrid : lightGrid}
@@ -419,6 +439,7 @@ export function Positions() {
           overlayNoRowsTemplate="No positions"
           autoSizeStrategy={{ type: "fitGridWidth" }}
           getRowClass={(params) => {
+            if (pnlStream.simulated) return undefined;
             const symbol = params.data?.symbol ?? "";
             const quote = stream.quotes[symbol] ?? stream.quotes[symbol.replace(/USD$/, "/USD")];
             return quoteStale(symbol, quote?.time, clock.data?.is_open ?? false, Date.now())
@@ -427,8 +448,9 @@ export function Positions() {
           }}
         />
         <p className="muted" style={{ margin: "6px 0 0" }}>
-          Faded rows have no quote for 30 seconds (coins) or a minute (stocks while the market is
-          open): their prices are the last received.
+          {pnlStream.simulated
+            ? "Showing simulated live stream while the trading API is offline. Click any row or chart bar to inspect position details."
+            : "Faded rows have no quote for 30 seconds (coins) or a minute (stocks while the market is open): their prices are the last received."}
         </p>
       </div>
       <Reconciliation />

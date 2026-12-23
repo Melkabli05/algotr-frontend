@@ -1,4 +1,4 @@
-import { HTMLSelect, SegmentedControl } from "@blueprintjs/core";
+import { HTMLSelect } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
@@ -13,10 +13,18 @@ import {
   signedPercentCell,
   toneClass,
 } from "../components/cells";
-import { EquityChart, type Mark, type Point } from "../components/EquityChart";
+import type { Mark, Point } from "../components/EquityChart";
 import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
+import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
+import {
+  computeLiveEquityFromStream,
+  type Period,
+  SIMULATED_CASH,
+} from "../components/portfolio/portfolioMetrics";
+import { StreamingEquityChart } from "../components/portfolio/StreamingEquityChart";
+import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
 import { money, percent, signedMoney, signedPercent, time, tone } from "../format";
 import { page } from "../glossary";
 import { useDark } from "../shell/theme";
@@ -25,9 +33,6 @@ import { Recovery } from "./Recovery";
 
 type Position = components["schemas"]["Position"];
 type Event = components["schemas"]["app__activity__Event"];
-type Period = "1D" | "1W" | "1M" | "3M" | "1A";
-
-const PERIODS: Period[] = ["1D", "1W", "1M", "3M", "1A"];
 const BARS: Record<Period, { timeframe: "5Min" | "1Hour" | "1Day"; limit: number; days: number }> =
   {
     "1D": { timeframe: "5Min", limit: 100, days: 1 },
@@ -144,7 +149,13 @@ export function dailyMarks(
   }));
 }
 
-function Equity() {
+function Equity({
+  liveEquity,
+  streamConnected,
+}: {
+  liveEquity: number | null;
+  streamConnected: boolean;
+}) {
   const dark = useDark();
   const [period, setPeriod] = useState<Period>("1M");
   const bars = BARS[period];
@@ -172,24 +183,17 @@ function Equity() {
     [fills.data, first],
   );
   return (
-    <section className="panel" aria-labelledby="equity-title">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h2 className="panel-title" id="equity-title">
-          Account value against SPY
-        </h2>
-        <SegmentedControl
-          small
-          options={PERIODS.map((value) => ({ label: value === "1A" ? "1Y" : value, value }))}
-          value={period}
-          onValueChange={(value) => setPeriod(value as Period)}
-        />
-      </div>
-      {equity.length ? (
-        <EquityChart equity={equity} benchmark={benchmark} marks={marks} dark={dark} />
-      ) : (
-        <p className="muted">{history.isLoading ? "Loading" : "No history"}</p>
-      )}
-    </section>
+    <StreamingEquityChart
+      equity={equity}
+      benchmark={benchmark}
+      marks={marks}
+      liveEquity={liveEquity}
+      streamConnected={streamConnected}
+      period={period}
+      onPeriodChange={setPeriod}
+      dark={dark}
+      loading={history.isLoading}
+    />
   );
 }
 
@@ -362,9 +366,36 @@ export function Dashboard() {
   const automation = api.useQuery("get", "/systematic/automation");
   const stream = useStream();
   const data = account.data;
-  const rows = positionRows(positions.data ?? [], data?.equity ?? 0, stream.quotes);
+  const pnlStream = usePortfolioPnlStream({
+    apiPositions: positions.data,
+    apiEquity: data?.equity,
+    quotes: stream.quotes,
+    loading: positions.isLoading,
+  });
+  const liveEquity = useMemo(() => {
+    if (data?.equity != null) {
+      return computeLiveEquityFromStream(data.equity, positions.data ?? [], stream.quotes);
+    }
+    return pnlStream.simulated ? pnlStream.effectiveEquity : null;
+  }, [data?.equity, positions.data, stream.quotes, pnlStream.simulated, pnlStream.effectiveEquity]);
+
+  const rows = pnlStream.rows;
   const invested = rows.reduce((sum, row) => sum + Math.abs(row.value), 0);
   const open = (orders.data ?? []).filter((order) => OPEN.includes(order.status)).length;
+
+  const displayEquity = liveEquity ?? data?.equity;
+  const displayDayPl =
+    data?.day_pl ?? (pnlStream.simulated ? pnlStream.summary.totalUnrealizedPl : undefined);
+  const displayDayPct =
+    data != null
+      ? data.day_pl_pct / 100
+      : pnlStream.simulated
+        ? pnlStream.summary.totalReturnPct
+        : null;
+  const displayCash = data?.cash ?? (pnlStream.simulated ? SIMULATED_CASH : undefined);
+  const displayBuyingPower =
+    data?.buying_power ?? (pnlStream.simulated ? SIMULATED_CASH * 2 : undefined);
+
   return (
     <div className="stack">
       <h1 className="panel-title" style={{ margin: 0 }}>
@@ -377,17 +408,30 @@ export function Dashboard() {
             <Figure
               lead
               label="Account value"
-              value={money(data?.equity)}
-              note={signedPercent(data ? data.day_pl_pct / 100 : null)}
+              value={money(displayEquity)}
+              note={signedPercent(displayDayPct)}
             />
-            <Figure label="Today" value={signedMoney(data?.day_pl)} tone={tone(data?.day_pl)} />
+            <Figure
+              label={data ? "Today" : "Unrealized P&L"}
+              value={signedMoney(displayDayPl)}
+              tone={tone(displayDayPl)}
+            />
             <Figure label="Autopilot drawdown" value={percent(automation.data?.book.drawdown)} />
-            <Figure label="Cash" value={money(data?.cash)} />
-            <Figure label="Buying power" value={money(data?.buying_power)} />
+            <Figure label="Cash" value={money(displayCash)} />
+            <Figure label="Buying power" value={money(displayBuyingPower)} />
             <Figure label="Positions" value={rows.length} />
             <Figure label="Open orders" value={open} />
           </section>
-          <Equity />
+          <Equity liveEquity={liveEquity} streamConnected={stream.connected} />
+          <PortfolioPnlChart
+            compact
+            items={pnlStream.items}
+            summary={pnlStream.summary}
+            dark={dark}
+            simulated={pnlStream.simulated}
+            paused={pnlStream.paused}
+            onSelectSymbol={(symbol) => navigate("/positions", { state: { symbol } })}
+          />
           <section className="panel" aria-labelledby="positions-title">
             <h2 className="panel-title" id="positions-title">
               Positions
@@ -404,10 +448,10 @@ export function Dashboard() {
           <Feed />
         </div>
         <Rail
-          equity={data?.equity ?? 0}
+          equity={displayEquity ?? 0}
           invested={invested}
-          dayPl={data?.day_pl ?? 0}
-          lastEquity={data?.last_equity ?? 0}
+          dayPl={displayDayPl ?? 0}
+          lastEquity={data?.last_equity ?? displayEquity ?? 0}
         />
       </div>
     </div>
