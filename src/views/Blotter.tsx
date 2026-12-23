@@ -1,4 +1,4 @@
-import { Button, Drawer, DrawerSize, HTMLSelect, HTMLTable, Tag } from "@blueprintjs/core";
+import { Button, Drawer, DrawerSize, HTMLSelect, HTMLTable, Tab, Tabs } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
@@ -109,44 +109,41 @@ const COLUMNS: ColDef<Trade>[] = [
   },
 ];
 
-function Breakdown({ title, rows }: { title: string; rows: Summary[] }) {
+function BreakdownTable({ rows }: { rows: Summary[] }) {
   return (
-    <section className="panel">
-      <h2 className="panel-title">{title}</h2>
-      <HTMLTable compact striped className="num table-full">
-        <thead>
-          <tr>
-            <Th>Name</Th>
-            <Th className="right">Trades</Th>
-            <Th className="right">Notional</Th>
-            <Th className="right">Impact</Th>
-            <Th className="right">Shortfall</Th>
-            <Th className="right">vs VWAP</Th>
-            <Th className="right">vs TWAP</Th>
+    <HTMLTable compact striped className="num table-full">
+      <thead>
+        <tr>
+          <Th>Name</Th>
+          <Th className="right">Trades</Th>
+          <Th className="right">Notional</Th>
+          <Th className="right">Impact</Th>
+          <Th className="right">Shortfall</Th>
+          <Th className="right">vs VWAP</Th>
+          <Th className="right">vs TWAP</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.name}>
+            <td>{row.name}</td>
+            <td className="right">{row.trades}</td>
+            <td className="right">{money(row.notional)}</td>
+            <td className="right">{bps(row.impact_bps)}</td>
+            <td className="right">{bps(row.shortfall_bps)}</td>
+            <td className="right">{bps(row.vs_vwap_bps)}</td>
+            <td className="right">{bps(row.vs_twap_bps)}</td>
           </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.name}>
-              <td>{row.name}</td>
-              <td className="right">{row.trades}</td>
-              <td className="right">{money(row.notional)}</td>
-              <td className="right">{bps(row.impact_bps)}</td>
-              <td className="right">{bps(row.shortfall_bps)}</td>
-              <td className="right">{bps(row.vs_vwap_bps)}</td>
-              <td className="right">{bps(row.vs_twap_bps)}</td>
-            </tr>
-          ))}
-          {rows.length === 0 ? (
-            <tr>
-              <td colSpan={7} className="muted">
-                None in this window
-              </td>
-            </tr>
-          ) : null}
-        </tbody>
-      </HTMLTable>
-    </section>
+        ))}
+        {rows.length === 0 ? (
+          <tr>
+            <td colSpan={7} className="muted">
+              None in this window
+            </td>
+          </tr>
+        ) : null}
+      </tbody>
+    </HTMLTable>
   );
 }
 
@@ -301,9 +298,12 @@ function TradeDrawer({ trade, onClose }: { trade: Trade | undefined; onClose: ()
   );
 }
 
+type BreakdownTab = "source" | "algorithm" | "symbol" | "pair";
+
 export function Blotter() {
   const dark = useDark();
   const [days, setDays] = usePref("blotter-days", 30);
+  const [breakdownTab, setBreakdownTab] = usePref<BreakdownTab>("blotter-breakdown-tab", "source");
   const found = api.useQuery("get", "/tca", { params: { query: { days } } }, { staleTime: 60_000 });
   const data = found.data;
   const total = data?.total;
@@ -343,7 +343,6 @@ export function Blotter() {
           Export CSV
         </Button>
       </div>
-      {found.isError ? <Loadable query={found}>{null}</Loadable> : null}
       <section className="panel stack">
         <div className="strip">
           <Figure
@@ -369,38 +368,58 @@ export function Blotter() {
           ))}
         </div>
       </section>
-      <div className="settings-grid">
-        <Breakdown title="By source" rows={data?.sources ?? []} />
-        <Breakdown title="By algorithm" rows={data?.algorithms ?? []} />
-      </div>
-      <Breakdown title="By symbol" rows={data?.symbols ?? []} />
-      <Breakdown title="By algorithm and symbol" rows={pairs} />
+      <section className="panel stack">
+        <PanelTitle>Execution cost breakdown</PanelTitle>
+        <Tabs
+          id="blotter-breakdown"
+          selectedTabId={breakdownTab}
+          onChange={(next) => setBreakdownTab(next as BreakdownTab)}
+          renderActiveTabPanelOnly
+        >
+          <Tab
+            id="source"
+            title="By source"
+            panel={<BreakdownTable rows={data?.sources ?? []} />}
+          />
+          <Tab
+            id="algorithm"
+            title="By algorithm"
+            panel={<BreakdownTable rows={data?.algorithms ?? []} />}
+          />
+          <Tab
+            id="symbol"
+            title="By symbol"
+            panel={<BreakdownTable rows={data?.symbols ?? []} />}
+          />
+          <Tab id="pair" title="Algo × Symbol" panel={<BreakdownTable rows={pairs} />} />
+        </Tabs>
+      </section>
       <TradeDrawer trade={chosen} onClose={() => setChosen(undefined)} />
       <section className="panel stack">
         <PanelTitle>Every order</PanelTitle>
-        <Grid
-          rows={data?.trades}
-          columns={COLUMNS}
-          rowId={(trade) => trade.order}
-          onRow={setChosen}
-          height={480}
-          empty={found.isLoading ? "Loading" : "No fills in this window"}
-          dark={dark}
-        />
+        <Loadable
+          query={found}
+          isEmpty={!data?.trades.length}
+          empty="No fills in this window"
+          emptyIcon="th-derived"
+        >
+          <Grid
+            rows={data?.trades}
+            columns={COLUMNS}
+            rowId={(trade) => trade.order}
+            onRow={setChosen}
+            height={480}
+            empty="No fills in this window"
+            dark={dark}
+          />
+        </Loadable>
         {(data?.notes ?? []).map((note) => (
           <p key={note} className="muted m-0">
             {note}
           </p>
         ))}
         <p className="muted m-0">
-          <Tag minimal intent="danger">
-            red
-          </Tag>{" "}
-          costs money,{" "}
-          <Tag minimal intent="success">
-            green
-          </Tag>{" "}
-          beat the benchmark.
+          Positive basis points add execution cost; negative values beat the benchmark.
         </p>
       </section>
     </div>

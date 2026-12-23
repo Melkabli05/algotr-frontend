@@ -2,6 +2,7 @@ import { HTMLTable, Tag } from "@blueprintjs/core";
 import { api } from "../api/client";
 import { Chart } from "../components/Chart";
 import { PanelTitle, Th } from "../components/Explained";
+import { Loadable } from "../components/Loadable";
 import { percent, signedPercent } from "../format";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
@@ -16,7 +17,15 @@ export function Outcomes() {
   const colors = themePalette(dark);
   const found = api.useQuery("get", "/systematic/outcomes", undefined, { staleTime: 600_000 });
   const data = found.data;
-  if (!data) return <p className="muted">{found.isLoading ? "Judging signals…" : "No outcomes"}</p>;
+  if (!data) {
+    return (
+      <section className="panel">
+        <Loadable query={found} isEmpty={!data} empty="No outcomes recorded yet" emptyIcon="chart">
+          {null}
+        </Loadable>
+      </section>
+    );
+  }
   const sources = [...new Set(data.accuracy.map((item) => item.source))];
   const regimes = [...new Set(data.regimes.map((item) => item.regime))].sort();
   const cell = (source: string, window: number) =>

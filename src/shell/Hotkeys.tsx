@@ -2,6 +2,7 @@ import { type HotkeyConfig, MenuItem, useHotkeys } from "@blueprintjs/core";
 import { type ItemRenderer, Omnibar } from "@blueprintjs/select";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { normalizeSymbol } from "../forms/validation";
 import { emit, useCommand, useFocusedSymbol } from "./commands";
 import { VIEWS } from "./Sidebar";
 import { useTicket } from "./ticket";
@@ -10,12 +11,12 @@ interface Action {
   key: string;
   label: string;
   hint?: string;
+  matchText?: string;
   run: () => void;
 }
 
-const SYMBOL = /^[A-Za-z]{1,6}(\/[A-Za-z]{3,4})?$/;
+const SYMBOL = /^[A-Za-z0-9]{1,8}([\s\-_/.][A-Za-z0-9]{1,5})?$/;
 const GO_KEYS: Record<string, string> = {
-  c: "/",
   d: "/dashboard",
   t: "/book",
   m: "/markets",
@@ -33,8 +34,14 @@ function overlayOpen(): boolean {
 
 const INPUT = { placeholder: "A symbol, a view or an action" };
 const NO_RESULTS = <MenuItem disabled text="Nothing matches" />;
-const matches = (text: string, action: Action) =>
-  action.label.toLowerCase().includes(text.toLowerCase());
+const matches = (text: string, action: Action) => {
+  const raw = text.trim().toLowerCase();
+  if (!raw) return true;
+  const hay = `${action.label} ${action.matchText ?? ""}`.toLowerCase();
+  if (hay.includes(raw)) return true;
+  const norm = normalizeSymbol(text).toLowerCase();
+  return Boolean(norm) && hay.includes(norm);
+};
 
 const renderAction: ItemRenderer<Action> = (action, { handleClick, modifiers }) =>
   modifiers.matchesPredicate ? (
@@ -132,7 +139,7 @@ export function Hotkeys() {
           } else escaped.current = now;
         },
       },
-      { combo: "g", global: true, label: "Go to: then c, d, t, m, p, o, r or s", onKeyDown: arm },
+      { combo: "g", global: true, label: "Go to: then d, m, p, o, r, t or s", onKeyDown: arm },
       ...Object.entries(GO_KEYS).map(([key, path]) => ({
         combo: key,
         global: true,
@@ -145,28 +152,32 @@ export function Hotkeys() {
     [armed, symbol, ticket, arm, go],
   );
   useHotkeys(hotkeys);
-  const typed = query.trim().toUpperCase();
+  const rawTyped = query.trim();
+  const normalized = SYMBOL.test(rawTyped) ? normalizeSymbol(rawTyped) : "";
   const actions = useMemo<Action[]>(
     () => [
-      ...(SYMBOL.test(typed)
+      ...(normalized
         ? [
             {
-              key: `chart-${typed}`,
-              label: `Chart ${typed}`,
+              key: `chart-${normalized}`,
+              label: `Chart ${normalized}`,
               hint: "Markets",
-              run: () => navigate("/markets", { state: { symbol: typed } }),
+              matchText: rawTyped,
+              run: () => navigate("/markets", { state: { symbol: normalized } }),
             },
             {
-              key: `buy-${typed}`,
-              label: `Buy ${typed}`,
+              key: `buy-${normalized}`,
+              label: `Buy ${normalized}`,
               hint: "ticket",
-              run: () => ticket({ symbol: typed, side: "buy" }),
+              matchText: rawTyped,
+              run: () => ticket({ symbol: normalized, side: "buy" }),
             },
             {
-              key: `sell-${typed}`,
-              label: `Sell ${typed}`,
+              key: `sell-${normalized}`,
+              label: `Sell ${normalized}`,
               hint: "ticket",
-              run: () => ticket({ symbol: typed, side: "sell" }),
+              matchText: rawTyped,
+              run: () => ticket({ symbol: normalized, side: "sell" }),
             },
           ]
         : []),
@@ -204,7 +215,7 @@ export function Hotkeys() {
         run: () => ticket({ symbol, side: "sell" }),
       },
     ],
-    [typed, symbol, navigate, ticket],
+    [normalized, rawTyped, symbol, navigate, ticket],
   );
   return (
     <>

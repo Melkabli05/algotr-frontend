@@ -102,57 +102,55 @@ function Components() {
         </section>
         <section className="panel">
           <PanelTitle>Streams</PanelTitle>
-          <HTMLTable compact className="num table-full">
-            <tbody>
-              {(connection.data?.streams ?? []).map((item) => (
-                <tr key={item.name}>
-                  <td>Alpaca {item.name}</td>
-                  <td>
-                    <Tag
-                      minimal
-                      intent={connection.data?.connected[item.name] ? "success" : "danger"}
-                    >
-                      {connection.data?.connected[item.name] ? "connected" : "down"}
-                    </Tag>
-                  </td>
-                  <td className="right">{item.reconnects} reconnects</td>
-                  <td className="right">{item.errors} errors</td>
-                </tr>
-              ))}
-              {(connection.data?.streams ?? []).length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="muted">
-                    No streams reported
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </HTMLTable>
+          <Loadable
+            query={connection}
+            isEmpty={(connection.data?.streams ?? []).length === 0}
+            empty="No streams reported"
+          >
+            <HTMLTable compact className="num table-full">
+              <tbody>
+                {(connection.data?.streams ?? []).map((item) => (
+                  <tr key={item.name}>
+                    <td>Alpaca {item.name}</td>
+                    <td>
+                      <Tag
+                        minimal
+                        intent={connection.data?.connected[item.name] ? "success" : "danger"}
+                      >
+                        {connection.data?.connected[item.name] ? "connected" : "down"}
+                      </Tag>
+                    </td>
+                    <td className="right">{item.reconnects} reconnects</td>
+                    <td className="right">{item.errors} errors</td>
+                  </tr>
+                ))}
+              </tbody>
+            </HTMLTable>
+          </Loadable>
         </section>
         <section className="panel">
           <PanelTitle>Data feeds</PanelTitle>
-          <HTMLTable compact className="table-full">
-            <tbody>
-              {(freshness.data?.feeds ?? []).map((feed) => (
-                <tr key={feed.name}>
-                  <td>{feed.name}</td>
-                  <td>
-                    <Tag minimal intent={LEVEL[feed.level]}>
-                      {feed.level}
-                    </Tag>
-                  </td>
-                  <td className="num">{feed.detail}</td>
-                </tr>
-              ))}
-              {(freshness.data?.feeds ?? []).length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="muted">
-                    No data feeds reported
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </HTMLTable>
+          <Loadable
+            query={freshness}
+            isEmpty={(freshness.data?.feeds ?? []).length === 0}
+            empty="No data feeds reported"
+          >
+            <HTMLTable compact className="table-full">
+              <tbody>
+                {(freshness.data?.feeds ?? []).map((feed) => (
+                  <tr key={feed.name}>
+                    <td>{feed.name}</td>
+                    <td>
+                      <Tag minimal intent={LEVEL[feed.level]}>
+                        {feed.level}
+                      </Tag>
+                    </td>
+                    <td className="num">{feed.detail}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </HTMLTable>
+          </Loadable>
         </section>
         <section className="panel">
           <PanelTitle>Models and storage</PanelTitle>
@@ -180,7 +178,6 @@ function Components() {
               ))}
             </tbody>
           </HTMLTable>
-          <p className="muted">Models run on the CPU; there is no GPU to report.</p>
         </section>
       </div>
     </>
@@ -201,56 +198,50 @@ export function System() {
       <div className="settings-grid">
         <section className="panel stack">
           <PanelTitle>Checks</PanelTitle>
-          <HTMLTable compact className="table-full">
-            <tbody>
-              {(status.data?.checks ?? []).map((check) => (
-                <tr key={check.name}>
-                  <td>{check.name}</td>
-                  <td>
-                    <Tag minimal intent={INTENTS[check.level]}>
-                      {check.level}
-                    </Tag>
-                  </td>
-                  <td>{check.detail}</td>
-                </tr>
-              ))}
-              {(status.data?.checks ?? []).length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="muted">
-                    {status.isLoading ? "Loading…" : "No checks reported"}
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </HTMLTable>
+          <Loadable
+            query={status}
+            isEmpty={(status.data?.checks ?? []).length === 0}
+            empty="No checks reported"
+          >
+            <HTMLTable compact className="table-full">
+              <tbody>
+                {(status.data?.checks ?? []).map((check) => (
+                  <tr key={check.name}>
+                    <td>{check.name}</td>
+                    <td>
+                      <Tag minimal intent={INTENTS[check.level]}>
+                        {check.level}
+                      </Tag>
+                    </td>
+                    <td>{check.detail}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </HTMLTable>
+          </Loadable>
         </section>
         <section className="panel stack">
           <PanelTitle>Scheduled jobs</PanelTitle>
-          <HTMLTable compact className="table-full">
-            <thead>
-              <tr>
-                <Th>Part</Th>
-                <Th>Job</Th>
-                <Th>Next run</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {(jobs.data ?? []).map((job) => (
-                <tr key={`${job.owner}-${job.id}`}>
-                  <td>{job.owner}</td>
-                  <td className="num">{job.id}</td>
-                  <td className="num">{job.next_run ? time(job.next_run) : "paused"}</td>
-                </tr>
-              ))}
-              {(jobs.data ?? []).length === 0 ? (
+          <Loadable query={jobs} isEmpty={(jobs.data ?? []).length === 0} empty="No scheduled jobs">
+            <HTMLTable compact className="table-full">
+              <thead>
                 <tr>
-                  <td colSpan={3} className="muted">
-                    {jobs.isLoading ? "Loading…" : "No scheduled jobs"}
-                  </td>
+                  <Th>Part</Th>
+                  <Th>Job</Th>
+                  <Th>Next run</Th>
                 </tr>
-              ) : null}
-            </tbody>
-          </HTMLTable>
+              </thead>
+              <tbody>
+                {(jobs.data ?? []).map((job) => (
+                  <tr key={`${job.owner}-${job.id}`}>
+                    <td>{job.owner}</td>
+                    <td className="num">{job.id}</td>
+                    <td className="num">{job.next_run ? time(job.next_run) : "paused"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </HTMLTable>
+          </Loadable>
         </section>
       </div>
     </div>

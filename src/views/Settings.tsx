@@ -18,6 +18,7 @@ import {
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateSettings } from "../api/invalidation";
 import type { components } from "../api/schema";
@@ -926,8 +927,18 @@ function Display() {
   );
 }
 
+const SETTINGS_TABS = new Set<SettingsTab>(["trading", "alerts", "general"]);
+
 export function Settings() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = usePref<SettingsTab>("settings-tab", "trading");
+  const requested = searchParams.get("tab") as SettingsTab | null;
+  useEffect(() => {
+    if (requested && SETTINGS_TABS.has(requested) && requested !== tab) {
+      setTab(requested);
+    }
+  }, [requested, tab, setTab]);
+  const activeTab = requested && SETTINGS_TABS.has(requested) ? requested : tab;
   return (
     <div className="stack">
       <h1 className="panel-title m-0">
@@ -935,8 +946,14 @@ export function Settings() {
       </h1>
       <Tabs
         id="settings-tabs"
-        selectedTabId={tab}
-        onChange={(next) => setTab(next as SettingsTab)}
+        selectedTabId={activeTab}
+        onChange={(next) => {
+          const id = next as SettingsTab;
+          setTab(id);
+          if (searchParams.has("tab")) {
+            setSearchParams({ tab: id }, { replace: true });
+          }
+        }}
         renderActiveTabPanelOnly
       >
         <Tab

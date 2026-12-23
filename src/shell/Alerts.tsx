@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api/client";
 import { time } from "../format";
-import { toaster } from "../toaster";
+import { notifySuccess, toaster } from "../toaster";
 
 const KEY = "algotr-alerts-seen";
 const STREAMED = new Set(["fill", "rejected"]);
@@ -31,7 +31,11 @@ function seenAt(): number {
 export function Alerts() {
   const navigate = useNavigate();
   const [seen, setSeen] = useState(seenAt);
-  const mute = api.useMutation("post", "/alerts/mute");
+  const mute = api.useMutation("post", "/alerts/mute", {
+    onSuccess: (_data, vars) => {
+      void notifySuccess(`Muted ${vars.body.symbol} alerts for 1 hour`);
+    },
+  });
   const found = api.useQuery(
     "get",
     "/alerts",
@@ -76,7 +80,18 @@ export function Alerts() {
       content={
         <Menu className="m3-menu-wide">
           <MenuDivider title="Alerts" />
-          {alerts.length === 0 ? <MenuItem disabled text="No alerts" /> : null}
+          {found.isLoading ? <MenuItem disabled text="Loading alerts…" /> : null}
+          {found.isError ? (
+            <MenuItem
+              icon="refresh"
+              intent="danger"
+              text="Could not load alerts — retry"
+              onClick={() => void found.refetch()}
+            />
+          ) : null}
+          {!found.isLoading && !found.isError && alerts.length === 0 ? (
+            <MenuItem disabled text="No alerts" />
+          ) : null}
           {alerts.map((alert) => (
             <MenuItem
               key={`${alert.time}-${alert.kind}`}
@@ -102,7 +117,12 @@ export function Alerts() {
             </MenuItem>
           ))}
           <MenuDivider />
-          <MenuItem icon="cog" text="Alert settings" onClick={() => navigate("/settings")} />
+          {unread > 0 ? <MenuItem icon="tick" text="Mark all read" onClick={markSeen} /> : null}
+          <MenuItem
+            icon="cog"
+            text="Alert settings"
+            onClick={() => navigate("/settings?tab=alerts")}
+          />
         </Menu>
       }
     >

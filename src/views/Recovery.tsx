@@ -1,10 +1,20 @@
-import { Button, Callout, Dialog, DialogBody, DialogFooter, InputGroup } from "@blueprintjs/core";
+import {
+  Button,
+  Callout,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  FormGroup,
+  InputGroup,
+} from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateAutomation } from "../api/invalidation";
 import { percent, time } from "../format";
+import { matchesPhrase } from "../forms/validation";
+import { notifySuccess } from "../toaster";
 
 const CRITICAL = new Set(["defensive", "flatten"]);
 
@@ -26,6 +36,7 @@ export function Recovery() {
   const resume = api.useMutation("post", "/systematic/automation/resume", {
     onSuccess: () => {
       void invalidateAutomation(client);
+      void notifySuccess("Autopilot resumed");
       setAsked(false);
       setTyped("");
     },
@@ -82,27 +93,55 @@ export function Recovery() {
           </Button>
         ) : null}
       </div>
-      <Dialog isOpen={asked} onClose={() => setAsked(false)} title="Resume the autopilot">
+      <Dialog
+        isOpen={asked}
+        onClose={() => {
+          setAsked(false);
+          setTyped("");
+        }}
+        title="Resume the autopilot"
+      >
         <DialogBody>
           <p>
             The autopilot starts trading again at its next run, with its drawdown measured from
-            today. Type RESUME to confirm.
+            today.
           </p>
-          <InputGroup
-            value={typed}
-            onValueChange={setTyped}
-            aria-label="Type RESUME"
-            placeholder="RESUME"
-          />
+          <FormGroup
+            label="Type RESUME to confirm"
+            labelFor="recovery-resume-confirm"
+            intent={typed.trim() && !matchesPhrase(typed, "RESUME") ? "danger" : "none"}
+            helperText={
+              typed.trim() && !matchesPhrase(typed, "RESUME")
+                ? "Must match RESUME (case-insensitive)."
+                : "Case-insensitive confirmation."
+            }
+          >
+            <InputGroup
+              id="recovery-resume-confirm"
+              value={typed}
+              onValueChange={setTyped}
+              placeholder="RESUME"
+              intent={typed.trim() && !matchesPhrase(typed, "RESUME") ? "danger" : "none"}
+              aria-invalid={Boolean(typed.trim() && !matchesPhrase(typed, "RESUME"))}
+              autoFocus
+            />
+          </FormGroup>
           {resume.isError ? <Callout intent="danger">{detail(resume.error)}</Callout> : null}
         </DialogBody>
         <DialogFooter
           actions={
             <>
-              <Button onClick={() => setAsked(false)}>Cancel</Button>
+              <Button
+                onClick={() => {
+                  setAsked(false);
+                  setTyped("");
+                }}
+              >
+                Cancel
+              </Button>
               <Button
                 intent="primary"
-                disabled={typed !== "RESUME"}
+                disabled={!matchesPhrase(typed, "RESUME")}
                 loading={resume.isPending}
                 onClick={() => resume.mutate({})}
               >

@@ -1,5 +1,6 @@
-import { Button, Callout, HTMLTable, Tag } from "@blueprintjs/core";
+import { Alert, Button, Callout, HTMLTable, Tag } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateLedger } from "../api/invalidation";
 import { Explained, Th } from "../components/Explained";
@@ -32,12 +33,19 @@ export function Reconciliation() {
       notifySuccess("Ledger reconciled with Alpaca");
     },
   });
+  const [pendingAdopt, setPendingAdopt] = useState<{
+    symbol: string;
+    ledger_qty: number;
+    broker_qty: number;
+  } | null>(null);
   const adopt = api.useMutation("post", "/ledger/adopt/{symbol}", {
     onSuccess: (_data, vars) => {
       void invalidateLedger(client);
-      notifySuccess(`Updated ${vars.params.path.symbol} to match Alpaca`);
+      void notifySuccess(`Updated ${vars.params.path.symbol} to match Alpaca`);
+      setPendingAdopt(null);
     },
   });
+  const adoptingSymbol = adopt.isPending ? adopt.variables?.params.path.symbol : null;
   const data = found.data;
   const rows = [...(data?.rows ?? [])].sort(
     (a, b) =>
@@ -128,8 +136,14 @@ export function Reconciliation() {
                       <Button
                         small
                         intent="primary"
-                        loading={adopt.isPending}
-                        onClick={() => adopt.mutate({ params: { path: { symbol: row.symbol } } })}
+                        loading={adoptingSymbol === row.symbol}
+                        onClick={() =>
+                          setPendingAdopt({
+                            symbol: row.symbol,
+                            ledger_qty: row.ledger_qty,
+                            broker_qty: row.broker_qty,
+                          })
+                        }
                       >
                         Correct now
                       </Button>
@@ -148,38 +162,67 @@ export function Reconciliation() {
           </HTMLTable>
         </Loadable>
         <p className="muted">
-          Correct now makes the ledger hold what Alpaca holds, with an adjusting lot or a write-off
-          written to the audit log. The ledger also checks itself every 10 minutes and after each
-          fill.
+          Correct now aligns the ledger to Alpaca with an adjusting lot or write-off recorded in the
+          audit log. Automatic checks run every 10 minutes and after each fill.
         </p>
       </section>
-      <div className="settings-grid">
-        {[
-          { title: "Orphans: held by the ledger, not at Alpaca", items: orphans },
-          { title: "Zombies: held at Alpaca, not in the ledger", items: zombies },
-        ].map((group) => (
-          <section key={group.title} className="panel stack">
-            <h2 className="panel-title">{group.title}</h2>
-            {group.items.length === 0 ? <p className="muted">None</p> : null}
-            {group.items.map((row) => (
-              <div key={row.symbol} className="row">
-                <span className="grow num">
-                  {row.symbol} · ledger {quantity(row.ledger_qty)} · Alpaca{" "}
-                  {quantity(row.broker_qty)}
-                </span>
-                <Button
-                  small
-                  intent="primary"
-                  loading={adopt.isPending}
-                  onClick={() => adopt.mutate({ params: { path: { symbol: row.symbol } } })}
-                >
-                  Correct now
-                </Button>
-              </div>
+      {orphans.length > 0 || zombies.length > 0 ? (
+        <div className="settings-grid">
+          {[
+            { title: "Orphans: held by the ledger, not at Alpaca", items: orphans },
+            { title: "Zombies: held at Alpaca, not in the ledger", items: zombies },
+          ]
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
+              <section key={group.title} className="panel stack">
+                <h2 className="panel-title">{group.title}</h2>
+                {group.items.map((row) => (
+                  <div key={row.symbol} className="row">
+                    <span className="grow num">
+                      {row.symbol} · ledger {quantity(row.ledger_qty)} · Alpaca{" "}
+                      {quantity(row.broker_qty)}
+                    </span>
+                    <Button
+                      small
+                      intent="primary"
+                      loading={adoptingSymbol === row.symbol}
+                      onClick={() =>
+                        setPendingAdopt({
+                          symbol: row.symbol,
+                          ledger_qty: row.ledger_qty,
+                          broker_qty: row.broker_qty,
+                        })
+                      }
+                    >
+                      Correct now
+                    </Button>
+                  </div>
+                ))}
+              </section>
             ))}
-          </section>
-        ))}
-      </div>
+        </div>
+      ) : null}
+      <Alert
+        isOpen={Boolean(pendingAdopt)}
+        intent="warning"
+        icon="comparison"
+        confirmButtonText="Update ledger"
+        cancelButtonText="Cancel"
+        loading={adopt.isPending}
+        onCancel={() => setPendingAdopt(null)}
+        onConfirm={() => {
+          if (pendingAdopt) {
+            adopt.mutate({ params: { path: { symbol: pendingAdopt.symbol } } });
+          }
+        }}
+      >
+        <p>
+          Update ledger quantity for <strong>{pendingAdopt?.symbol}</strong> from{" "}
+          {quantity(pendingAdopt?.ledger_qty ?? 0)} to match Alpaca (
+          {quantity(pendingAdopt?.broker_qty ?? 0)})? An adjusting lot or write-off will be recorded
+          in the audit log.
+        </p>
+      </Alert>
       {sync.error || adopt.error ? (
         <Callout intent="danger">{detail(sync.error ?? adopt.error)}</Callout>
       ) : null}

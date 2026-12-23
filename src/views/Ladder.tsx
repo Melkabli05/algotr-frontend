@@ -7,6 +7,7 @@ import { Th } from "../components/Explained";
 import { money, quantity } from "../format";
 import { useEnv } from "../shell/env";
 import { useTicket } from "../shell/ticket";
+import { notifySuccess } from "../toaster";
 import { QuickOrder } from "./QuickOrder";
 
 type Order = components["schemas"]["Order"];
@@ -90,10 +91,16 @@ export function Ladder({
     },
   );
   const alert = api.useMutation("post", "/alerts/price", {
-    onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/alerts/settings"] }),
+    onSuccess: (_data, vars) => {
+      void client.invalidateQueries({ queryKey: ["get", "/alerts/settings"] });
+      void notifySuccess(`Alert set for ${vars.body.symbol} at ${money(vars.body.price)}`);
+    },
   });
   const change = api.useMutation("patch", "/orders/{order_id}", {
-    onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/orders"] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["get", "/orders"] });
+      void notifySuccess("Order limit price updated");
+    },
   });
   const [drag, setDrag] = useState<{ side: Side; from: number; to: number } | null>(null);
   const [moving, setMoving] = useState<{ order: Order; price: number } | null>(null);
@@ -164,7 +171,10 @@ export function Ladder({
             <MenuItem
               icon="clipboard"
               text="Copy price"
-              onClick={() => navigator.clipboard?.writeText(String(rung.price))}
+              onClick={() => {
+                void navigator.clipboard?.writeText(String(rung.price));
+                void notifySuccess(`Copied ${money(rung.price)}`);
+              }}
             />
           </Menu>
         }
@@ -239,6 +249,7 @@ export function Ladder({
         </tbody>
       </HTMLTable>
       {change.isError ? <p className="loss">{detail(change.error)}</p> : null}
+      {alert.isError ? <p className="loss">{detail(alert.error)}</p> : null}
       <Alert
         isOpen={Boolean(moving)}
         intent="danger"

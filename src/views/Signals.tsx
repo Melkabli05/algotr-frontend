@@ -2,12 +2,13 @@ import { Button, Callout, Collapse, HTMLSelect, HTMLTable, Tag } from "@blueprin
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
-import { api } from "../api/client";
+import { api, detail } from "../api/client";
 import { Chart } from "../components/Chart";
 import { numClass } from "../components/cells";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Grid } from "../components/Grid";
-import { percent, signedPercent } from "../format";
+import { Loadable } from "../components/Loadable";
+import { percent, signedPercent, time } from "../format";
 import { page } from "../glossary";
 import { themePalette } from "../shell/palette";
 import { usePref } from "../shell/prefs";
@@ -92,7 +93,9 @@ function DriftBanner() {
                   <td>{stream.distance == null ? "—" : stream.distance.toFixed(2)}</td>
                   <td>{percent(stream.scale, 0)}</td>
                   <td>
-                    {last ? `${last.time} ${last.kind}${last.adverse ? ", adverse" : ""}` : "—"}
+                    {last
+                      ? `${time(last.time)} · ${last.kind}${last.adverse ? ", adverse" : ""}`
+                      : "—"}
                   </td>
                 </tr>
               );
@@ -191,7 +194,7 @@ export function Detail({
             {decision.trained}, decided {decision.decided}
           </span>
           <Tag minimal>
-            {traded ? "Traded through the ensemble" : "Held in the agents' pretend portfolio"}
+            {traded ? "Traded through the ensemble" : "Simulated portfolio (paper)"}
           </Tag>
         </div>
         <p>{narrative(signal, explanations)}</p>
@@ -238,6 +241,11 @@ export function Detail({
             </span>
           ) : null}
         </div>
+        {give.isError ? (
+          <Callout intent="danger" compact>
+            {detail(give.error)}
+          </Callout>
+        ) : null}
       </section>
       <section className="panel">
         <h2 className="panel-title">
@@ -422,15 +430,31 @@ export function Signals() {
               Moves only
             </Button>
           </div>
-          <Grid
-            rows={shown}
-            columns={COLUMNS}
-            rowId={(row) => row.key}
-            onRow={(row) => setChosen(row.key)}
-            height={560}
+          <Loadable
+            query={{
+              isLoading: ppo.isLoading && sac.isLoading && a2c.isLoading,
+              isError: ppo.isError && sac.isError && a2c.isError,
+              error: ppo.error ?? sac.error ?? a2c.error,
+              refetch: () => {
+                void ppo.refetch();
+                void sac.refetch();
+                void a2c.refetch();
+              },
+            }}
+            isEmpty={shown.length === 0}
             empty="No decisions explained yet"
-            dark={dark}
-          />
+            emptyIcon="predictive-analysis"
+          >
+            <Grid
+              rows={shown}
+              columns={COLUMNS}
+              rowId={(row) => row.key}
+              onRow={(row) => setChosen(row.key)}
+              height={560}
+              empty="No decisions explained yet"
+              dark={dark}
+            />
+          </Loadable>
         </section>
         {current && explanations ? (
           <Detail

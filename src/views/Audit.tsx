@@ -1,4 +1,4 @@
-import { Button, Callout, HTMLSelect, Tag } from "@blueprintjs/core";
+import { Button, Callout, HTMLSelect, InputGroup, Tag } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
@@ -10,6 +10,7 @@ import { download } from "../csv";
 import { time } from "../format";
 import { page } from "../glossary";
 import { useDark } from "../shell/theme";
+import { notifySuccess } from "../toaster";
 
 type Entry = components["schemas"]["Entry"];
 
@@ -32,10 +33,24 @@ export function Audit() {
   const dark = useDark();
   const trail = api.useQuery("get", "/systematic/audit", { params: { query: { limit: 2000 } } });
   const [kind, setKind] = useState("all");
+  const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<Entry>();
   const entries = trail.data?.entries ?? [];
   const kinds = useMemo(() => [...new Set(entries.map((entry) => entry.kind))].sort(), [entries]);
-  const rows = entries.filter((entry) => kind === "all" || entry.kind === kind);
+  const needle = search.trim().toLowerCase();
+  const rows = useMemo(
+    () =>
+      entries.filter((entry) => {
+        if (kind !== "all" && entry.kind !== kind) return false;
+        if (!needle) return true;
+        return (
+          String(entry.seq).includes(needle) ||
+          entry.kind.toLowerCase().includes(needle) ||
+          JSON.stringify(entry.payload).toLowerCase().includes(needle)
+        );
+      }),
+    [entries, kind, needle],
+  );
   const check = trail.data?.verification;
   return (
     <div className="stack">
@@ -52,6 +67,25 @@ export function Audit() {
       <section className="panel stack">
         <div className="row">
           <h2 className="panel-title grow">Entries</h2>
+          <InputGroup
+            leftIcon="search"
+            placeholder="Filter payload or kind…"
+            aria-label="Filter audit entries"
+            value={search}
+            onValueChange={setSearch}
+            className="field-md"
+            rightElement={
+              search ? (
+                <Button
+                  minimal
+                  small
+                  icon="cross"
+                  aria-label="Clear search"
+                  onClick={() => setSearch("")}
+                />
+              ) : undefined
+            }
+          />
           <HTMLSelect
             aria-label="Kind"
             value={kind}
@@ -59,7 +93,6 @@ export function Audit() {
             onChange={(event) => setKind(event.currentTarget.value)}
           />
           <Button
-            small
             icon="download"
             disabled={!rows.length}
             onClick={() =>
@@ -104,6 +137,17 @@ export function Audit() {
             <Tag minimal className="num">
               {chosen.hash.slice(0, 16)}
             </Tag>
+            <Button
+              small
+              minimal
+              icon="clipboard"
+              onClick={() => {
+                void navigator.clipboard?.writeText(JSON.stringify(chosen.payload, null, 2));
+                void notifySuccess("Audit payload copied");
+              }}
+            >
+              Copy JSON
+            </Button>
             <Button
               small
               minimal
