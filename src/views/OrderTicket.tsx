@@ -400,11 +400,6 @@ export function OrderTicket({
       style={{ width: 560, maxWidth: "calc(100vw - 32px)" }}
     >
       <DialogBody className="ticket-body">
-        {env === "paper" ? (
-          <div className="watermark" aria-hidden="true">
-            SIMULATION
-          </div>
-        ) : null}
         <FormGroup
           label="Symbol"
           labelFor="ticket-symbol"
