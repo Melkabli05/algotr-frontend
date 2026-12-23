@@ -2,10 +2,12 @@ import { Button, Menu, MenuDivider, MenuItem, PopoverNext } from "@blueprintjs/c
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api/client";
+import { useAlertsQuery } from "../api/queries";
 import { time } from "../format";
 import { notifySuccess, toaster } from "../toaster";
 
 const KEY = "algotr-alerts-seen";
+const MENU_LIMIT = 30;
 const STREAMED = new Set(["fill", "rejected"]);
 const ICONS = {
   critical: "error",
@@ -36,13 +38,8 @@ export function Alerts() {
       void notifySuccess(`Muted ${vars.body.symbol} alerts for 1 hour`);
     },
   });
-  const found = api.useQuery(
-    "get",
-    "/alerts",
-    { params: { query: { limit: 30 } } },
-    { refetchInterval: 30_000 },
-  );
-  const alerts = found.data ?? [];
+  const found = useAlertsQuery();
+  const alerts = (found.data ?? []).slice(0, MENU_LIMIT);
   const toasted = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!found.data) return;

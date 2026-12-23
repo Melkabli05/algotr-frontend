@@ -37,6 +37,7 @@ const KEPT = 100;
 const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 30_000;
 const NOTIFY_MS = 200;
+const WATCH_DEBOUNCE_MS = 50;
 
 export function retryDelay(attempt: number, random = Math.random()): number {
   const base = Math.min(RETRY_BASE_MS * 2 ** attempt, RETRY_MAX_MS);
@@ -81,9 +82,14 @@ export class StreamStore {
   private attempt = 0;
   private pending: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private watchTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastWatchKey: string | null = null;
   onOrder: Handler = () => {};
 
-  constructor(private readonly url: string) {}
+  constructor(
+    private readonly url: string,
+    private readonly watchDebounceMs = 0,
+  ) {}
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
@@ -94,18 +100,34 @@ export class StreamStore {
 
   watch = (symbol: string): (() => void) => {
     this.watched.set(symbol, (this.watched.get(symbol) ?? 0) + 1);
-    this.sendWatch();
+    this.scheduleWatch();
     return () => {
       const left = (this.watched.get(symbol) ?? 1) - 1;
       if (left > 0) this.watched.set(symbol, left);
       else this.watched.delete(symbol);
-      this.sendWatch();
+      this.scheduleWatch();
     };
   };
 
-  private sendWatch(): void {
+  private scheduleWatch(): void {
+    if (this.watchDebounceMs <= 0) {
+      this.sendWatch();
+      return;
+    }
+    if (this.watchTimer != null) return;
+    this.watchTimer = setTimeout(() => {
+      this.watchTimer = null;
+      this.sendWatch();
+    }, this.watchDebounceMs);
+  }
+
+  private sendWatch(force = false): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
-    this.socket.send(JSON.stringify({ action: "watch", symbols: [...this.watched.keys()] }));
+    const symbols = [...this.watched.keys()];
+    const key = [...symbols].sort().join(",");
+    if (!force && key === this.lastWatchKey) return;
+    this.lastWatchKey = key;
+    this.socket.send(JSON.stringify({ action: "watch", symbols }));
   }
 
   onTrade = (symbol: string, listener: (trade: Trade) => void): (() => void) => {
@@ -131,8 +153,9 @@ export class StreamStore {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.attempt = 0;
+      this.lastWatchKey = null;
       this.set({ connected: true });
-      this.sendWatch();
+      if (this.watched.size > 0) this.sendWatch(true);
     };
     socket.onmessage = (message) => {
       if (this.socket !== socket) return;
@@ -156,9 +179,14 @@ export class StreamStore {
   stop(): void {
     this.stopped = true;
     this.attempt = 0;
+    this.lastWatchKey = null;
     if (this.retryTimer != null) {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
+    }
+    if (this.watchTimer != null) {
+      clearTimeout(this.watchTimer);
+      this.watchTimer = null;
     }
     if (this.pending != null) {
       clearTimeout(this.pending);
@@ -203,7 +231,10 @@ export class StreamStore {
 }
 
 const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-export const stream = new StreamStore(`${scheme}://${window.location.host}/stream`);
+export const stream = new StreamStore(
+  `${scheme}://${window.location.host}/stream`,
+  WATCH_DEBOUNCE_MS,
+);
 
 export function useStream(): StreamState {
   return useSyncExternalStore(stream.subscribe, stream.snapshot);

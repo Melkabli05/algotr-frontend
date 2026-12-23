@@ -5,6 +5,10 @@ export type GetPath = {
   [K in keyof paths]: paths[K] extends { get: unknown } ? K : never;
 }[keyof paths];
 
+/** Lightweight invalidation for non-fill order status transitions (new, accepted, canceled, rejected). */
+export const ORDER_LIFECYCLE_PATHS: readonly GetPath[] = ["/orders", "/orders/algo", "/activity"];
+
+/** Full portfolio/ledger invalidation for fills and manual order/position mutations. */
 export const TRADING_PATHS: readonly GetPath[] = [
   "/orders",
   "/orders/algo",
@@ -71,10 +75,62 @@ export const SETTINGS_PATHS: readonly GetPath[] = [
   "/activity",
 ];
 
+const FILL_EVENTS = new Set(["fill", "partial_fill"]);
+
+export function pathsForOrderEvent(event: string): readonly GetPath[] {
+  return FILL_EVENTS.has(event) ? TRADING_PATHS : ORDER_LIFECYCLE_PATHS;
+}
+
 export function invalidatePaths(client: QueryClient, list: readonly GetPath[]): Promise<void> {
   return Promise.all(
     list.map((path) => client.invalidateQueries({ queryKey: ["get", path] })),
   ).then(() => undefined);
+}
+
+/**
+ * Coalesces rapid bursts of WebSocket order events (e.g., partial fill sequences)
+ * into a single deduplicated invalidation flush per window.
+ */
+export function createCoalescedInvalidator(
+  client: QueryClient,
+  windowMs = 250,
+): {
+  schedule: (list: readonly GetPath[]) => void;
+  flush: () => Promise<void>;
+  cancel: () => void;
+} {
+  const pending = new Set<GetPath>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const flush = (): Promise<void> => {
+    if (timer != null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (pending.size === 0) return Promise.resolve();
+    const batch = [...pending];
+    pending.clear();
+    return invalidatePaths(client, batch);
+  };
+
+  const schedule = (list: readonly GetPath[]) => {
+    for (const path of list) pending.add(path);
+    if (timer == null) {
+      timer = setTimeout(() => {
+        void flush();
+      }, windowMs);
+    }
+  };
+
+  const cancel = () => {
+    if (timer != null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    pending.clear();
+  };
+
+  return { schedule, flush, cancel };
 }
 
 export function invalidateTrading(client: QueryClient): Promise<void> {

@@ -1,29 +1,35 @@
 import { Button, Tooltip } from "@blueprintjs/core";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { api } from "../api/client";
+import { useMarketClockQuery } from "../api/queries";
 import { useStream } from "../stream/store";
 
-const PROBE_MS = 10_000;
+const PROBE_MS = 20_000;
 
 function useLatency(): number | null {
   const [latency, setLatency] = useState<number | null>(null);
   useEffect(() => {
     let alive = true;
     const probe = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       const started = performance.now();
       try {
-        await fetch("/health", { cache: "no-store" });
-        if (alive) setLatency(Math.round(performance.now() - started));
+        const res = await fetch("/health", { cache: "no-store" });
+        if (alive) setLatency(res.ok ? Math.round(performance.now() - started) : null);
       } catch {
         if (alive) setLatency(null);
       }
     };
-    probe();
-    const timer = setInterval(probe, PROBE_MS);
+    const onVisibility = () => {
+      if (!document.hidden) void probe();
+    };
+    void probe();
+    const timer = setInterval(() => void probe(), PROBE_MS);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       alive = false;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
   return latency;
@@ -49,7 +55,7 @@ export function HealthStatus() {
   const navigate = useNavigate();
   const latency = useLatency();
   const stream = useStream();
-  const clock = api.useQuery("get", "/market/clock", undefined, { refetchInterval: 60_000 });
+  const clock = useMarketClockQuery();
   const healthy = latency != null && stream.connected;
   const label = !stream.connected
     ? "Stream offline"

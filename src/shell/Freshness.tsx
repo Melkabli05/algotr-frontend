@@ -3,12 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
+import { useAlertsQuery, useFreshnessQuery } from "../api/queries";
 import { time } from "../format";
 import { stream as streamStore, useStream } from "../stream/store";
 import { useEnv } from "./env";
 
 export function useFreshness() {
-  return api.useQuery("get", "/system/freshness", undefined, { refetchInterval: 15_000 });
+  return useFreshnessQuery();
 }
 
 const SHORT: Record<string, string> = {
@@ -122,14 +123,7 @@ const LINKS: Record<string, { to: string; label: string }[]> = {
 
 export function CriticalStrip() {
   const client = useQueryClient();
-  const alerts = api.useQuery(
-    "get",
-    "/alerts",
-    { params: { query: { limit: 100 } } },
-    {
-      refetchInterval: 30_000,
-    },
-  );
+  const alerts = useAlertsQuery();
   const ack = api.useMutation("post", "/alerts/{alert_id}/ack", {
     onSuccess: () => client.invalidateQueries({ queryKey: ["get", "/alerts"] }),
   });

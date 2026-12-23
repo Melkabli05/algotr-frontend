@@ -15,16 +15,28 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { invalidateTrading } from "./api/invalidation";
+import { shouldRetryQuery } from "./api/client";
+import { createCoalescedInvalidator, pathsForOrderEvent } from "./api/invalidation";
 import { stream } from "./stream/store";
 import { toaster } from "./toaster";
 
 FocusStyleManager.onlyShowFocusOnTabs();
 
-const client = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: 1 } } });
+const client = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      retry: shouldRetryQuery,
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+const orderInvalidator = createCoalescedInvalidator(client, 250);
 
 stream.onOrder = async (update) => {
-  void invalidateTrading(client);
+  orderInvalidator.schedule(pathsForOrderEvent(update.event));
   const filled = update.event === "fill" || update.event === "partial_fill";
   const refused = update.event === "rejected" || update.event === "canceled";
   if (filled || refused) {

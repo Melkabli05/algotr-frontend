@@ -19,6 +19,7 @@ import { useMemo, useState } from "react";
 import { useLocation } from "react-router";
 import { api, detail, fetchClient } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
+import { useAccountQuery, useMarketClockQuery, usePositionsQuery } from "../api/queries";
 import { numClass } from "../components/cells";
 import { Explained, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
@@ -403,12 +404,12 @@ const ALIGNED = aligned(COLUMNS);
 
 export function Positions() {
   const dark = useDark();
-  const account = api.useQuery("get", "/account", undefined, { refetchInterval: 15_000 });
-  const positions = api.useQuery("get", "/positions", undefined, { refetchInterval: 15_000 });
-  const holdings = api.useQuery("get", "/compliance/holdings");
+  const account = useAccountQuery();
+  const positions = usePositionsQuery();
+  const holdings = api.useQuery("get", "/compliance/holdings", undefined, { staleTime: 30_000 });
   const ledger = api.useQuery("get", "/ledger/lots", { params: { query: { method: "fifo" } } });
   const stream = useStream();
-  const clock = api.useQuery("get", "/market/clock", undefined, { refetchInterval: 60_000 });
+  const clock = useMarketClockQuery();
   const [selected, setSelected] = useState<string[]>([]);
   const asked = (useLocation().state as { symbol?: string } | null)?.symbol;
   const [chosen, setChosen] = useState<string | null>(asked ?? null);

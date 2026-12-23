@@ -3,6 +3,7 @@ import type { IconName } from "@blueprintjs/icons";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api } from "../api/client";
+import { useAutomationQuery, useOpenOrdersQuery, useSystemStatusQuery } from "../api/queries";
 import { page } from "../glossary";
 import { allowedOnPhone, usePhone } from "./mobile";
 import { usePref } from "./prefs";
@@ -54,11 +55,16 @@ function isActivePath(itemPath: string, pathname: string): boolean {
 }
 
 function useBadges(): Record<string, { text: string; intent: "warning" | "danger" | "none" }> {
-  const orders = api.useQuery("get", "/orders", { params: { query: { limit: 100 } } });
-  const automation = api.useQuery("get", "/systematic/automation");
-  const drift = api.useQuery("get", "/drift/status");
-  const holdings = api.useQuery("get", "/compliance/holdings");
-  const status = api.useQuery("get", "/status", undefined, { refetchInterval: 60_000 });
+  const orders = useOpenOrdersQuery();
+  const automation = useAutomationQuery();
+  const drift = api.useQuery("get", "/drift/status", undefined, {
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const holdings = api.useQuery("get", "/compliance/holdings", undefined, {
+    staleTime: 30_000,
+  });
+  const status = useSystemStatusQuery();
   const open = (orders.data ?? []).filter((order) =>
     ["new", "accepted", "partially_filled", "held", "pending_new"].includes(order.status),
   ).length;
@@ -74,6 +80,7 @@ function useBadges(): Record<string, { text: string; intent: "warning" | "danger
   const errors = (status.data?.checks ?? []).filter((check) => check.level === "error").length;
   if (errors) badges["/system"] = { text: String(errors), intent: "danger" };
   const ledger = api.useQuery("get", "/ledger/reconciliation", undefined, {
+    staleTime: 30_000,
     refetchInterval: 60_000,
   });
   const differing = (ledger.data?.differences ?? []).filter((item) => item.kind === "quantity");

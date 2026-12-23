@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateAutomation } from "../api/invalidation";
+import { useAutomationQuery } from "../api/queries";
 import { percent, time } from "../format";
 import { matchesPhrase } from "../forms/validation";
 import { notifySuccess } from "../toaster";
@@ -28,9 +29,7 @@ const WHY: Record<string, string> = {
 export function Recovery() {
   const navigate = useNavigate();
   const client = useQueryClient();
-  const automation = api.useQuery("get", "/systematic/automation", undefined, {
-    refetchInterval: 30_000,
-  });
+  const automation = useAutomationQuery();
   const [asked, setAsked] = useState(false);
   const [typed, setTyped] = useState("");
   const resume = api.useMutation("post", "/systematic/automation/resume", {

@@ -12,9 +12,13 @@ import {
   SegmentedControl,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { api, detail } from "../api/client";
+import { createIdempotencyKey, fingerprintOrder } from "../api/idempotency";
 import { invalidateTrading } from "../api/invalidation";
+import { classifyOrderRefusal, type RecoveryKind } from "../api/orderErrors";
+import { usePositionsQuery, useStreamSymbolsQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
@@ -180,7 +184,12 @@ const span = (pair: number[] | null | undefined, show: (value: number) => string
   pair?.[0] != null && pair[1] != null ? `${show(pair[0])}–${show(pair[1])}` : "—";
 
 function CostPanel({ body, enabled }: { body: Request; enabled: boolean }) {
-  const found = api.useQuery("post", "/orders/estimate", { body }, { enabled, retry: false });
+  const found = api.useQuery(
+    "post",
+    "/orders/estimate",
+    { body },
+    { enabled, retry: false, staleTime: 10_000 },
+  );
   const data = found.data;
   if (!data) return null;
   if (!data.marketable)
@@ -222,7 +231,12 @@ function RiskDelta({
   body: { symbol: string; side: "buy" | "sell"; qty: number; price: number | null };
   enabled: boolean;
 }) {
-  const found = api.useQuery("post", "/risk/what-if", { body }, { enabled, retry: false });
+  const found = api.useQuery(
+    "post",
+    "/risk/what-if",
+    { body },
+    { enabled, retry: false, staleTime: 10_000 },
+  );
   if (!found.data) return null;
   const show = (value: number | null | undefined, unit: string) =>
     value == null
@@ -269,7 +283,12 @@ function RiskDelta({
 }
 
 function AlgoPreview({ body, enabled }: { body: AlgoRequest; enabled: boolean }) {
-  const preview = api.useQuery("post", "/orders/algo/preview", { body }, { enabled, retry: false });
+  const preview = api.useQuery(
+    "post",
+    "/orders/algo/preview",
+    { body },
+    { enabled, retry: false, staleTime: 10_000 },
+  );
   if (preview.error)
     return (
       <Callout intent="danger" compact>
@@ -318,6 +337,7 @@ export function OrderTicket({
   initial?: TicketStart;
 }) {
   const phone = usePhone();
+  const navigate = useNavigate();
   const [savedSymbol, setSavedSymbol] = usePref<string>("ticket-symbol", "SPUS");
   const [symbol, setSymbol] = useState(initial?.symbol ?? savedSymbol);
   const [side, setSide] = useState<"buy" | "sell">(initial?.side ?? "buy");
@@ -337,20 +357,15 @@ export function OrderTicket({
   const [aversion, setAversion] = useState(1);
   const [typed, setTyped] = useState("");
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const keyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const env = useEnv();
   const live = env !== "paper";
 
   const markTouched = (field: string) =>
     setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
 
-  const symbolsQuery = api.useQuery("get", "/stream/symbols", undefined, {
-    enabled: isOpen,
-    staleTime: 300_000,
-  });
-  const positionsQuery = api.useQuery("get", "/positions", undefined, {
-    enabled: isOpen,
-    staleTime: 15_000,
-  });
+  const symbolsQuery = useStreamSymbolsQuery(isOpen);
+  const positionsQuery = usePositionsQuery(isOpen);
 
   const knownSymbols = useMemo(() => {
     const set = new Set<string>(DEFAULT_SYMBOLS);
@@ -483,19 +498,19 @@ export function OrderTicket({
     stopLoss,
   };
   const request = requestOf(form);
-  const pending = useDebounced(request);
+  const pending = useDebounced(request, 550);
   const ready = isOpen && pending.symbol.length > 0 && pending.qty > 0 && !hasFieldErrors;
   const check = api.useQuery(
     "post",
     "/orders/check",
     { body: { ...pending, order_class: "simple", take_profit: null, stop_loss: null } },
-    { enabled: ready, retry: false },
+    { enabled: ready, retry: false, staleTime: 10_000 },
   );
   const algo =
     route === "twap" || route === "vwap" || route === "shortfall"
       ? algoOf(route, form, { duration, slices, aversion })
       : null;
-  const pendingAlgo = useDebounced(algo);
+  const pendingAlgo = useDebounced(algo, 550);
   const iceberg: IcebergRequest = {
     symbol: request.symbol,
     side,
@@ -506,6 +521,7 @@ export function OrderTicket({
   };
   const done = {
     onSuccess: () => {
+      keyRef.current = null;
       if (request.symbol) setSavedSymbol(request.symbol);
       void invalidateTrading(client);
       void notifySuccess(
@@ -522,13 +538,42 @@ export function OrderTicket({
   const placing = place.isPending || placeIceberg.isPending || placeAlgo.isPending;
   const failed = place.error ?? placeIceberg.error ?? placeAlgo.error;
   const submit = () => {
+    if (placing) return;
+    const payload = route === "iceberg" ? iceberg : (algo ?? request);
+    const fp = fingerprintOrder({ route, payload });
+    if (keyRef.current?.fingerprint !== fp) {
+      keyRef.current = { fingerprint: fp, key: createIdempotencyKey() };
+    }
+    const headers = { "Idempotency-Key": keyRef.current.key };
     if (request.symbol) setSavedSymbol(request.symbol);
-    if (route === "iceberg") placeIceberg.mutate({ body: iceberg });
-    else if (algo) placeAlgo.mutate({ body: algo });
-    else place.mutate({ body: request });
+    if (route === "iceberg") placeIceberg.mutate({ body: iceberg, headers });
+    else if (algo) placeAlgo.mutate({ body: algo, headers });
+    else place.mutate({ body: request, headers });
   };
   const verdict = check.data;
   const isCrypto = normalizedSymbol.includes("/");
+  const refusal = useMemo(() => {
+    if (failed) return classifyOrderRefusal(failed);
+    if (verdict && !verdict.allowed) return classifyOrderRefusal(verdict);
+    return null;
+  }, [failed, verdict]);
+  const applyRecovery = (recovery: RecoveryKind) => {
+    if (recovery === "switch_limit") {
+      setKind("limit");
+      if (limit == null && touch) setLimit(touch);
+      markTouched("limit");
+    } else if (recovery === "halve_qty") {
+      const next = isCrypto ? Number((qty / 2).toFixed(4)) : Math.max(1, Math.floor(qty / 2));
+      setQty(next);
+      markTouched("qty");
+    } else if (recovery === "open_compliance") {
+      onClose();
+      navigate("/compliance");
+    } else if (recovery === "open_risk") {
+      onClose();
+      navigate("/risk");
+    }
+  };
   const applyDollars = (dollars: number) => {
     const px = limit ?? touch;
     if (!px || px <= 0) return;
@@ -893,7 +938,7 @@ export function OrderTicket({
                   order_class: "simple",
                 }
           }
-          enabled={ready}
+          enabled={ready && Boolean(verdict?.allowed)}
         />
         <RiskDelta
           body={{
@@ -915,10 +960,30 @@ export function OrderTicket({
               intent={verdict.allowed ? "success" : "danger"}
               icon={verdict.allowed ? "tick" : "cross"}
             >
-              {verdict.allowed ? "Passes every check" : verdict.reason}
+              <div className="row">
+                <span className="grow">
+                  {verdict.allowed ? "Passes every check" : verdict.reason}
+                </span>
+                {!verdict.allowed && refusal?.actionLabel ? (
+                  <Button small outlined onClick={() => applyRecovery(refusal.recovery)}>
+                    {refusal.actionLabel}
+                  </Button>
+                ) : null}
+              </div>
             </Callout>
           ) : null}
-          {failed ? <Callout intent="danger">{detail(failed)}</Callout> : null}
+          {failed ? (
+            <Callout intent="danger">
+              <div className="row">
+                <span className="grow">{detail(failed)}</span>
+                {refusal?.actionLabel ? (
+                  <Button small outlined onClick={() => applyRecovery(refusal.recovery)}>
+                    {refusal.actionLabel}
+                  </Button>
+                ) : null}
+              </div>
+            </Callout>
+          ) : null}
         </div>
 
         {live ? (

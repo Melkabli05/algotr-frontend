@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
+import { useAutomationQuery } from "../api/queries";
 import { matchesPhrase, validateReason } from "../forms/validation";
 import { useCommand } from "./commands";
 import { HotkeyTip } from "./HotkeyTip";
@@ -23,7 +24,7 @@ export function KillSwitch() {
   const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
   const client = useQueryClient();
-  const automation = api.useQuery("get", "/systematic/automation");
+  const automation = useAutomationQuery();
   const halt = api.useMutation("post", "/systematic/automation/halt", {
     onSuccess: () => {
       setStep(0);

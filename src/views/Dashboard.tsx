@@ -3,6 +3,13 @@ import type { ColDef } from "ag-grid-community";
 import { useMemo } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../api/client";
+import {
+  useAccountQuery,
+  useAutomationQuery,
+  useOpenOrdersQuery,
+  usePositionsQuery,
+  useSystemStatusQuery,
+} from "../api/queries";
 import type { components } from "../api/schema";
 import {
   moneyCell,
@@ -208,7 +215,7 @@ export function Feed() {
     "get",
     "/activity",
     { params: { query: { hours: 24 } } },
-    { refetchInterval: 20_000 },
+    { staleTime: 20_000, refetchInterval: 45_000 },
   );
   const events = (activity.data ?? []).filter(
     (event: Event) => kind === "all" || event.kind === kind,
@@ -307,9 +314,9 @@ function Rail({
   dayPl: number;
   lastEquity: number;
 }) {
-  const automation = api.useQuery("get", "/systematic/automation");
-  const limits = api.useQuery("get", "/orders/limits");
-  const status = api.useQuery("get", "/status", undefined, { refetchInterval: 30_000 });
+  const automation = useAutomationQuery();
+  const limits = api.useQuery("get", "/orders/limits", undefined, { staleTime: 60_000 });
+  const status = useSystemStatusQuery();
   const overview = api.useQuery("get", "/systematic/overview", undefined, { staleTime: 60_000 });
   const state = automation.data?.kill_state ?? "normal";
   const loss = lastEquity ? Math.max(0, -dayPl / lastEquity) : 0;
@@ -399,10 +406,10 @@ export function Dashboard() {
     "dashboard-holdings-view",
     "pnl",
   );
-  const account = api.useQuery("get", "/account", undefined, { refetchInterval: 15_000 });
-  const positions = api.useQuery("get", "/positions", undefined, { refetchInterval: 15_000 });
-  const orders = api.useQuery("get", "/orders", { params: { query: { limit: 100 } } });
-  const automation = api.useQuery("get", "/systematic/automation");
+  const account = useAccountQuery();
+  const positions = usePositionsQuery();
+  const orders = useOpenOrdersQuery();
+  const automation = useAutomationQuery();
   const stream = useStream();
   const data = account.data;
   const pnlStream = usePortfolioPnlStream({

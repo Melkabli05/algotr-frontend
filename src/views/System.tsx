@@ -1,5 +1,6 @@
 import { HTMLTable, Tag } from "@blueprintjs/core";
 import { api } from "../api/client";
+import { useFreshnessQuery, useSystemStatusQuery } from "../api/queries";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Loadable } from "../components/Loadable";
@@ -20,12 +21,14 @@ const bytes = (value: number | null | undefined) =>
 const ms = (value: number | null | undefined) => (value == null ? "—" : `${value.toFixed(0)} ms`);
 
 function Components() {
-  const health = api.useQuery("get", "/system/health", undefined, { refetchInterval: 30_000 });
-  const freshness = api.useQuery("get", "/system/freshness", undefined, {
-    refetchInterval: 15_000,
+  const health = api.useQuery("get", "/system/health", undefined, {
+    staleTime: 20_000,
+    refetchInterval: 30_000,
   });
+  const freshness = useFreshnessQuery();
   const connection = api.useQuery("get", "/system/connection", undefined, {
-    refetchInterval: 15_000,
+    staleTime: 15_000,
+    refetchInterval: 20_000,
   });
   const data = health.data;
   if (health.isLoading || health.isError)
@@ -187,8 +190,11 @@ function Components() {
 const INTENTS = { ok: "success", warn: "warning", error: "danger" } as const;
 
 export function System() {
-  const status = api.useQuery("get", "/status", undefined, { refetchInterval: 30_000 });
-  const jobs = api.useQuery("get", "/system/jobs", undefined, { refetchInterval: 30_000 });
+  const status = useSystemStatusQuery();
+  const jobs = api.useQuery("get", "/system/jobs", undefined, {
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
   return (
     <div className="stack">
       <h1 className="panel-title m-0">

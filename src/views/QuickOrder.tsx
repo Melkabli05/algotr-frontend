@@ -1,10 +1,12 @@
 import { Button, HTMLSelect, InputGroup } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { detail, fetchClient } from "../api/client";
+import { createIdempotencyKey, fingerprintOrder } from "../api/idempotency";
 import { invalidateTrading } from "../api/invalidation";
 import { matchesPhrase, normalizeSymbol, parseFlexibleNumber } from "../forms/validation";
 import { useEnv } from "../shell/env";
+import { notifySuccess } from "../toaster";
 
 export function parseQuick(
   qty: string,
@@ -58,6 +60,8 @@ export function QuickOrder({
   const [attempted, setAttempted] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const submittingRef = useRef(false);
+  const keyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const target = normalizeSymbol(fixed ?? symbol);
   const qtyNum = parseFlexibleNumber(qty);
@@ -76,6 +80,7 @@ export function QuickOrder({
     attempted && live && !confirmedPhrase(typed, qty) ? "Type quantity or CONFIRM." : null;
 
   const submit = async () => {
+    if (submittingRef.current) return;
     setAttempted(true);
     const parsed = parseQuick(qty, price);
     if (!parsed || !target) {
@@ -98,23 +103,33 @@ export function QuickOrder({
       limit_price: parsed.price,
       order_class: "simple" as const,
     };
-    setBusy(true);
-    const checked = await fetchClient.POST("/orders/check", { body });
-    if (checked.data && !checked.data.allowed) {
-      setBusy(false);
-      setMessage({ ok: false, text: checked.data.reason ?? "Refused" });
-      return;
+    const fp = fingerprintOrder(body);
+    if (keyRef.current?.fingerprint !== fp) {
+      keyRef.current = { fingerprint: fp, key: createIdempotencyKey() };
     }
-    const placed = await fetchClient.POST("/orders", { body });
-    setBusy(false);
-    if (placed.error) setMessage({ ok: false, text: detail(placed.error) });
-    else {
-      setMessage({ ok: true, text: `Sent: ${side} ${parsed.qty} ${target}` });
-      setQty("");
-      setTyped("");
-      setAttempted(false);
-      void invalidateTrading(client);
-      onDone?.();
+    submittingRef.current = true;
+    setBusy(true);
+    try {
+      const placed = await fetchClient.POST("/orders", {
+        body,
+        headers: { "Idempotency-Key": keyRef.current.key },
+      });
+      if (placed.error) {
+        setMessage({ ok: false, text: detail(placed.error) });
+      } else {
+        keyRef.current = null;
+        const text = `Sent: ${side} ${parsed.qty} ${target}`;
+        setMessage({ ok: true, text });
+        setQty("");
+        setTyped("");
+        setAttempted(false);
+        void invalidateTrading(client);
+        void notifySuccess(text);
+        onDone?.();
+      }
+    } finally {
+      submittingRef.current = false;
+      setBusy(false);
     }
   };
 
