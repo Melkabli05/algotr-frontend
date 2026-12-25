@@ -1,13 +1,17 @@
 import { Button, Callout, HTMLTable, Tab, Tabs, Tag } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, detail } from "../api/client";
 import type { components } from "../api/schema";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Loadable } from "../components/Loadable";
+import { VolatilitySurface } from "../components/volatility/VolatilitySurface";
 import { day, percent, signedPercent, time } from "../format";
 import { page } from "../glossary";
+import { useFocusedSymbol } from "../shell/commands";
 import { usePref } from "../shell/prefs";
+import { useDark } from "../shell/theme";
 import { notifySuccess } from "../toaster";
 
 type Judgement = components["schemas"]["Judgement"];
@@ -458,7 +462,18 @@ function Scanner() {
   );
 }
 
-const TABS = ["lab", "agents", "finrl", "scanner"] as const;
+function VolatilityLab() {
+  const dark = useDark();
+  const focused = useFocusedSymbol();
+  const [symbol, setSymbol] = useState(focused || "SPUS");
+  return (
+    <div className="stack">
+      <VolatilitySurface symbol={symbol} dark={dark} onSymbolChange={setSymbol} />
+    </div>
+  );
+}
+
+const TABS = ["lab", "agents", "finrl", "scanner", "volatility"] as const;
 
 export function Research() {
   const [tab, setTab] = usePref<(typeof TABS)[number]>("research-tab", "lab");
@@ -477,6 +492,7 @@ export function Research() {
         <Tab id="agents" title="Agents" panel={<Agents />} />
         <Tab id="finrl" title="FinRL" panel={<Finrl />} />
         <Tab id="scanner" title="Scanner" panel={<Scanner />} />
+        <Tab id="volatility" title="Volatility" panel={<VolatilityLab />} />
       </Tabs>
     </div>
   );

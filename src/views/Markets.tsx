@@ -13,6 +13,7 @@ import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
 import { barStart } from "../components/liveBars";
 import { type Focus, PriceChart } from "../components/PriceChart";
+import { VolatilitySurface } from "../components/volatility/VolatilitySurface";
 import { money, signedPercent, time } from "../format";
 import { normalizeSymbol } from "../forms/validation";
 import { page } from "../glossary";
@@ -444,6 +445,7 @@ export function Markets() {
           ) : null}
         </section>
       </div>
+      <VolatilitySurface symbol={symbol} spot={last} dark={dark} />
       <SymbolNews symbol={symbol} />
       <section className="panel stack">
         <div className="row">

@@ -4927,9 +4927,215 @@ body.bp6-dark .heatmap-swatch-gain-hi {
   background: #1f6f4a;
 }
 
+/* 3D Volatility Surface widget (D3 mesh + Recharts 2D cross-section) */
+.vol-kpi-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: var(--md-sys-typescale-body-small-size);
+}
+
+.vol-symbol-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.vol-symbol-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vol-symbol-form {
+  width: 180px;
+  max-width: 100%;
+}
+
+.vol-surface-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.vol-3d-col,
+.vol-slice-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.vol-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 28px;
+  font-size: var(--md-sys-typescale-body-small-size);
+}
+
+.vol-camera-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.vol-3d-stage {
+  position: relative;
+  width: 100%;
+  height: 310px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--rule);
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.vol-3d-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.vol-3d-svg:active {
+  cursor: grabbing;
+}
+
+.vol-3d-svg:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+.vol-surface-quad {
+  transition: fill-opacity 120ms ease;
+}
+
+.vol-3d-tooltip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 5;
+  min-width: 170px;
+}
+
+.vol-3d-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--md-sys-typescale-body-small-size);
+}
+
+.vol-color-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vol-color-ramp {
+  display: inline-block;
+  width: 96px;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3866a8, #2d898b, #3c9d74, #d2922e, #c2444a);
+}
+
+body.bp6-dark .vol-color-ramp {
+  background: linear-gradient(90deg, #2c4a7c, #266f7a, #2e8b6a, #b88a38, #c8554b);
+}
+
+.vol-tenor-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.vol-slice-caption {
+  font-size: var(--md-sys-typescale-body-small-size);
+  line-height: 1.4;
+}
+
+.vol-slice-stage {
+  flex: 1 1 auto;
+  min-height: 240px;
+  height: 256px;
+}
+
+.vol-slice-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: var(--md-sys-typescale-body-small-size);
+}
+
+.vol-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vol-legend-line {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.vol-legend-primary {
+  background: var(--md-sys-color-primary);
+}
+
+.vol-legend-dashed {
+  border-top: 2px dashed var(--md-sys-color-on-surface-variant);
+  height: 0;
+}
+
+.vol-legend-put {
+  border-top: 2px dashed var(--loss);
+  height: 0;
+}
+
+.vol-legend-call {
+  border-top: 2px dashed var(--gain);
+  height: 0;
+}
+
+@media (max-width: 960px) {
+  .vol-surface-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vol-3d-stage {
+    height: 270px;
+  }
+
+  .vol-slice-stage {
+    height: 220px;
+    min-height: 200px;
+  }
+}
+
 @media (max-width: 599px) {
   .heatmap-stage {
     height: 250px;
+  }
+
+  .vol-3d-stage {
+    height: 240px;
+  }
+
+  .vol-symbol-form {
+    width: 100%;
   }
 
   .top-workspace-title {
