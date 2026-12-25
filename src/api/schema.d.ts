@@ -1970,6 +1970,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/systematic/research-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Research Catalog
+         * @description Evidence-backed research candidates with readiness derived from persisted coverage.
+         */
+        get: operations["read_research_catalog_systematic_research_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/systematic/ai-challengers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Ai Challengers
+         * @description Read-only research evidence; never a source of production model approvals.
+         */
+        get: operations["read_ai_challengers_systematic_ai_challengers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/systematic/overview": {
         parameters: {
             query?: never;
@@ -2458,7 +2498,7 @@ export interface paths {
         put?: never;
         /**
          * Run Evaluation
-         * @description Run the eight variants on the stored panel and judge them together, with the caveats.
+         * @description Run the pre-registered variants on the stored panel and judge them together.
          */
         post: operations["run_evaluation_scanner_evaluate_post"];
         delete?: never;
@@ -3394,11 +3434,6 @@ export interface components {
              */
             unexplained: number;
             challenger?: components["schemas"]["ChallengerStatus"] | null;
-            /**
-             * Retrain Pending
-             * @default false
-             */
-            retrain_pending: boolean;
         };
         /** AgentsStatus */
         AgentsStatus: {
@@ -4415,11 +4450,6 @@ export interface components {
         ChallengerStatus: {
             /** Version */
             version: number;
-            /**
-             * Trained
-             * Format: date
-             */
-            trained: string;
             /** Days */
             days: number;
             /** Needed */
@@ -5397,7 +5427,9 @@ export interface components {
          * @description The same rule through two engines over the same days: the gap is what the fast one misses.
          *
          *     The event-driven run trades whole shares out of one account, pays its fee on what it fills,
-         *     leaves changes inside the 5% band alone and fills each order at the next bar's open.
+         *     leaves changes inside the 5% band alone. The open/close-only path uses assumed
+         *     bar range and volume, and buy orders use cash-budgeted IOC price caps.
+         *     Neither this diagnostic nor a small gap establishes execution parity.
          */
         EventCheck: {
             /** Strategy */
@@ -5418,6 +5450,16 @@ export interface components {
             fills: number;
             /** Commissions */
             commissions: number;
+            /**
+             * Execution Assumptions
+             * @default legacy open/close diagnostic; assumptions not verified
+             */
+            execution_assumptions: string;
+            /**
+             * Trading Eligible
+             * @default false
+             */
+            trading_eligible: boolean;
         };
         /** EventStudyRequest */
         EventStudyRequest: {
@@ -5552,9 +5594,14 @@ export interface components {
             /** Var 995 */
             var_995: number;
             /** Expected Shortfall 99 */
-            expected_shortfall_99: number;
+            expected_shortfall_99: number | null;
             /** Expected Shortfall 995 */
-            expected_shortfall_995: number;
+            expected_shortfall_995: number | null;
+            /**
+             * Expected Shortfall Valid
+             * @default true
+             */
+            expected_shortfall_valid: boolean;
             /** Tail Index */
             tail_index: number | null;
         };
@@ -5621,6 +5668,12 @@ export interface components {
             total_cost_bps: number;
             /** Total Cost Usd */
             total_cost_usd: number;
+            /**
+             * Calibration Status
+             * @default assumption_based
+             * @constant
+             */
+            calibration_status: "assumption_based";
         };
         /** ExecutionCostRequest */
         ExecutionCostRequest: {
@@ -5721,7 +5774,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "approved" | "rejected";
+            verdict: "approved" | "rejected" | "inconclusive";
             /** Oos Days */
             oos_days: number;
             /** Net Sharpe */
@@ -5736,6 +5789,11 @@ export interface components {
             deflated_sharpe: number;
             /** Pbo */
             pbo: number | null;
+            /**
+             * Trial Count
+             * @default 0
+             */
+            trial_count: number;
             /** Benchmark Alpha Annual */
             benchmark_alpha_annual: number;
             /** Benchmark Beta */
@@ -6774,6 +6832,13 @@ export interface components {
             fee_bps: number;
             /** Initial Equity */
             initial_equity: number;
+            /** Pbo */
+            pbo?: number | null;
+            /**
+             * Trial Count
+             * @default 0
+             */
+            trial_count: number;
         };
         /** LaboratoryRequest */
         LaboratoryRequest: {
@@ -6959,6 +7024,12 @@ export interface components {
             rejected: {
                 [key: string]: string;
             };
+            /**
+             * Allocation Method
+             * @default book_adjusted_heuristic
+             * @enum {string}
+             */
+            allocation_method: "book_adjusted_heuristic" | "pairwise_correlation_adjusted_heuristic";
         };
         /** MarketplaceRequest */
         MarketplaceRequest: {
@@ -6981,6 +7052,12 @@ export interface components {
              * @default 0.2
              */
             min_net_sharpe: number;
+            /** Correlations */
+            correlations?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            } | null;
         };
         /** MeasuredCost */
         MeasuredCost: {
@@ -8112,6 +8189,37 @@ export interface components {
              * @default 100000
              */
             initial_equity: number;
+        };
+        /** ResearchCandidate */
+        ResearchCandidate: {
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Family */
+            family: string;
+            /** Hypothesis */
+            hypothesis: string;
+            /** Method */
+            method: string;
+            /** Required Data */
+            required_data: string[];
+            /** Current Data Gaps */
+            current_data_gaps: string[];
+            /** Evidence */
+            evidence: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "shadow" | "research_ready" | "blocked_data" | "deferred";
+            /**
+             * Trading Eligible
+             * @default false
+             */
+            trading_eligible: boolean;
+            /** Notes */
+            notes: string;
         };
         /** ResearchResult */
         ResearchResult: {
@@ -10180,6 +10288,28 @@ export interface components {
             severity: "high" | "medium" | "low";
             /** Label */
             label: string;
+        };
+        /** Status */
+        app__features__systematic__challengers__Status: {
+            /** Model */
+            model: string;
+            /** Description */
+            description: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_evaluated" | "attempted" | "evaluated" | "blocked_data" | "failed";
+            /** Latest */
+            latest?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Trading Eligible
+             * @default false
+             * @constant
+             */
+            trading_eligible: false;
         };
         /** Gate */
         app__features__systematic__judging__Gate: {
@@ -13702,6 +13832,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_research_catalog_systematic_research_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchCandidate"][];
+                };
+            };
+        };
+    };
+    read_ai_challengers_systematic_ai_challengers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__features__systematic__challengers__Status"][];
                 };
             };
         };

@@ -9,6 +9,7 @@ import type { components } from "../api/schema";
 import { numClass, percentCell, signedPercentCell } from "../components/cells";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
+import { ResearchCatalogue } from "../components/intelligence/ResearchCatalogue";
 import {
   DnaCapacityPanel,
   GraveyardPanel,
@@ -848,6 +849,7 @@ const TABS = [
   "overview",
   "experiments",
   "strategy-lab",
+  "catalogue",
   "dna",
   "agents",
   "graveyard",
@@ -914,6 +916,7 @@ export function Research() {
             </div>
           }
         />
+        <Tab id="catalogue" title="Catalogue" panel={<ResearchCatalogue />} />
         <Tab id="dna" title="Strategy DNA" panel={<DnaCapacityPanel />} />
         <Tab
           id="agents"

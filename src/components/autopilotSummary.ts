@@ -68,7 +68,7 @@ export function summarizeAutopilot(input: AutopilotSummaryInput): AutopilotSumma
     tone = "warn";
   } else if (input.mode === "paper") {
     modeLabel = "Paper autopilot";
-    tone = "ok";
+    tone = "neutral";
   } else if (input.mode === "dry-run") {
     modeLabel = "Dry run";
     tone = "neutral";
