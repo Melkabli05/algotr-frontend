@@ -3,7 +3,7 @@ import { type ItemRenderer, Omnibar } from "@blueprintjs/select";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { normalizeSymbol } from "../forms/validation";
-import { emit, useCommand, useFocusedSymbol } from "./commands";
+import { emit, focusSymbol, useCommand, useFocusedSymbol } from "./commands";
 import { VIEWS } from "./Sidebar";
 import { useSymbolDrawer } from "./symbolDrawer";
 import { useTicket } from "./ticket";
@@ -175,6 +175,16 @@ export function Hotkeys() {
               run: () => navigate("/markets", { state: { symbol: normalized } }),
             },
             {
+              key: `evaluate-${normalized}`,
+              label: `Evaluate decision for ${normalized}`,
+              hint: "governance",
+              matchText: `${rawTyped} shariah risk check`,
+              run: () => {
+                focusSymbol(normalized);
+                emit("evaluate-decision");
+              },
+            },
+            {
               key: `buy-${normalized}`,
               label: `Buy ${normalized}`,
               hint: "ticket",
@@ -196,6 +206,76 @@ export function Hotkeys() {
         hint: "view",
         run: () => navigate(view.path),
       })),
+      {
+        key: "copilot",
+        label: "Open Evidence Copilot",
+        hint: "Q&A",
+        matchText: "copilot ask evidence ai assistant",
+        run: () => emit("copilot"),
+      },
+      {
+        key: "evaluate-focused",
+        label: `Evaluate decision for ${symbol}`,
+        hint: "governance",
+        matchText: "evaluate trade decision shariah risk check",
+        run: () => emit("evaluate-decision"),
+      },
+      {
+        key: "jump-digital-twin",
+        label: "Digital Twin & Stress Testing",
+        hint: "Risk",
+        matchText: "digital twin tail risk evt copula execution cost cash flow",
+        run: () => navigate("/risk"),
+      },
+      {
+        key: "jump-knowledge-graph",
+        label: "Exposure Knowledge Graph",
+        hint: "Risk",
+        matchText: "knowledge graph blast radius exposure",
+        run: () => navigate("/risk"),
+      },
+      {
+        key: "jump-mandates",
+        label: "Portfolio Mandates & Allocation",
+        hint: "Risk",
+        matchText: "portfolio mandates policy profile hrp erc uncertainty",
+        run: () => navigate("/risk"),
+      },
+      {
+        key: "jump-research-factory",
+        label: "Strategy Research Factory",
+        hint: "Research",
+        matchText: "research factory experiment laboratory marketplace",
+        run: () => navigate("/research"),
+      },
+      {
+        key: "jump-graveyard",
+        label: "Strategy Graveyard",
+        hint: "Research",
+        matchText: "strategy graveyard archived failed hypotheses",
+        run: () => navigate("/research"),
+      },
+      {
+        key: "jump-replay",
+        label: "Deterministic Market Replay",
+        hint: "Research",
+        matchText: "deterministic replay sha256 manifest dna capacity",
+        run: () => navigate("/research"),
+      },
+      {
+        key: "jump-opportunities",
+        label: "Market Opportunity Scanner",
+        hint: "Markets",
+        matchText: "opportunity scanner regime cross market event study",
+        run: () => navigate("/markets"),
+      },
+      {
+        key: "jump-shariah-compare",
+        label: "Shariah Methodology Compare & Audit",
+        hint: "Compliance",
+        matchText: "aaoifi djim msci purification shariah verdict audit report",
+        run: () => navigate("/compliance"),
+      },
       {
         key: "inspect-focused",
         label: `Inspect ${symbol}`,

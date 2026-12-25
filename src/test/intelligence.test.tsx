@@ -1,15 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 import { INTELLIGENCE_PATHS } from "../api/invalidation";
 import { buildActionItems } from "../components/desk/actionInboxModel";
+import { CopilotDrawer } from "../components/intelligence/CopilotDrawer";
 import {
   DecisionDetail,
   decisionActionMeta,
   type TradeDecision,
 } from "../components/intelligence/DecisionDetail";
 import { uncertaintyFromConfidence } from "../components/intelligence/MarketIntelligencePanels";
+import { PortfolioMandatesPanel } from "../components/intelligence/PortfolioMandatesPanel";
+import { ResearchOverviewPanel } from "../components/intelligence/ResearchIntelligencePanels";
+import { heatmapCellStyle } from "../components/portfolio/pnlHeatmap";
+import { DENSITY_METRICS } from "../shell/density";
 import { THEME_PALETTE } from "../shell/palette";
 import { normalizeResearchTab } from "../views/Research";
 
@@ -226,9 +232,58 @@ describe("Intelligence Core UI contracts", () => {
     expect(THEME_PALETTE.dark.accent).toBe("#7fd0e3");
     expect(THEME_PALETTE.light.surface).toBe("#f8fafb");
     expect(THEME_PALETTE.dark.surface).toBe("#101417");
+    expect(heatmapCellStyle(0, 100, true).stroke).toBe(THEME_PALETTE.dark.surface);
+    expect(heatmapCellStyle(0, 100, false).stroke).toBe(THEME_PALETTE.light.surface);
+    expect(heatmapCellStyle(0, 100, true).fill).toBe(THEME_PALETTE.dark.surfaceHigh);
     expect(INTELLIGENCE_PATHS).toContain("/intelligence/command-center");
     expect(INTELLIGENCE_PATHS).toContain("/intelligence/decisions");
     expect(INTELLIGENCE_PATHS).toContain("/intelligence/graveyard");
     expect(INTELLIGENCE_PATHS).toContain("/intelligence/portfolios");
+  });
+
+  it("defines distinct M3 AG Grid density row and header metrics", () => {
+    expect(DENSITY_METRICS.compact.rowHeight).toBeLessThan(DENSITY_METRICS.comfortable.rowHeight);
+    expect(DENSITY_METRICS.comfortable.rowHeight).toBeLessThan(DENSITY_METRICS.expanded.rowHeight);
+    expect(DENSITY_METRICS.compact.headerHeight).toBeLessThan(
+      DENSITY_METRICS.expanded.headerHeight,
+    );
+  });
+
+  it("renders CopilotDrawer read-only boundary and quick prompts", () => {
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+    try {
+      renderWithProviders(<CopilotDrawer isOpen onClose={() => {}} />);
+      expect(screen.getByText(/Cannot place orders/i)).toBeInTheDocument();
+      expect(screen.getByText("Why was the last order rejected?")).toBeInTheDocument();
+      expect(screen.getByText("Check Shariah compliance status")).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "matchMedia", { writable: true, value: origMatchMedia });
+    }
+  });
+
+  it("labels PortfolioMandatesPanel honestly as policy profiles, not separate accounts", () => {
+    renderWithProviders(<PortfolioMandatesPanel />);
+    expect(screen.getByText("Policy profiles")).toBeInTheDocument();
+    expect(screen.getByText(/do not create separate brokerage accounts/i)).toBeInTheDocument();
+  });
+
+  it("renders ResearchOverviewPanel and triggers tab selection on quick-jump click", async () => {
+    const user = userEvent.setup();
+    const onSelectTab = vi.fn();
+    renderWithProviders(<ResearchOverviewPanel onSelectTab={onSelectTab} />);
+    expect(screen.getByText("Research health")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Strategy Lab" }));
+    expect(onSelectTab).toHaveBeenCalledWith("strategy-lab");
+    await user.click(screen.getByRole("button", { name: "Graveyard" }));
+    expect(onSelectTab).toHaveBeenCalledWith("graveyard");
   });
 });

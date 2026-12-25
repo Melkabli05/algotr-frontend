@@ -27,6 +27,7 @@ import { Loadable } from "../components/Loadable";
 import { money, saveZone, time, ZONES, type Zone } from "../format";
 import { normalizeSymbol, validateRangeNumber, validateWebhookUrl } from "../forms/validation";
 import { page } from "../glossary";
+import { type Density, useDensity } from "../shell/density";
 import {
   exportJournalMarkdown,
   importJournalBackup,
@@ -900,10 +901,7 @@ function Universes() {
 function Display() {
   const zone = useTimezone();
   const [theme, setTheme] = useThemeControl();
-  const [density, setDensity] = usePref<"compact" | "comfortable" | "expanded">(
-    "ui-density",
-    "comfortable",
-  );
+  const [density, setDensity] = useDensity();
   return (
     <section className="panel stack">
       <PanelTitle>Display</PanelTitle>
@@ -922,7 +920,7 @@ function Display() {
         <SegmentedControl
           small
           value={density}
-          onValueChange={(value) => setDensity(value as "compact" | "comfortable" | "expanded")}
+          onValueChange={(value) => setDensity(value as Density)}
           options={[
             { value: "compact", label: "Compact" },
             { value: "comfortable", label: "Comfortable" },

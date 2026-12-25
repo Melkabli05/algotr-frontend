@@ -2,6 +2,7 @@ import { Button, SegmentedControl } from "@blueprintjs/core";
 import { useMemo, useState } from "react";
 import { ResponsiveContainer, Tooltip, Treemap } from "recharts";
 import { money, percent, quantity, signedMoney, signedPercent, tone } from "../../format";
+import { themePalette } from "../../shell/palette";
 import { usePref } from "../../shell/prefs";
 import {
   buildHeatmapData,
@@ -201,7 +202,7 @@ export function PortfolioPnlHeatmap({
           rx={6}
           ry={6}
           fill={palette.fill}
-          stroke={hovered ? (dark ? "#d0bcff" : "#6750a4") : palette.stroke}
+          stroke={hovered ? themePalette(dark).accent : palette.stroke}
           strokeWidth={hovered ? 2 : 1}
         />
         {showFull ? (

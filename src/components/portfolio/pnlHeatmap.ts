@@ -1,3 +1,4 @@
+import { THEME_PALETTE } from "../../shell/palette";
 import type { PositionPnlItem, PositionPnlMetric } from "./portfolioMetrics";
 
 export type HeatmapGroupMode = "sector" | "flat";
@@ -261,24 +262,18 @@ export function heatmapCellStyle(
   scaleMax: number,
   dark: boolean,
 ): HeatmapCellPalette {
-  const stroke = dark ? "#141218" : "#fdf8fd";
+  const theme = dark ? THEME_PALETTE.dark : THEME_PALETTE.light;
+  const stroke = theme.surface;
   const safeMax = scaleMax > 0 ? scaleMax : 1;
   const intensity = Math.min(1, Math.abs(value) / safeMax);
 
   if (!Number.isFinite(value) || intensity < 0.04) {
-    return dark
-      ? {
-          fill: "#2b2930",
-          textColor: "#e6e0e9",
-          mutedTextColor: "#cac4d0",
-          stroke,
-        }
-      : {
-          fill: "#e6e0e9",
-          textColor: "#1d1b20",
-          mutedTextColor: "#49454f",
-          stroke,
-        };
+    return {
+      fill: theme.surfaceHigh,
+      textColor: theme.ink,
+      mutedTextColor: theme.muted,
+      stroke,
+    };
   }
 
   if (value > 0) {

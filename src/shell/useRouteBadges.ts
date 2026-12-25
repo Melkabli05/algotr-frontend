@@ -1,5 +1,11 @@
 import { api } from "../api/client";
-import { useAutomationQuery, useOpenOrdersQuery, useSystemStatusQuery } from "../api/queries";
+import {
+  useAutomationQuery,
+  useCommandCenterQuery,
+  useComplianceImpactQuery,
+  useOpenOrdersQuery,
+  useSystemStatusQuery,
+} from "../api/queries";
 import type { BadgeState } from "./workspaces";
 
 const OPEN_STATUSES = ["new", "accepted", "partially_filled", "held", "pending_new"];
@@ -11,6 +17,8 @@ const OPEN_STATUSES = ["new", "accepted", "partially_filled", "held", "pending_n
 export function useRouteBadges(): Record<string, BadgeState> {
   const orders = useOpenOrdersQuery();
   const automation = useAutomationQuery();
+  const cc = useCommandCenterQuery("SPUS", 10);
+  const impact = useComplianceImpactQuery("AAOIFI_21");
   const drift = api.useQuery("get", "/drift/status", undefined, {
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -30,12 +38,17 @@ export function useRouteBadges(): Record<string, BadgeState> {
   if (open) badges["/orders"] = { text: String(open), intent: "none" };
 
   const state = automation.data?.kill_state ?? "normal";
+  const openBreakers = cc.data?.active_breaker_count ?? 0;
   if (state !== "normal") {
     badges["/risk"] = { text: state, intent: state === "watch" ? "warning" : "danger" };
+  } else if (openBreakers > 0) {
+    badges["/risk"] = { text: `${openBreakers} brk`, intent: "danger" };
   }
 
   const failing = (holdings.data ?? []).filter((item) => !item.screening.allowed).length;
-  if (failing) badges["/compliance"] = { text: String(failing), intent: "danger" };
+  const impacted = (impact.data ?? []).filter((item) => !item.allowed).length;
+  const complianceCount = Math.max(failing, impacted);
+  if (complianceCount) badges["/compliance"] = { text: String(complianceCount), intent: "danger" };
 
   const cut = (drift.data?.streams ?? []).filter((stream) => stream.until).length;
   if (cut) badges["/signals"] = { text: `${cut} cut`, intent: "warning" };

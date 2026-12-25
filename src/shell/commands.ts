@@ -1,6 +1,13 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-export type Command = "halt" | "cancel-all" | "cancel-selected" | "flatten-selected" | "palette";
+export type Command =
+  | "halt"
+  | "cancel-all"
+  | "cancel-selected"
+  | "flatten-selected"
+  | "palette"
+  | "copilot"
+  | "evaluate-decision";
 
 export function emit(command: Command): void {
   window.dispatchEvent(new CustomEvent(`algotr:${command}`));

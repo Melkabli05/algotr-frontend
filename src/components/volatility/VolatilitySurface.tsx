@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { money } from "../../format";
 import { normalizeSymbol } from "../../forms/validation";
+import { themePalette } from "../../shell/palette";
 import { usePref } from "../../shell/prefs";
 import {
   buildSurfaceMesh,
@@ -367,12 +368,13 @@ export function VolatilitySurface({ symbol, spot, dark, onSymbolChange }: Volati
         ? "Backwardation"
         : "Flat";
 
-  const axisColor = dark ? "rgba(230, 224, 233, 0.56)" : "rgba(29, 27, 32, 0.62)";
-  const gridColor = dark ? "rgba(230, 224, 233, 0.14)" : "rgba(29, 27, 32, 0.12)";
-  const accentStroke = dark ? "#d0bcff" : "#6750a4";
+  const palette = themePalette(dark);
+  const axisColor = dark ? "rgba(227, 232, 236, 0.56)" : "rgba(23, 28, 31, 0.62)";
+  const gridColor = dark ? "rgba(227, 232, 236, 0.14)" : "rgba(23, 28, 31, 0.12)";
+  const accentStroke = palette.accent;
   const secondaryStroke = dark ? "#93a3b8" : "#64748b";
-  const putStroke = dark ? "#f28b82" : "#b3261e";
-  const callStroke = dark ? "#81c995" : "#1e7e4f";
+  const putStroke = palette.loss;
+  const callStroke = palette.gain;
 
   const handleSvgMouseMove = (event: React.MouseEvent<SVGSVGElement>) => {
     const target = (event.target as Element | null)?.closest("[data-quad-id]");

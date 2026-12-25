@@ -11,6 +11,7 @@ import {
 import { AgGridReact } from "ag-grid-react";
 import { useMemo } from "react";
 import { explain } from "../glossary";
+import { DENSITY_METRICS, useDensity } from "../shell/density";
 import { THEME_PALETTE } from "../shell/palette";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -34,7 +35,7 @@ export const darkGrid = base.withPart(colorSchemeDark).withParams({
   foregroundColor: THEME_PALETTE.dark.ink,
   headerTextColor: THEME_PALETTE.dark.muted,
   accentColor: THEME_PALETTE.dark.accent,
-  rowHoverColor: "rgba(230, 224, 233, 0.08)",
+  rowHoverColor: "rgba(227, 232, 236, 0.08)",
 });
 export const lightGrid = base.withPart(colorSchemeLight).withParams({
   backgroundColor: THEME_PALETTE.light.panel,
@@ -43,7 +44,7 @@ export const lightGrid = base.withPart(colorSchemeLight).withParams({
   foregroundColor: THEME_PALETTE.light.ink,
   headerTextColor: THEME_PALETTE.light.muted,
   accentColor: THEME_PALETTE.light.accent,
-  rowHoverColor: "rgba(29, 27, 32, 0.08)",
+  rowHoverColor: "rgba(23, 28, 31, 0.08)",
 });
 
 const RIGHT = "ag-right-aligned-cell";
@@ -87,6 +88,8 @@ export function Grid<T>({
   empty,
   dark = true,
 }: Props<T>) {
+  const [density] = useDensity();
+  const metrics = DENSITY_METRICS[density];
   const columnDefs = useMemo(() => aligned(columns), [columns]);
   const defaults = useMemo<ColDef<T>>(
     () => ({ sortable: true, resizable: true, minWidth: 70, enableCellChangeFlash: true }),
@@ -99,6 +102,8 @@ export function Grid<T>({
         rowData={rows ?? []}
         columnDefs={columnDefs}
         defaultColDef={defaults}
+        rowHeight={metrics.rowHeight}
+        headerHeight={metrics.headerHeight}
         domLayout={height === "auto" ? "autoHeight" : "normal"}
         getRowId={rowId ? (params: GetRowIdParams<T>) => rowId(params.data) : undefined}
         onRowClicked={

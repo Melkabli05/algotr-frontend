@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { CopilotDrawer } from "../components/intelligence/CopilotDrawer";
+import { EvaluateDecisionDialog } from "../components/intelligence/DecisionDetail";
 import { SymbolDrawer } from "../components/SymbolDrawer";
 import { WorkspaceTabs } from "../components/WorkspaceTabs";
 import { normalizeSymbol } from "../forms/validation";
 import { OrderTicket } from "../views/OrderTicket";
-import { useFocusedSymbol } from "./commands";
+import { useCommand, useFocusedSymbol } from "./commands";
+import { useDensity } from "./density";
 import { EnvTint } from "./EnvTint";
 import { CriticalStrip, StaleBanner } from "./Freshness";
 import { Hotkeys } from "./Hotkeys";
@@ -23,7 +25,7 @@ import { TicketContext, type TicketStart } from "./ticket";
 export function Shell() {
   const [theme, toggleTheme, setTheme] = useTheme();
   const [collapsed, setCollapsed] = usePref("nav-collapsed", false);
-  const [density] = usePref<"compact" | "comfortable" | "expanded">("ui-density", "comfortable");
+  const [density] = useDensity();
   const zone = useTimezone();
   const phone = usePhone();
   const navigate = useNavigate();
@@ -33,9 +35,12 @@ export function Shell() {
   }, [phone]);
   const [ticket, setTicket] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [evalOpen, setEvalOpen] = useState(false);
   const [start, setStart] = useState<TicketStart>();
   const [inspectedSymbol, setInspectedSymbol] = useState<string | null>(null);
   const focused = useFocusedSymbol();
+  useCommand("copilot", () => setCopilotOpen(true));
+  useCommand("evaluate-decision", () => setEvalOpen(true));
   const open = useCallback(
     (next?: TicketStart) => {
       setStart(next ?? { symbol: focused });
@@ -109,6 +114,11 @@ export function Shell() {
               </HotkeyTip>
               <SymbolDrawer symbol={inspectedSymbol} onClose={() => setInspectedSymbol(null)} />
               <CopilotDrawer isOpen={copilotOpen} onClose={() => setCopilotOpen(false)} />
+              <EvaluateDecisionDialog
+                isOpen={evalOpen}
+                onClose={() => setEvalOpen(false)}
+                initialSymbol={focused}
+              />
               <OrderTicket isOpen={ticket} onClose={() => setTicket(false)} initial={start} />
             </div>
           </SymbolDrawerContext.Provider>
