@@ -12,6 +12,7 @@ import { download } from "../csv";
 import { money, percent } from "../format";
 import { page } from "../glossary";
 import { usePref } from "../shell/prefs";
+import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { notifySuccess } from "../toaster";
 
@@ -49,6 +50,7 @@ const COLUMNS: ColDef<Screened>[] = [
 
 export function Compliance() {
   const dark = useDark();
+  const openSymbol = useSymbolDrawer();
   const client = useQueryClient();
   const holdings = api.useQuery("get", "/compliance/holdings");
   const universe = api.useQuery("get", "/compliance/universe", undefined, { staleTime: 300_000 });
@@ -148,6 +150,7 @@ export function Compliance() {
             rows={rows.filter((row) => !onlyHeld || row.held)}
             columns={COLUMNS}
             rowId={(row) => row.symbol}
+            onRow={(row) => openSymbol(row.symbol)}
             height={420}
             empty="No lists"
             dark={dark}

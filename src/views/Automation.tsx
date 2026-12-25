@@ -14,6 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
+import { AutopilotStrip } from "../components/AutopilotStrip";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { time } from "../format";
@@ -563,6 +564,7 @@ export function Automation() {
       <h1 className="panel-title m-0">
         <Explained text={page("automation")}>Automation</Explained>
       </h1>
+      <AutopilotStrip showAutomationLink={false} />
       <Lifecycle setAsk={setAsk} />
       <Safety setAsk={setAsk} />
       <Models setAsk={setAsk} />

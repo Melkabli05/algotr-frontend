@@ -13,6 +13,7 @@ import { money, quantity } from "../format";
 import { page } from "../glossary";
 import { ENV_COLUMN } from "../shell/EnvChip";
 import { usePref } from "../shell/prefs";
+import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 
 type Trade = components["schemas"]["app__features__tca__service__Trade"];
@@ -235,6 +236,7 @@ function byAlgoSymbol(trades: Trade[]): Summary[] {
 }
 
 function TradeDrawer({ trade, onClose }: { trade: Trade | undefined; onClose: () => void }) {
+  const openSymbol = useSymbolDrawer();
   const algos = api.useQuery("get", "/orders/algo", undefined, { enabled: Boolean(trade?.algo) });
   const parent = (algos.data ?? []).find((item) =>
     item.children.some((child) => child.order === trade?.order),
@@ -264,6 +266,19 @@ function TradeDrawer({ trade, onClose }: { trade: Trade | undefined; onClose: ()
     >
       {trade ? (
         <div className="drawer-pad stack">
+          <div className="inline-actions">
+            <Button
+              small
+              outlined
+              icon="timeline-line-chart"
+              onClick={() => {
+                onClose();
+                openSymbol(trade.symbol);
+              }}
+            >
+              Inspect {trade.symbol}
+            </Button>
+          </div>
           <HTMLTable compact className="num">
             <tbody>
               {steps.map((step) => (

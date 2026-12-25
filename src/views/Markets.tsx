@@ -18,6 +18,7 @@ import { normalizeSymbol } from "../forms/validation";
 import { page } from "../glossary";
 import { focusSymbol, useFocusedSymbol } from "../shell/commands";
 import { usePref } from "../shell/prefs";
+import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
 import { useStream } from "../stream/store";
@@ -229,6 +230,7 @@ function SymbolNews({ symbol }: { symbol: string }) {
 export function Markets() {
   const dark = useDark();
   const ticket = useTicket();
+  const openSymbol = useSymbolDrawer();
   const stream = useStream();
   const asked = (useLocation().state as { symbol?: string } | null)?.symbol;
   const focused = useFocusedSymbol();
@@ -364,6 +366,9 @@ export function Markets() {
                 className="field-sm"
               />
             </form>
+            <Button small outlined icon="info-sign" onClick={() => openSymbol(symbol)}>
+              Inspect
+            </Button>
             <Button small intent="success" onClick={() => ticket({ symbol, side: "buy" })}>
               Buy
             </Button>

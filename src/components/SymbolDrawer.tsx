@@ -1,12 +1,23 @@
-import { Button, Callout, Drawer, HTMLTable, Position, Tag } from "@blueprintjs/core";
+import {
+  Button,
+  Callout,
+  Drawer,
+  FormGroup,
+  HTMLTable,
+  InputGroup,
+  Position,
+  Tag,
+  TextArea,
+} from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
 import { useAccountQuery, useOpenOrdersQuery, usePositionsQuery } from "../api/queries";
-import { money, percent, quantity, signedMoney, signedPercent, tone } from "../format";
+import { money, percent, quantity, signedMoney, signedPercent, time, tone } from "../format";
 import { normalizeSymbol } from "../forms/validation";
+import { useJournalStore } from "../shell/journal";
 import { usePhone } from "../shell/mobile";
 import { useTicket } from "../shell/ticket";
 import { useStream } from "../stream/store";
@@ -24,7 +35,8 @@ function symbolsMatch(a: string, b: string): boolean {
 
 /**
  * Global slide-over inspector for any ticker clicked anywhere in the app.
- * Combines live quote, held position, Shariah compliance verdict, open orders, and 1-click trade actions.
+ * Combines live quote, held position, Shariah compliance verdict, open orders,
+ * personal thesis notes, and 1-click trade actions.
  */
 export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClose: () => void }) {
   const isOpen = Boolean(symbol);
@@ -32,6 +44,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
   const navigate = useNavigate();
   const openTicket = useTicket();
   const client = useQueryClient();
+  const { theses, entries, setThesis } = useJournalStore();
 
   const norm = symbol ? normalizeSymbol(symbol) : "";
   const stream = useStream();
@@ -56,6 +69,29 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
     holding?.asset_class === "crypto" && !norm.includes("/")
       ? `${norm.replace(/USD$/, "")}/USD`
       : norm;
+
+  const savedThesis = pair ? (theses[pair] ?? theses[norm]) : undefined;
+  const [thesisDraft, setThesisDraft] = useState("");
+  const [planDraft, setPlanDraft] = useState("");
+
+  useEffect(() => {
+    if (!pair) {
+      setThesisDraft("");
+      setPlanDraft("");
+      return;
+    }
+    setThesisDraft(savedThesis?.thesis ?? "");
+    setPlanDraft(savedThesis?.plan ?? "");
+  }, [savedThesis?.thesis, savedThesis?.plan, pair]);
+
+  const thesisDirty =
+    thesisDraft.trim() !== (savedThesis?.thesis ?? "") ||
+    planDraft.trim() !== (savedThesis?.plan ?? "");
+
+  const symbolNotes = useMemo(
+    () => (pair ? entries.filter((e) => e.symbol && symbolsMatch(e.symbol, pair)).slice(0, 3) : []),
+    [entries, pair],
+  );
 
   const quote = pair ? (stream.quotes[pair] ?? stream.quotes[norm]) : undefined;
   const latest = api.useQuery(
@@ -109,6 +145,12 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
   const handleOpenChart = () => {
     onClose();
     navigate("/markets", { state: { symbol: pair } });
+  };
+
+  const handleSaveThesis = () => {
+    if (!pair) return;
+    setThesis(pair, thesisDraft, planDraft);
+    void notifySuccess(`Saved thesis for ${pair}`);
   };
 
   return (
@@ -259,6 +301,54 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                 </tbody>
               </HTMLTable>
             )}
+          </section>
+
+          <section className="panel stack-sm" aria-label="Personal thesis">
+            <div className="panel-head">
+              <h3 className="panel-title m-0">Thesis & plan</h3>
+              {savedThesis && !thesisDirty ? (
+                <span className="muted">Saved {time(savedThesis.updatedAt)}</span>
+              ) : null}
+            </div>
+            <FormGroup label="Why you hold or watch this" labelFor="symbol-thesis" className="m-0">
+              <TextArea
+                id="symbol-thesis"
+                fill
+                rows={2}
+                placeholder={`Core thesis for ${pair}…`}
+                value={thesisDraft}
+                onChange={(event) => setThesisDraft(event.currentTarget.value)}
+              />
+            </FormGroup>
+            <FormGroup label="Entry / exit / invalidation" labelFor="symbol-plan" className="m-0">
+              <InputGroup
+                id="symbol-plan"
+                placeholder="e.g. Trim above $48, stop below $39"
+                value={planDraft}
+                onValueChange={setPlanDraft}
+              />
+            </FormGroup>
+            <div className="inline-actions">
+              <Button
+                small
+                intent="primary"
+                icon="floppy-disk"
+                disabled={!thesisDirty}
+                onClick={handleSaveThesis}
+              >
+                Save thesis
+              </Button>
+            </div>
+            {symbolNotes.length > 0 ? (
+              <ul className="desk-journal-list">
+                {symbolNotes.map((entry) => (
+                  <li key={entry.id} className="desk-journal-item">
+                    <span className="num muted">{time(entry.createdAt)}</span>
+                    <span className="grow">{entry.text}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </section>
         </div>
       ) : null}

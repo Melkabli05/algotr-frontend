@@ -15,6 +15,7 @@ import { useNavigate, useParams } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
 import type { components } from "../api/schema";
+import { AutopilotStrip } from "../components/AutopilotStrip";
 import { Chart } from "../components/Chart";
 import { numClass, percentCell, toneClass } from "../components/cells";
 import { Explained, PanelTitle, Th } from "../components/Explained";
@@ -125,6 +126,7 @@ export function Strategies() {
       <p className="muted m-0">
         Saved versions progress from research to shadow, canary, and live approval in Automation.
       </p>
+      <AutopilotStrip />
       <div className="panel">
         <Loadable
           query={overview}

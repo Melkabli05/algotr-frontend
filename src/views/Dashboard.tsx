@@ -21,6 +21,7 @@ import {
   toneClass,
 } from "../components/cells";
 import { ActionInbox } from "../components/desk/ActionInbox";
+import { DeskBrief } from "../components/desk/DeskBrief";
 import type { Mark, Point } from "../components/EquityChart";
 import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
@@ -534,6 +535,12 @@ export function Dashboard() {
               </>
             )}
           </section>
+          <DeskBrief
+            positions={rows}
+            equity={displayEquity}
+            cash={displayCash}
+            openOrdersCount={open}
+          />
           <Feed />
         </div>
         <Rail
