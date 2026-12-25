@@ -1,7 +1,12 @@
+import { Callout } from "@blueprintjs/core";
+import { api } from "../../api/client";
 import { useAccountQuery, useAutomationQuery } from "../../api/queries";
 import { SectionCard } from "../SectionCard";
 
 export function AutonomousReadiness() {
+  const readiness = api.useQuery("get", "/systematic/readiness", undefined, {
+    refetchInterval: 60000,
+  });
   const account = useAccountQuery();
   const automation = useAutomationQuery();
   const a = account.isError ? undefined : account.data;
@@ -11,6 +16,14 @@ export function AutonomousReadiness() {
       title="Autonomous operations"
       info="Configuration and reported blockers are not proof of trading authorization."
     >
+      <Callout compact intent={readiness.data?.state === "blocked" ? "danger" : "warning"}>
+        {readiness.isError
+          ? "Readiness unavailable"
+          : (readiness.data?.state ?? "Checking readiness")}
+        {readiness.data?.reasons?.map((reason) => (
+          <div key={reason}>{reason}</div>
+        ))}
+      </Callout>
       <div className="m3-stat-grid">
         <div>
           <span className="muted">Account environment</span>

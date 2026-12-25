@@ -6,6 +6,7 @@ import { SectionCard } from "../SectionCard";
 const statusLabel = (status: string) => status.replaceAll("_", " ");
 
 export function ResearchCatalogue() {
+  const benchmarks = api.useQuery("get", "/systematic/ai-benchmarks");
   const models = api.useQuery("get", "/systematic/ai-challengers");
   const strategies = api.useQuery("get", "/systematic/research-catalog");
   return (
@@ -13,6 +14,75 @@ export function ResearchCatalogue() {
       <Callout compact icon="info-sign">
         Research evidence does not authorize trading. Evaluation results may use synthetic data.
       </Callout>
+      <SectionCard
+        title="Comparative benchmarks"
+        subtitle="Matching dataset and evaluation configuration"
+      >
+        <Loadable
+          query={benchmarks}
+          isEmpty={benchmarks.data?.length === 0}
+          empty="No comparable evaluations recorded."
+        >
+          {benchmarks.data?.map((group) => (
+            <details key={group.comparison_id} className="panel stack-sm">
+              <summary>
+                {group.results.length} evaluated or attempted candidates ·{" "}
+                {group.data_hash.slice(0, 12)}
+              </summary>
+              <Tag minimal>Research only</Tag>
+              <p className="muted">
+                {group.matched_samples
+                  ? "Scored samples match across successful evaluations."
+                  : "Matching scored samples not verified."}{" "}
+                No winner or trading authorization inferred.
+              </p>
+              <div style={{ overflowX: "auto" }}>
+                <table className="bp6-html-table bp6-html-table-striped">
+                  <thead>
+                    <tr>
+                      <th>Model</th>
+                      <th>Status</th>
+                      <th>Rank IC</th>
+                      <th>Seconds</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.results.map((result) => {
+                      const metrics = result.latest?.metrics;
+                      const ic =
+                        metrics && typeof metrics === "object" && "mean_rank_ic" in metrics
+                          ? metrics.mean_rank_ic
+                          : null;
+                      return (
+                        <tr key={result.model}>
+                          <td>{result.model}</td>
+                          <td>{statusLabel(result.status)}</td>
+                          <td>
+                            {typeof ic === "number" && Number.isFinite(ic)
+                              ? ic.toFixed(4)
+                              : "Unavailable"}
+                          </td>
+                          <td>
+                            {typeof result.latest?.seconds === "number"
+                              ? result.latest.seconds.toFixed(1)
+                              : "Unavailable"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <details>
+                <summary>Configuration and evidence</summary>
+                <pre style={{ overflow: "auto", maxHeight: 320 }}>
+                  {JSON.stringify(group, null, 2)}
+                </pre>
+              </details>
+            </details>
+          ))}
+        </Loadable>
+      </SectionCard>
       <SectionCard title="AI challengers" subtitle="Offline model evaluations">
         <Loadable query={models} isEmpty={models.data?.length === 0} empty="No models reported.">
           {models.data?.map((model) => (

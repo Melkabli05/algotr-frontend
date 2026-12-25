@@ -2010,6 +2010,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/systematic/ai-benchmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Ai Benchmarks
+         * @description Comparable research records, not production rankings or authorization.
+         */
+        get: operations["read_ai_benchmarks_systematic_ai_benchmarks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/systematic/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Readiness */
+        get: operations["read_readiness_systematic_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/systematic/overview": {
         parameters: {
             query?: never;
@@ -4006,6 +4043,30 @@ export interface components {
             close: number;
             /** Volume */
             volume: number;
+        };
+        /** BenchmarkGroup */
+        BenchmarkGroup: {
+            /** Comparison Id */
+            comparison_id: string;
+            /** Data Hash */
+            data_hash: string;
+            /** Configuration */
+            configuration: {
+                [key: string]: unknown;
+            };
+            /** Results */
+            results: components["schemas"]["app__features__systematic__challengers__Status"][];
+            /**
+             * Matched Samples
+             * @default false
+             */
+            matched_samples: boolean;
+            /**
+             * Trading Eligible
+             * @default false
+             * @constant
+             */
+            trading_eligible: false;
         };
         /** Bias */
         Bias: {
@@ -7893,6 +7954,22 @@ export interface components {
             limit: number;
             /** Passed */
             passed: boolean;
+        };
+        /** Readiness */
+        Readiness: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "blocked" | "degraded" | "unknown";
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Authorization Verified
+             * @default false
+             * @constant
+             */
+            authorization_verified: false;
         };
         /** Reading */
         Reading: {
@@ -13872,6 +13949,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["app__features__systematic__challengers__Status"][];
+                };
+            };
+        };
+    };
+    read_ai_benchmarks_systematic_ai_benchmarks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkGroup"][];
+                };
+            };
+        };
+    };
+    read_readiness_systematic_readiness_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
                 };
             };
         };
