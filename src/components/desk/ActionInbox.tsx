@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { useAutomationQuery, useSystemStatusQuery } from "../../api/queries";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
-import { buildActionItems } from "./actionInbox";
+import { buildActionItems } from "./actionInboxModel";
 
 interface ActionInboxProps {
   dayPl?: number | null;

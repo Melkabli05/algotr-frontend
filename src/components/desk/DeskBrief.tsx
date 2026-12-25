@@ -6,7 +6,7 @@ import { exportJournalMarkdown, useJournalStore } from "../../shell/journal";
 import { usePref } from "../../shell/prefs";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
 import { notifySuccess } from "../../toaster";
-import { type BriefPositionInput, computeDeskBrief } from "./deskBrief";
+import { type BriefPositionInput, computeDeskBrief } from "./deskBriefModel";
 
 interface DeskBriefProps {
   positions: BriefPositionInput[];

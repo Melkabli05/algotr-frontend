@@ -1,4 +1,4 @@
-import { buildActionItems } from "../components/desk/actionInbox";
+import { buildActionItems } from "../components/desk/actionInboxModel";
 import { computeMaxBuySize, sharesFromDollars, sharesFromEquityPct } from "../forms/sizing";
 import {
   ALL_TAB_ROUTES,

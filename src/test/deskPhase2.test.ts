@@ -1,5 +1,5 @@
 import { summarizeAutopilot } from "../components/autopilotSummary";
-import { computeDeskBrief } from "../components/desk/deskBrief";
+import { computeDeskBrief } from "../components/desk/deskBriefModel";
 import {
   addJournalEntry,
   deleteJournalEntry,
