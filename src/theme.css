@@ -5820,6 +5820,17 @@ body.bp6-dark .vol-color-ramp {
   align-items: center;
 }
 
+.ag-cell .m3-badge-row {
+  flex-wrap: nowrap;
+  height: 100%;
+  align-items: center;
+  overflow: hidden;
+}
+
+.ag-cell .status-badge {
+  vertical-align: middle;
+}
+
 .m3-citation-list {
   display: flex;
   flex-wrap: wrap;

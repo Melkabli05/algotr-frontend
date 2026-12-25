@@ -459,6 +459,58 @@ describe("IntelligenceOverview & CommandCenter", () => {
     // Verify no order submission occurred automatically
     expect(requests.some((r) => r.method === "POST" && r.url.includes("/orders"))).toBe(false);
   });
+
+  it("renders separate Risk and Shariah columns in Recent trade decisions with block tooltips", async () => {
+    installApiFetchStub({
+      decisions: [
+        makeDecision({
+          id: "00000000-0000-0000-0000-000000000099",
+          instrument: "AAPL",
+          action: "reject",
+          authorized: false,
+          uncertainty: 0.51,
+          risk_assessment: {
+            approved: false,
+            halted: false,
+            active_breakers: ["daily_loss"],
+            gross_after: 0.55,
+            max_gross: 1.0,
+            breaches: ["daily_loss"],
+            reasons: ["Daily loss breaker tripped"],
+          },
+          shariah_assessment: {
+            symbol: "AAPL",
+            standard: "AAOIFI_21",
+            allowed: false,
+            status: "non_compliant",
+            as_of: "2026-12-20",
+            source: "compliance_verdicts:manual",
+            rationale: "Debt ratio exceeds 30% threshold.",
+          },
+        }),
+      ],
+    });
+
+    renderWithProviders(<IntelligenceOverview />);
+
+    const decisionsSection = document.querySelector("#recent-decisions");
+    expect(decisionsSection).toBeInTheDocument();
+    if (!(decisionsSection instanceof HTMLElement)) {
+      throw new Error("#recent-decisions not found");
+    }
+
+    expect(await within(decisionsSection).findByText("AAPL")).toBeInTheDocument();
+    expect(within(decisionsSection).getByText("Risk")).toBeInTheDocument();
+    expect(within(decisionsSection).getByText("Shariah")).toBeInTheDocument();
+    expect(within(decisionsSection).queryByText("Governance")).not.toBeInTheDocument();
+
+    const blockedBadges = within(decisionsSection).getAllByText("Blocked");
+    expect(blockedBadges).toHaveLength(2);
+    expect(decisionsSection.querySelector('[title="Daily loss breaker tripped"]')).not.toBeNull();
+    expect(
+      decisionsSection.querySelector('[title="Debt ratio exceeds 30% threshold."]'),
+    ).not.toBeNull();
+  });
 });
 
 describe("Trading-node heartbeat", () => {

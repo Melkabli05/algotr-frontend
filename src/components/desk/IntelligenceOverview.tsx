@@ -234,18 +234,20 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
 
   const decisionColumns = useMemo<ColDef<TradeDecision>[]>(
     () => [
-      { field: "as_of", headerName: "As of", minWidth: 100, cellClass: numClass },
+      { field: "as_of", headerName: "As of", minWidth: 116, width: 118, cellClass: numClass },
       {
         field: "instrument",
         headerName: "Instrument",
         minWidth: 96,
+        width: 108,
         cellStyle: { fontWeight: 600 },
       },
-      { field: "strategy", headerName: "Strategy", minWidth: 130 },
+      { field: "strategy", headerName: "Strategy", minWidth: 140, flex: 1.4 },
       {
         field: "action",
         headerName: "Lifecycle",
-        minWidth: 136,
+        minWidth: 144,
+        width: 152,
         cellRenderer: (params: { data?: TradeDecision }) => {
           if (!params.data) return null;
           return (
@@ -258,7 +260,9 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
         headerName: "Weight",
         type: "rightAligned",
         cellClass: numClass,
-        minWidth: 85,
+        minWidth: 86,
+        width: 92,
+        maxWidth: 110,
         valueFormatter: (params) => percent(params.value as number | null | undefined, 1),
       },
       {
@@ -267,6 +271,8 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
         type: "rightAligned",
         cellClass: numClass,
         minWidth: 78,
+        width: 84,
+        maxWidth: 100,
         valueFormatter: (params) => percent(params.value as number | null | undefined, 0),
       },
       {
@@ -275,30 +281,57 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
         type: "rightAligned",
         cellClass: numClass,
         minWidth: 82,
+        width: 88,
+        maxWidth: 104,
         valueFormatter: (params) => percent(params.value as number | null | undefined, 0),
       },
       {
-        headerName: "Governance",
-        minWidth: 210,
-        sortable: false,
+        headerName: "Risk",
+        minWidth: 112,
+        width: 118,
+        valueGetter: (params) =>
+          params.data ? (params.data.risk_assessment.approved ? "Approved" : "Blocked") : "",
         cellRenderer: (params: { data?: TradeDecision }) => {
           const d = params.data;
           if (!d) return null;
           return (
-            <div className="m3-badge-row" style={{ height: "100%", alignItems: "center" }}>
-              <StatusBadge
-                kind="risk"
-                value={d.risk_assessment.approved ? "approved" : "critical"}
-                label={d.risk_assessment.approved ? "Risk OK" : "Risk Block"}
-                compact
-              />
-              <StatusBadge
-                kind="shariah"
-                value={d.shariah_assessment.allowed ? "compliant" : "non_compliant"}
-                label={d.shariah_assessment.allowed ? "Shariah OK" : "Shariah Block"}
-                compact
-              />
-            </div>
+            <StatusBadge
+              kind="risk"
+              value={d.risk_assessment.approved ? "approved" : "critical"}
+              label={d.risk_assessment.approved ? "Approved" : "Blocked"}
+              title={
+                d.risk_assessment.approved
+                  ? "Risk approved"
+                  : d.risk_assessment.reasons.join("; ") || "Risk blocked"
+              }
+              compact
+            />
+          );
+        },
+      },
+      {
+        headerName: "Shariah",
+        minWidth: 112,
+        width: 118,
+        valueGetter: (params) =>
+          params.data ? (params.data.shariah_assessment.allowed ? "Allowed" : "Blocked") : "",
+        cellRenderer: (params: { data?: TradeDecision }) => {
+          const d = params.data;
+          if (!d) return null;
+          return (
+            <StatusBadge
+              kind="shariah"
+              value={
+                d.shariah_assessment.status ||
+                (d.shariah_assessment.allowed ? "compliant" : "non_compliant")
+              }
+              label={d.shariah_assessment.allowed ? "Allowed" : "Blocked"}
+              title={
+                d.shariah_assessment.rationale ||
+                (d.shariah_assessment.allowed ? "Shariah compliant" : "Shariah blocked")
+              }
+              compact
+            />
           );
         },
       },

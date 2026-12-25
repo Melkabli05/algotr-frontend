@@ -3,7 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { api, detail } from "../api/client";
-import { useDecisionsQuery, useSystematicOverviewQuery } from "../api/queries";
+import {
+  useDecisionsQuery,
+  useSystematicAgentsQuery,
+  useSystematicOverviewQuery,
+} from "../api/queries";
 import type { components } from "../api/schema";
 import { Chart } from "../components/Chart";
 import { ChartCard } from "../components/ChartCard";
@@ -41,13 +45,46 @@ import {
 const ALGORITHMS = ["ppo", "sac", "a2c"] as const;
 
 type DriftStream = components["schemas"]["DriftStatus"]["streams"][number];
+type AgentsStatus = components["schemas"]["AgentsStatus"];
 type CounterfactualRow = components["schemas"]["CounterfactualOutcome"];
+
+export function driftRetrainingStatus(
+  stream: Pick<DriftStream, "name" | "kind">,
+  status: AgentsStatus | undefined,
+): string {
+  if (stream.kind !== "agent") return "Rule-based strategy; no model to retrain.";
+  if (!status) return "Retraining status unavailable.";
+  if (!status.enabled) return "AI agents are disabled; no automatic retrain will run.";
+  if (status.busy) return `Agent update running (${status.busy}).`;
+
+  const algo = stream.name.replace(/^ai-/, "").toLowerCase();
+  const agent = status.agents.find((entry) => entry.algorithm.toLowerCase() === algo);
+  if (!agent) return "No matching agent found.";
+
+  const parts: string[] = [];
+  if (agent.challenger) {
+    const ch = agent.challenger;
+    parts.push(
+      `v${ch.version} trained ${ch.trained}: ${ch.days}/${ch.needed} out-of-sample sessions.`,
+    );
+  }
+  if (agent.retrain_pending) {
+    parts.push(
+      agent.challenger
+        ? "Retrain queued after challenger evaluation."
+        : "Retrain queued for next cycle.",
+    );
+  }
+  return parts.length > 0 ? parts.join(" ") : "No retrain queued.";
+}
 
 function DriftBanner() {
   const dark = useDark();
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   const drift = api.useQuery("get", "/drift/status", undefined, { refetchInterval: 60_000 });
+  const agents = useSystematicAgentsQuery();
+  const agentsStatus = agents.data?.status;
   const client = useQueryClient();
   const check = api.useMutation("post", "/drift/check", {
     onSuccess: () => {
@@ -87,15 +124,21 @@ function DriftBanner() {
       },
       {
         headerName: "Last change",
-        flex: 1.5,
+        flex: 1.3,
         cellClass: numClass,
         valueGetter: (p) => {
           const last = p.data?.events.at(-1);
           return last ? `${time(last.time)} · ${last.kind}${last.adverse ? ", adverse" : ""}` : "—";
         },
       },
+      {
+        headerName: "Retraining",
+        flex: 1.6,
+        minWidth: 220,
+        valueGetter: (p) => (p.data ? driftRetrainingStatus(p.data, agentsStatus) : "—"),
+      },
     ],
-    [],
+    [agentsStatus],
   );
 
   return (
