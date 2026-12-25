@@ -12,7 +12,9 @@ import { percent, signedPercent, time } from "../format";
 import { page } from "../glossary";
 import { themePalette } from "../shell/palette";
 import { usePref } from "../shell/prefs";
+import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
+import { useTicket } from "../shell/ticket";
 import { notifySuccess } from "../toaster";
 import { ConfidenceBadge, confidenceOf, useConfidence } from "./confidence";
 import { Outcomes } from "./Outcomes";
@@ -158,6 +160,8 @@ export function Detail({
 }) {
   const dark = useDark();
   const colors = themePalette(dark);
+  const openSymbol = useSymbolDrawer();
+  const openTicket = useTicket();
   const client = useQueryClient();
   const feedback = api.useQuery("get", "/systematic/signals/feedback");
   const give = api.useMutation("post", "/systematic/signals/feedback", {
@@ -234,6 +238,22 @@ export function Detail({
             }
           >
             Flag for review
+          </Button>
+          <Button small outlined icon="timeline-line-chart" onClick={() => openSymbol(symbol)}>
+            Inspect {symbol}
+          </Button>
+          <Button
+            small
+            outlined
+            icon="exchange"
+            onClick={() =>
+              openTicket({
+                symbol,
+                side: signal.direction.toLowerCase() === "sell" ? "sell" : "buy",
+              })
+            }
+          >
+            Trade {symbol}
           </Button>
           {verdict ? (
             <span className="muted">

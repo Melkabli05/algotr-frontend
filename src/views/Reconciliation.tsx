@@ -7,6 +7,7 @@ import { Explained, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { money, quantity, signedMoney, time } from "../format";
 import { page } from "../glossary";
+import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { notifySuccess } from "../toaster";
 
 const STATE = {
@@ -26,6 +27,7 @@ const TRIGGER = {
 
 export function Reconciliation() {
   const client = useQueryClient();
+  const openSymbol = useSymbolDrawer();
   const found = api.useQuery("get", "/ledger/comparison", undefined, { refetchInterval: 30_000 });
   const sync = api.useMutation("post", "/ledger/sync", {
     onSuccess: () => {
@@ -118,7 +120,15 @@ export function Reconciliation() {
             <tbody className="num">
               {rows.map((row) => (
                 <tr key={row.symbol} className={row.state === "match" ? undefined : "flag-row"}>
-                  <td>{row.symbol}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="desk-journal-symbol"
+                      onClick={() => openSymbol(row.symbol)}
+                    >
+                      {row.symbol}
+                    </button>
+                  </td>
                   <td>
                     <Tag minimal intent={STATE[row.state].intent} title={row.note || undefined}>
                       {STATE[row.state].label}
@@ -179,8 +189,14 @@ export function Reconciliation() {
                 {group.items.map((row) => (
                   <div key={row.symbol} className="row">
                     <span className="grow num">
-                      {row.symbol} · ledger {quantity(row.ledger_qty)} · Alpaca{" "}
-                      {quantity(row.broker_qty)}
+                      <button
+                        type="button"
+                        className="desk-journal-symbol"
+                        onClick={() => openSymbol(row.symbol)}
+                      >
+                        {row.symbol}
+                      </button>{" "}
+                      · ledger {quantity(row.ledger_qty)} · Alpaca {quantity(row.broker_qty)}
                     </span>
                     <Button
                       small

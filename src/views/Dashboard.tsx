@@ -321,10 +321,10 @@ function Rail({
   const limits = api.useQuery("get", "/orders/limits", undefined, { staleTime: 60_000 });
   const status = useSystemStatusQuery();
   const overview = api.useQuery("get", "/systematic/overview", undefined, { staleTime: 60_000 });
-  const state = automation.data?.kill_state ?? "normal";
+  const state = automation.data?.kill_state;
   const loss = lastEquity ? Math.max(0, -dayPl / lastEquity) : 0;
   const running = (overview.data?.strategies ?? []).filter((item) => item.active);
-  const elevated = Boolean(automation.data?.halted) || state !== "normal";
+  const elevated = Boolean(automation.data?.halted) || (state != null && state !== "normal");
   return (
     <aside aria-label="Live status">
       <section className={`panel stack${elevated ? " panel-warn" : ""}`}>
@@ -332,8 +332,8 @@ function Rail({
           <PanelTitle>Kill switch</PanelTitle>
           <Loadable query={automation} rows={1}>
             <div className="status-value">
-              <span className={`dot ${STATE_DOT[state] ?? ""}`} aria-hidden />
-              {state[0]?.toUpperCase() + state.slice(1)}
+              {state ? <span className={`dot ${STATE_DOT[state] ?? ""}`} aria-hidden /> : null}
+              {state ? state[0]?.toUpperCase() + state.slice(1) : "Offline"}
             </div>
             {automation.data?.halted ? <p className="loss m-0">{automation.data.halted}</p> : null}
           </Loadable>

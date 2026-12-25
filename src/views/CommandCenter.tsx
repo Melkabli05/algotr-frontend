@@ -84,7 +84,7 @@ function Vitals() {
   const paused = new Set(automation.data?.config.paused ?? []);
   const running = strategies.filter((item) => item.active && !paused.has(item.spec.name)).length;
   const errors = strategies.filter((item) => item.error).length;
-  const state = automation.data?.kill_state ?? "normal";
+  const state = automation.data?.kill_state;
   const halted = automation.data?.halted;
   const held = positions.data ?? [];
   const net = held.reduce((sum, item) => sum + item.market_value, 0);
@@ -130,8 +130,12 @@ function Vitals() {
         to="/risk"
         label="Risk state"
         value={
-          <Tag large minimal intent={halted ? "danger" : RISK_INTENT[state]}>
-            {halted ? "halted" : state}
+          <Tag
+            large
+            minimal
+            intent={halted ? "danger" : state ? (RISK_INTENT[state] ?? "none") : "none"}
+          >
+            {halted ? "halted" : (state ?? "offline")}
           </Tag>
         }
         note={`drawdown ${percent(automation.data?.book.drawdown)}`}
