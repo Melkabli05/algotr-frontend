@@ -6,18 +6,25 @@ export type GetPath = {
 }[keyof paths];
 
 /** Lightweight invalidation for non-fill order status transitions (new, accepted, canceled, rejected). */
-export const ORDER_LIFECYCLE_PATHS: readonly GetPath[] = ["/orders", "/orders/algo", "/activity"];
+export const ORDER_LIFECYCLE_PATHS: readonly GetPath[] = [
+  "/orders",
+  "/orders/algo",
+  "/orders/iceberg",
+  "/activity",
+];
 
 /** Full portfolio/ledger invalidation for fills and manual order/position mutations. */
 export const TRADING_PATHS: readonly GetPath[] = [
   "/orders",
   "/orders/algo",
+  "/orders/iceberg",
   "/positions",
   "/account",
   "/activity",
   "/ledger/fills",
   "/ledger/realized",
   "/ledger/lots",
+  "/ledger/positions",
   "/risk/summary",
 ];
 
@@ -28,6 +35,7 @@ export const AUTOMATION_PATHS: readonly GetPath[] = [
   "/lifecycle/events",
   "/breakers",
   "/models",
+  "/models/health",
   "/activity",
   "/alerts",
   "/status",
@@ -37,6 +45,7 @@ export const STRATEGY_PATHS: readonly GetPath[] = [
   "/strategies",
   "/strategies/{name}",
   "/strategies/{name}/versions/{version}",
+  "/strategies/schema",
   "/systematic/strategies",
   "/systematic/overview",
   "/lifecycle",
@@ -48,10 +57,23 @@ export const LEDGER_PATHS: readonly GetPath[] = [
   "/ledger/comparison",
   "/ledger/reconciliation",
   "/ledger/status",
+  "/ledger/positions",
   "/ledger/fills",
   "/ledger/realized",
   "/ledger/lots",
   "/positions",
+  "/activity",
+];
+
+export const SCANNER_PATHS: readonly GetPath[] = [
+  "/scanner/status",
+  "/scanner/latest",
+  "/scanner/review",
+  "/scanner/vetoes",
+  "/scanner/crypto",
+  "/scanner/evaluation",
+  "/scanner/shadow",
+  "/intelligence/opportunities/snapshot",
   "/activity",
 ];
 
@@ -60,6 +82,7 @@ export const COMPLIANCE_PATHS: readonly GetPath[] = [
   "/compliance/universe",
   "/compliance/impact",
   "/compliance/audit-report",
+  "/scanner/status",
   "/scanner/latest",
   "/scanner/crypto",
   "/ledger/purification",
@@ -172,4 +195,8 @@ export function invalidateSettings(client: QueryClient): Promise<void> {
 
 export function invalidateIntelligence(client: QueryClient): Promise<void> {
   return invalidatePaths(client, INTELLIGENCE_PATHS);
+}
+
+export function invalidateScanner(client: QueryClient): Promise<void> {
+  return invalidatePaths(client, SCANNER_PATHS);
 }

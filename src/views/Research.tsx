@@ -1,10 +1,14 @@
-import { Button, Callout, HTMLTable, Tab, Tabs, Tag } from "@blueprintjs/core";
+import { Button, Callout, Tab, Tabs } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import type { ColDef } from "ag-grid-community";
+import { useMemo } from "react";
 import { api, detail } from "../api/client";
+import { invalidateScanner } from "../api/invalidation";
+import { useScannerVetoesQuery, useSystematicAgentsQuery } from "../api/queries";
 import type { components } from "../api/schema";
-import { Explained, PanelTitle, Th } from "../components/Explained";
+import { numClass, percentCell, signedPercentCell } from "../components/cells";
 import { Figure } from "../components/Figure";
+import { Grid } from "../components/Grid";
 import {
   DnaCapacityPanel,
   GraveyardPanel,
@@ -15,76 +19,140 @@ import {
   RoleAgentsPanel,
 } from "../components/intelligence/ResearchIntelligencePanels";
 import { Loadable } from "../components/Loadable";
-import { VolatilitySurface } from "../components/volatility/VolatilitySurface";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
 import { day, percent, signedPercent, time } from "../format";
-import { page } from "../glossary";
-import { useFocusedSymbol } from "../shell/commands";
+import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 type Judgement = components["schemas"]["Judgement"];
 type Group = { name: string; verdict: Judgement; note?: string };
+type RuleCandidate = components["schemas"]["FamilyResult"]["candidates"][number];
+type AgentRow = components["schemas"]["AgentsStatus"]["agents"][number];
+type ScannerVariant = components["schemas"]["Evaluation"]["variants"][number];
+type ShadowRow = components["schemas"]["ShadowSummary"];
+type SleeveCriterion = components["schemas"]["Sleeve"]["criteria"][number];
+type VetoHorizon = components["schemas"]["Horizon"];
+type VetoKind = components["schemas"]["Kind"];
 
 const ratio = (value: number | null | undefined, digits = 2) =>
   value == null || !Number.isFinite(value) ? "—" : value.toFixed(digits);
 
-function Passed({ value }: { value: boolean }) {
+function Passed({
+  value,
+  passLabel = "Pass",
+  failLabel = "Fail",
+}: {
+  value: boolean;
+  passLabel?: string;
+  failLabel?: string;
+}) {
   return (
-    <Tag minimal intent={value ? "success" : "danger"}>
-      {value ? "pass" : "fail"}
-    </Tag>
+    <StatusBadge
+      kind="risk"
+      value={value ? "normal" : "critical"}
+      label={value ? passLabel : failLabel}
+      compact
+    />
   );
 }
 
-function Groups({ groups }: { groups: Group[] }) {
+function Groups({
+  groups,
+  ariaLabel = "Judged candidate groups",
+}: {
+  groups: Group[];
+  ariaLabel?: string;
+}) {
+  const dark = useDark();
+  const cols = useMemo<ColDef<Group>[]>(
+    () => [
+      { field: "name", headerName: "Candidate", minWidth: 150 },
+      {
+        headerName: "Median Sharpe",
+        valueGetter: (p) => ratio(p.data?.verdict.reliability.median),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        headerName: "Seeds",
+        valueGetter: (p) =>
+          p.data
+            ? `${ratio(p.data.verdict.reliability.minimum)} to ${ratio(p.data.verdict.reliability.maximum)}`
+            : "—",
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        headerName: "Trend",
+        valueGetter: (p) => ratio(p.data?.verdict.trend_sharpe),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        headerName: "Hold",
+        valueGetter: (p) => ratio(p.data?.verdict.hold_sharpe),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        headerName: "Deflated",
+        valueGetter: (p) => (p.data ? percent(p.data.verdict.deflated_sharpe, 0) : "—"),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        headerName: "Overfit",
+        valueGetter: (p) => (p.data ? percent(p.data.verdict.probability_of_overfitting, 0) : "—"),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        headerName: "Reality p",
+        valueGetter: (p) => ratio(p.data?.verdict.reality_check_p, 3),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        headerName: "Gates",
+        valueGetter: (p) =>
+          p.data
+            ? `${p.data.verdict.gates.filter((g) => g.passed).length}/${p.data.verdict.gates.length}`
+            : "—",
+        cellClass: numClass,
+        type: "rightAligned",
+        tooltipValueGetter: (p) =>
+          p.data?.verdict.gates.map((g) => `${g.passed ? "PASS" : "FAIL"}: ${g.name}`).join("\n"),
+      },
+      {
+        headerName: "Eligible",
+        width: 110,
+        valueGetter: (p) => (p.data?.verdict.eligible ? "Pass" : "Fail"),
+        cellRenderer: (p: { data?: Group }) =>
+          p.data ? <Passed value={p.data.verdict.eligible} /> : null,
+      },
+    ],
+    [],
+  );
+
   return (
-    <HTMLTable compact striped className="table-full">
-      <thead>
-        <tr>
-          <Th>Candidate</Th>
-          <Th>Median Sharpe</Th>
-          <Th>Seeds</Th>
-          <Th>Trend</Th>
-          <Th>Hold</Th>
-          <Th>Deflated</Th>
-          <Th>Overfit</Th>
-          <Th>Reality p</Th>
-          <Th>Gates</Th>
-          <Th>Eligible</Th>
-        </tr>
-      </thead>
-      <tbody className="num">
-        {groups.map(({ name, verdict }) => (
-          <tr key={name}>
-            <td>{name}</td>
-            <td>{ratio(verdict.reliability.median)}</td>
-            <td>
-              {ratio(verdict.reliability.minimum)} to {ratio(verdict.reliability.maximum)}
-            </td>
-            <td>{ratio(verdict.trend_sharpe)}</td>
-            <td>{ratio(verdict.hold_sharpe)}</td>
-            <td>{percent(verdict.deflated_sharpe, 0)}</td>
-            <td>{percent(verdict.probability_of_overfitting, 0)}</td>
-            <td>{ratio(verdict.reality_check_p, 3)}</td>
-            <td
-              title={verdict.gates
-                .map((gate) => `${gate.passed ? "PASS" : "FAIL"}: ${gate.name}`)
-                .join("\n")}
-            >
-              {verdict.gates.filter((gate) => gate.passed).length}/{verdict.gates.length}
-            </td>
-            <td>
-              <Passed value={verdict.eligible} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </HTMLTable>
+    <Grid
+      rows={groups}
+      columns={cols}
+      rowId={(row) => row.name}
+      dark={dark}
+      ariaLabel={ariaLabel}
+    />
   );
 }
 
 function RuleLab() {
+  const dark = useDark();
+  const phone = usePhone();
   const client = useQueryClient();
   const lab = api.useQuery("get", "/systematic/lab");
   const run = api.useMutation("post", "/systematic/lab", {
@@ -93,16 +161,80 @@ function RuleLab() {
       notifySuccess("Rule lab run completed");
     },
   });
+
+  const candidateCols = useMemo<ColDef<RuleCandidate>[]>(
+    () => [
+      { field: "label", headerName: "Variant", minWidth: 140 },
+      {
+        field: "sharpe",
+        headerName: "Sharpe",
+        valueFormatter: (p) => ratio(p.value),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "cagr",
+        headerName: "CAGR",
+        valueFormatter: signedPercentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "max_drawdown",
+        headerName: "Max drawdown",
+        valueFormatter: percentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "t_statistic",
+        headerName: "t",
+        valueFormatter: (p) => ratio(p.value),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "deflated_sharpe",
+        headerName: "Deflated",
+        valueFormatter: (p) => percent(p.value, 0),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "consistency",
+        headerName: "Consistency",
+        valueFormatter: (p) => percent(p.value, 0),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "beats_cash",
+        headerName: "Beats cash",
+        width: 115,
+        cellRenderer: (p: { value?: boolean }) => <Passed value={Boolean(p.value)} />,
+      },
+      {
+        field: "survives",
+        headerName: "Survives",
+        width: 110,
+        cellRenderer: (p: { value?: boolean }) => <Passed value={Boolean(p.value)} />,
+      },
+    ],
+    [],
+  );
+
   return (
     <div className="stack">
       <div className="row">
-        <p className="muted grow">
+        <p className="muted grow m-0">
           Every variant of every rule family, judged on the same history. Each run adds its variants
           to the trial count the deflated Sharpe uses.
         </p>
-        <Button small icon="play" loading={run.isPending} onClick={() => run.mutate({})}>
-          Run lab
-        </Button>
+        {!phone ? (
+          <Button small icon="play" loading={run.isPending} onClick={() => run.mutate({})}>
+            Run lab
+          </Button>
+        ) : null}
       </div>
       {run.isError ? <Callout intent="danger">{detail(run.error)}</Callout> : null}
       <Loadable
@@ -111,63 +243,34 @@ function RuleLab() {
         empty="No rule lab runs yet"
         emptyIcon="lab-test"
         emptyAction={
-          <Button
-            small
-            intent="primary"
-            icon="play"
-            loading={run.isPending}
-            onClick={() => run.mutate({})}
-          >
-            Run lab
-          </Button>
+          !phone ? (
+            <Button
+              small
+              intent="primary"
+              icon="play"
+              loading={run.isPending}
+              onClick={() => run.mutate({})}
+            >
+              Run lab
+            </Button>
+          ) : undefined
         }
       >
         {(lab.data?.families ?? []).map((family) => (
-          <section key={family.family} className="panel stack">
-            <div className="row">
-              <h2 className="panel-title grow">{family.title}</h2>
-              <span className="muted num">
-                {day(family.start)} to {day(family.end)} · {family.trials} variants ·{" "}
-                {family.cumulative_trials} tried in all · overfit{" "}
-                {percent(family.probability_of_overfitting, 0)} · reality p{" "}
-                {ratio(family.reality_check_p, 3)}
-              </span>
-            </div>
-            <HTMLTable compact striped className="table-full">
-              <thead>
-                <tr>
-                  <Th>Variant</Th>
-                  <Th>Sharpe</Th>
-                  <Th>CAGR</Th>
-                  <Th>Max drawdown</Th>
-                  <Th>t</Th>
-                  <Th>Deflated</Th>
-                  <Th>Consistency</Th>
-                  <Th>Beats cash</Th>
-                  <Th>Survives</Th>
-                </tr>
-              </thead>
-              <tbody className="num">
-                {family.candidates.map((row) => (
-                  <tr key={row.label}>
-                    <td>{row.label}</td>
-                    <td>{ratio(row.sharpe)}</td>
-                    <td>{signedPercent(row.cagr, 1)}</td>
-                    <td>{percent(row.max_drawdown, 1)}</td>
-                    <td>{ratio(row.t_statistic)}</td>
-                    <td>{percent(row.deflated_sharpe, 0)}</td>
-                    <td>{percent(row.consistency, 0)}</td>
-                    <td>
-                      <Passed value={row.beats_cash} />
-                    </td>
-                    <td>
-                      <Passed value={row.survives} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
-          </section>
+          <SectionCard
+            key={family.family}
+            title={family.title}
+            subtitle={`${day(family.start)} to ${day(family.end)} · ${family.trials} variants · ${family.cumulative_trials} tried in all · overfit ${percent(family.probability_of_overfitting, 0)} · reality p ${ratio(family.reality_check_p, 3)}`}
+            badge={<StatusBadge kind="dataNature" value="historical" compact />}
+          >
+            <Grid
+              rows={family.candidates}
+              columns={candidateCols}
+              rowId={(row) => row.label}
+              dark={dark}
+              ariaLabel={`${family.title} variants`}
+            />
+          </SectionCard>
         ))}
       </Loadable>
     </div>
@@ -175,71 +278,99 @@ function RuleLab() {
 }
 
 function Agents() {
-  const agents = api.useQuery("get", "/systematic/agents");
+  const dark = useDark();
+  const agents = useSystematicAgentsQuery();
   const status = agents.data?.status;
   const evaluation = agents.data?.evaluation;
+
+  const agentCols = useMemo<ColDef<AgentRow>[]>(
+    () => [
+      {
+        field: "algorithm",
+        headerName: "Agent",
+        valueFormatter: (p) => String(p.value).toUpperCase(),
+        width: 100,
+      },
+      { field: "days", headerName: "Days followed", cellClass: numClass, type: "rightAligned" },
+      {
+        field: "first",
+        headerName: "Since",
+        valueFormatter: (p) => (p.value ? day(String(p.value)) : "—"),
+        cellClass: numClass,
+      },
+      {
+        field: "sharpe",
+        headerName: "Sharpe",
+        valueFormatter: (p) => ratio(p.value),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        headerName: "Ensemble weight",
+        valueGetter: (p) => (p.data ? percent(status?.ensemble?.[p.data.algorithm], 0) : "—"),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "unexplained",
+        headerName: "Unexplained",
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+    ],
+    [status?.ensemble],
+  );
+
   return (
     <div className="stack">
-      <section className="panel stack">
-        <PanelTitle>Agents followed</PanelTitle>
+      <SectionCard
+        title="Agents followed"
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      >
         <Loadable
           query={agents}
           isEmpty={(status?.agents ?? []).length === 0}
           empty="No agents followed yet"
         >
-          <HTMLTable compact striped className="table-full">
-            <thead>
-              <tr>
-                <Th>Agent</Th>
-                <Th>Days followed</Th>
-                <Th>Since</Th>
-                <Th>Sharpe</Th>
-                <Th>Ensemble weight</Th>
-                <Th>Unexplained</Th>
-              </tr>
-            </thead>
-            <tbody className="num">
-              {(status?.agents ?? []).map((agent) => (
-                <tr key={agent.algorithm}>
-                  <td>{agent.algorithm.toUpperCase()}</td>
-                  <td>{agent.days}</td>
-                  <td>{agent.first ? day(agent.first) : "—"}</td>
-                  <td>{ratio(agent.sharpe)}</td>
-                  <td>{percent(status?.ensemble?.[agent.algorithm], 0)}</td>
-                  <td>{agent.unexplained}</td>
-                </tr>
-              ))}
-            </tbody>
-          </HTMLTable>
+          <Grid
+            rows={status?.agents ?? []}
+            columns={agentCols}
+            rowId={(row) => row.algorithm}
+            dark={dark}
+            ariaLabel="Tracked RL agents"
+          />
         </Loadable>
-        <p className="muted">
+        <p className="muted caption m-0">
           Ensemble Sharpe {ratio(status?.ensemble_sharpe)}. Agents place paper orders only once they
           pass every gate for ten days running.
         </p>
-      </section>
-      <section className="panel stack">
-        <div className="row">
-          <h2 className="panel-title grow">Judged by the gates</h2>
-          {evaluation ? (
-            <span className="muted num">
-              {time(evaluation.time)} · {evaluation.retrains} retrains · {evaluation.total_trials}{" "}
-              trials
-            </span>
-          ) : null}
-        </div>
+      </SectionCard>
+
+      <SectionCard
+        title="Judged by the gates"
+        subtitle={
+          evaluation
+            ? `${time(evaluation.time)} · ${evaluation.retrains} retrains · ${evaluation.total_trials} trials`
+            : undefined
+        }
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      >
         <Loadable
           query={agents}
           isEmpty={!evaluation}
           empty="Not judged yet — evaluation runs once sufficient decision history is collected."
         >
-          {evaluation ? <Groups groups={evaluation.groups} /> : null}
+          {evaluation ? (
+            <Groups groups={evaluation.groups} ariaLabel="RL agent gate evaluation" />
+          ) : null}
         </Loadable>
-      </section>
+      </SectionCard>
     </div>
   );
 }
 
 function Finrl() {
+  const phone = usePhone();
   const client = useQueryClient();
   const finrl = api.useQuery("get", "/systematic/lab/finrl");
   const run = api.useMutation("post", "/systematic/lab/finrl", {
@@ -252,19 +383,21 @@ function Finrl() {
   return (
     <div className="stack">
       <div className="row">
-        <p className="muted grow">
+        <p className="muted grow m-0">
           FinRL's agents in their own environment, judged by the same gates. Takes about 15 minutes;
           nothing here changes what the autopilot trades.
         </p>
-        <Button
-          small
-          icon="play"
-          disabled={!finrl.data?.available}
-          loading={run.isPending}
-          onClick={() => run.mutate({})}
-        >
-          Run FinRL
-        </Button>
+        {!phone ? (
+          <Button
+            small
+            icon="play"
+            disabled={!finrl.data?.available}
+            loading={run.isPending}
+            onClick={() => run.mutate({})}
+          >
+            Run FinRL
+          </Button>
+        ) : null}
       </div>
       {run.isError ? <Callout intent="danger">{detail(run.error)}</Callout> : null}
       <Loadable query={finrl} rows={4}>
@@ -273,7 +406,7 @@ function Finrl() {
         ) : null}
         {result ? (
           <>
-            <section className="panel strip">
+            <section className="panel strip" aria-label="FinRL evaluation summary">
               <Figure label="Trials" value={result.total_trials} />
               <Figure
                 label="Tuning, best validation Sharpe"
@@ -288,10 +421,12 @@ function Finrl() {
                   .join(", ")}
               />
             </section>
-            <section className="panel stack">
-              <PanelTitle>Judged by the gates</PanelTitle>
-              <Groups groups={result.groups} />
-            </section>
+            <SectionCard
+              title="Judged by the gates"
+              badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+            >
+              <Groups groups={result.groups} ariaLabel="FinRL gate evaluation" />
+            </SectionCard>
           </>
         ) : null}
       </Loadable>
@@ -299,34 +434,173 @@ function Finrl() {
   );
 }
 
+interface ScannerDisplayRow {
+  id: string;
+  label: string;
+  sharpe: number | null;
+  oosSharpe: number | null;
+  cagr: number | null;
+  maxDrawdown: number | null;
+  turnover: number | null;
+  deflated: number | null;
+  checks: string;
+  checksTitle?: string;
+}
+
 function Scanner() {
+  const dark = useDark();
+  const phone = usePhone();
   const client = useQueryClient();
   const evaluation = api.useQuery("get", "/scanner/evaluation");
   const shadow = api.useQuery("get", "/scanner/shadow");
   const sleeve = api.useQuery("get", "/scanner/sleeve");
   const run = api.useMutation("post", "/scanner/evaluate", {
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["get", "/scanner/evaluation"] });
+      void invalidateScanner(client);
       notifySuccess("Scanner evaluation completed");
     },
   });
   const found = evaluation.data;
   const horizons = shadow.data?.horizons ?? [];
+
+  const variantRows = useMemo<ScannerDisplayRow[]>(() => {
+    if (!found) return [];
+    const rows: ScannerDisplayRow[] = [
+      {
+        id: "benchmark",
+        label: "Benchmark, every listed name",
+        sharpe: found.benchmark.sharpe,
+        oosSharpe: null,
+        cagr: found.benchmark.cagr,
+        maxDrawdown: found.benchmark.max_drawdown,
+        turnover: found.benchmark.turnover,
+        deflated: null,
+        checks: "",
+      },
+      ...(found.variants as ScannerVariant[]).map((row) => ({
+        id: row.label,
+        label: row.label,
+        sharpe: row.metrics.sharpe,
+        oosSharpe: row.out_of_sample?.sharpe ?? null,
+        cagr: row.metrics.cagr,
+        maxDrawdown: row.metrics.max_drawdown,
+        turnover: row.metrics.turnover,
+        deflated: row.deflated_sharpe,
+        checks: `${row.checks.filter((c) => c.passed).length}/${row.checks.length}`,
+        checksTitle: row.checks
+          .map((check) => `${check.passed ? "PASS" : "FAIL"}: ${check.name}`)
+          .join("\n"),
+      })),
+    ];
+    return rows;
+  }, [found]);
+
+  const variantCols = useMemo<ColDef<ScannerDisplayRow>[]>(
+    () => [
+      { field: "label", headerName: "Variant", minWidth: 190 },
+      {
+        field: "sharpe",
+        headerName: "Sharpe",
+        valueFormatter: (p) => ratio(p.value),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "oosSharpe",
+        headerName: "Out of sample",
+        valueFormatter: (p) => (p.value == null ? "" : ratio(p.value)),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "cagr",
+        headerName: "CAGR",
+        valueFormatter: signedPercentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "maxDrawdown",
+        headerName: "Max drawdown",
+        valueFormatter: percentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "turnover",
+        headerName: "Turnover",
+        valueFormatter: (p) => ratio(p.value),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "deflated",
+        headerName: "Deflated",
+        valueFormatter: (p) => (p.value == null ? "" : percent(p.value, 0)),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "checks",
+        headerName: "Checks",
+        cellClass: numClass,
+        tooltipField: "checksTitle",
+      },
+    ],
+    [],
+  );
+
+  const shadowCols = useMemo<ColDef<ShadowRow>[]>(
+    () => [
+      { field: "variant", headerName: "Variant", minWidth: 130 },
+      { field: "scans", headerName: "Scans", cellClass: numClass, type: "rightAligned" },
+      ...horizons.map(
+        (days): ColDef<ShadowRow> => ({
+          headerName: `${days} day`,
+          cellClass: numClass,
+          type: "rightAligned",
+          valueGetter: (p) =>
+            p.data
+              ? `${signedPercent(p.data.mean_excess_spus[String(days)] ?? null)} (${p.data.completed[String(days)] ?? 0})`
+              : "—",
+        }),
+      ),
+    ],
+    [horizons],
+  );
+
+  const sleeveCols = useMemo<ColDef<SleeveCriterion>[]>(
+    () => [
+      { field: "name", headerName: "Criterion", minWidth: 150 },
+      {
+        field: "passed",
+        headerName: "Status",
+        width: 110,
+        cellRenderer: (p: { value?: boolean }) => <Passed value={Boolean(p.value)} />,
+      },
+      { field: "detail", headerName: "Detail", flex: 2, cellClass: "muted" },
+    ],
+    [],
+  );
+
   return (
     <div className="stack">
-      <section className="panel stack">
-        <div className="row">
-          <h2 className="panel-title grow">Variants on history</h2>
-          {found ? (
-            <span className="muted num">
-              {day(found.start)} to {day(found.end)} · {found.symbols} symbols · overfit{" "}
-              {percent(found.probability_of_overfitting, 0)}
-            </span>
-          ) : null}
-          <Button small icon="play" loading={run.isPending} onClick={() => run.mutate({})}>
-            Evaluate
-          </Button>
-        </div>
+      <SectionCard
+        title="Variants on history"
+        subtitle={
+          found
+            ? `${day(found.start)} to ${day(found.end)} · ${found.symbols} symbols · overfit ${percent(found.probability_of_overfitting, 0)}`
+            : undefined
+        }
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        actions={
+          !phone ? (
+            <Button small icon="play" loading={run.isPending} onClick={() => run.mutate({})}>
+              Evaluate
+            </Button>
+          ) : null
+        }
+      >
         {run.isError ? <Callout intent="danger">{detail(run.error)}</Callout> : null}
         <Loadable
           query={evaluation}
@@ -334,6 +608,203 @@ function Scanner() {
           empty="No scanner evaluations yet"
           emptyIcon="lab-test"
           emptyAction={
+            !phone ? (
+              <Button
+                small
+                intent="primary"
+                icon="play"
+                loading={run.isPending}
+                onClick={() => run.mutate({})}
+              >
+                Evaluate
+              </Button>
+            ) : undefined
+          }
+        >
+          <Grid
+            rows={variantRows}
+            columns={variantCols}
+            rowId={(row) => row.id}
+            dark={dark}
+            ariaLabel="Scanner historical variants"
+          />
+        </Loadable>
+        {(found?.notes ?? []).map((note) => (
+          <p key={note} className="muted caption m-0">
+            {note}
+          </p>
+        ))}
+      </SectionCard>
+
+      <div className="settings-grid">
+        <SectionCard
+          title="Shadow picks, mean excess over SPUS"
+          badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        >
+          <Loadable
+            query={shadow}
+            isEmpty={(shadow.data?.summary ?? []).length === 0}
+            empty="No shadow picks yet"
+          >
+            <Grid
+              rows={shadow.data?.summary ?? []}
+              columns={shadowCols}
+              rowId={(row) => row.variant}
+              dark={dark}
+              ariaLabel="Shadow picks excess return"
+            />
+          </Loadable>
+        </SectionCard>
+
+        <SectionCard
+          title={sleeve.data?.variant ? `Sleeve, ${sleeve.data.variant}` : "Sleeve"}
+          badge={sleeve.data ? <Passed value={sleeve.data.passed} /> : null}
+        >
+          <Loadable
+            query={sleeve}
+            isEmpty={(sleeve.data?.criteria ?? []).length === 0}
+            empty="No sleeve criteria reported"
+          >
+            <Grid
+              rows={sleeve.data?.criteria ?? []}
+              columns={sleeveCols}
+              rowId={(row) => row.name}
+              dark={dark}
+              ariaLabel="Sleeve promotion criteria"
+            />
+          </Loadable>
+          <p className="muted num caption m-0">
+            {(sleeve.data?.holdings ?? [])
+              .map((item) => `${item.symbol} ${percent(item.weight, 0)}`)
+              .join(", ")}
+          </p>
+          <p className="muted caption m-0">Mode and share are set in Settings.</p>
+        </SectionCard>
+      </div>
+    </div>
+  );
+}
+
+function NewsVetoStudyPanel() {
+  const dark = useDark();
+  const phone = usePhone();
+  const client = useQueryClient();
+  const vetoes = useScannerVetoesQuery();
+  const run = api.useMutation("post", "/scanner/vetoes", {
+    onSuccess: () => {
+      void invalidateScanner(client);
+      notifySuccess("News veto efficacy study completed");
+    },
+  });
+
+  const study = run.data ?? vetoes.data;
+  const horizonDays = useMemo(() => (study ? study.horizons.map((h) => h.days) : []), [study]);
+
+  const horizonCols = useMemo<ColDef<VetoHorizon>[]>(
+    () => [
+      {
+        field: "days",
+        headerName: "Horizon",
+        valueFormatter: (p) => `${p.value}d`,
+        cellClass: numClass,
+        width: 95,
+      },
+      { field: "sessions", headerName: "Sessions", cellClass: numClass, type: "rightAligned" },
+      { field: "events", headerName: "Events", cellClass: numClass, type: "rightAligned" },
+      {
+        field: "vetoed_return",
+        headerName: "Vetoed return",
+        valueFormatter: signedPercentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "others_return",
+        headerName: "Others return",
+        valueFormatter: signedPercentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "mean_excess",
+        headerName: "Mean excess",
+        valueFormatter: signedPercentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "t_statistic",
+        headerName: "t-stat",
+        valueFormatter: (p) => ratio(p.value),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "share_below",
+        headerName: "Share worse",
+        valueFormatter: (p) => percent(p.value, 0),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+    ],
+    [],
+  );
+
+  const kindCols = useMemo<ColDef<VetoKind>[]>(
+    () => [
+      { field: "kind", headerName: "Veto reason", minWidth: 150 },
+      {
+        field: "events",
+        headerName: "Events",
+        cellClass: numClass,
+        type: "rightAligned",
+        width: 100,
+      },
+      ...horizonDays.map(
+        (d): ColDef<VetoKind> => ({
+          headerName: `${d}d excess`,
+          cellClass: numClass,
+          type: "rightAligned",
+          valueGetter: (p) => {
+            const val = p.data?.excess[String(d)];
+            return val == null ? "—" : signedPercent(val, 2);
+          },
+        }),
+      ),
+    ],
+    [horizonDays],
+  );
+
+  return (
+    <SectionCard
+      title="News veto efficacy study"
+      subtitle={
+        study
+          ? `${day(study.start)} to ${day(study.end)} · ${study.events} veto events across ${study.names} names (persisted study)`
+          : "Tests whether names blocked by the news veto underperformed names it let through"
+      }
+      badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      actions={
+        !phone ? (
+          <Button small icon="play" loading={run.isPending} onClick={() => run.mutate({})}>
+            Run veto study
+          </Button>
+        ) : null
+      }
+    >
+      {run.isError ? (
+        <Callout intent="danger" compact>
+          {detail(run.error)}
+        </Callout>
+      ) : null}
+      <Loadable
+        query={vetoes}
+        rows={3}
+        isEmpty={!study}
+        empty="No veto efficacy study has been run yet."
+        emptyIcon="shield"
+        emptyAction={
+          !phone ? (
             <Button
               small
               intent="primary"
@@ -341,144 +812,38 @@ function Scanner() {
               loading={run.isPending}
               onClick={() => run.mutate({})}
             >
-              Evaluate
+              Run veto study
             </Button>
-          }
-        >
-          <HTMLTable compact striped className="table-full">
-            <thead>
-              <tr>
-                <Th>Variant</Th>
-                <Th>Sharpe</Th>
-                <Th>Out of sample</Th>
-                <Th>CAGR</Th>
-                <Th>Max drawdown</Th>
-                <Th>Turnover</Th>
-                <Th>Deflated</Th>
-                <Th>Checks</Th>
-              </tr>
-            </thead>
-            <tbody className="num">
-              {found ? (
-                <tr className="muted">
-                  <td>Benchmark, every listed name</td>
-                  <td>{ratio(found.benchmark.sharpe)}</td>
-                  <td />
-                  <td>{signedPercent(found.benchmark.cagr, 1)}</td>
-                  <td>{percent(found.benchmark.max_drawdown, 1)}</td>
-                  <td>{ratio(found.benchmark.turnover)}</td>
-                  <td />
-                  <td />
-                </tr>
-              ) : null}
-              {(found?.variants ?? []).map((row) => (
-                <tr key={row.label}>
-                  <td>{row.label}</td>
-                  <td>{ratio(row.metrics.sharpe)}</td>
-                  <td>{ratio(row.out_of_sample?.sharpe)}</td>
-                  <td>{signedPercent(row.metrics.cagr, 1)}</td>
-                  <td>{percent(row.metrics.max_drawdown, 1)}</td>
-                  <td>{ratio(row.metrics.turnover)}</td>
-                  <td>{percent(row.deflated_sharpe, 0)}</td>
-                  <td
-                    title={row.checks
-                      .map((check) => `${check.passed ? "PASS" : "FAIL"}: ${check.name}`)
-                      .join("\n")}
-                  >
-                    {row.checks.filter((check) => check.passed).length}/{row.checks.length}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </HTMLTable>
-        </Loadable>
-        {(found?.notes ?? []).map((note) => (
-          <p key={note} className="muted m-0">
-            {note}
-          </p>
-        ))}
-      </section>
-      <div className="settings-grid">
-        <section className="panel stack">
-          <PanelTitle>Shadow picks, mean excess over SPUS</PanelTitle>
-          <Loadable
-            query={shadow}
-            isEmpty={(shadow.data?.summary ?? []).length === 0}
-            empty="No shadow picks yet"
-          >
-            <HTMLTable compact striped className="table-full">
-              <thead>
-                <tr>
-                  <Th>Variant</Th>
-                  <Th>Scans</Th>
-                  {horizons.map((days) => (
-                    <th key={days}>{days} day</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="num">
-                {(shadow.data?.summary ?? []).map((row) => (
-                  <tr key={row.variant}>
-                    <td>{row.variant}</td>
-                    <td>{row.scans}</td>
-                    {horizons.map((days) => (
-                      <td key={days}>
-                        {signedPercent(row.mean_excess_spus[String(days)] ?? null)}
-                        <span className="muted"> ({row.completed[String(days)] ?? 0})</span>
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
-          </Loadable>
-        </section>
-        <section className="panel stack">
-          <div className="row">
-            <h2 className="panel-title grow">
-              {sleeve.data?.variant ? `Sleeve, ${sleeve.data.variant}` : "Sleeve"}
-            </h2>
-            {sleeve.data ? <Passed value={sleeve.data.passed} /> : null}
+          ) : undefined
+        }
+      >
+        {study ? (
+          <div className="stack-sm">
+            <Grid
+              rows={study.horizons}
+              columns={horizonCols}
+              rowId={(row) => String(row.days)}
+              dark={dark}
+              ariaLabel="News veto efficacy by horizon"
+            />
+            {study.kinds.length > 0 ? (
+              <Grid
+                rows={study.kinds}
+                columns={kindCols}
+                rowId={(row) => row.kind}
+                dark={dark}
+                ariaLabel="News veto efficacy by veto reason"
+              />
+            ) : null}
+            {study.notes.map((note) => (
+              <p key={note} className="muted caption m-0">
+                {note}
+              </p>
+            ))}
           </div>
-          <Loadable
-            query={sleeve}
-            isEmpty={(sleeve.data?.criteria ?? []).length === 0}
-            empty="No sleeve criteria reported"
-          >
-            <HTMLTable compact className="table-full">
-              <tbody>
-                {(sleeve.data?.criteria ?? []).map((item) => (
-                  <tr key={item.name}>
-                    <td>{item.name}</td>
-                    <td>
-                      <Passed value={item.passed} />
-                    </td>
-                    <td className="muted">{item.detail}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
-          </Loadable>
-          <p className="muted num">
-            {(sleeve.data?.holdings ?? [])
-              .map((item) => `${item.symbol} ${percent(item.weight, 0)}`)
-              .join(", ")}
-          </p>
-          <p className="muted">Mode and share are set in Settings.</p>
-        </section>
-      </div>
-    </div>
-  );
-}
-
-function VolatilityLab() {
-  const dark = useDark();
-  const focused = useFocusedSymbol();
-  const [symbol, setSymbol] = useState(focused || "SPUS");
-  return (
-    <div className="stack">
-      <VolatilitySurface symbol={symbol} dark={dark} onSymbolChange={setSymbol} />
-    </div>
+        ) : null}
+      </Loadable>
+    </SectionCard>
   );
 }
 
@@ -499,13 +864,29 @@ export function normalizeResearchTab(raw: string | undefined): ResearchTab {
 }
 
 export function Research() {
+  const phone = usePhone();
   const [storedTab, setTab] = usePref<string>("research-tab", "overview");
   const tab = normalizeResearchTab(storedTab);
   return (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("Research")}>Research</Explained>
-      </h1>
+      <PageHeader
+        title="Research"
+        glossaryKey="Research"
+        subtitle="Research Factory OOS validation, Digital Market Laboratory, Strategy DNA, capacity envelopes, Graveyard, deterministic replay, role agents, and news veto efficacy."
+        breadcrumbs={breadcrumbsForPath("/research")}
+        badges={
+          <>
+            <StatusBadge kind="dataNature" value="historical" label="OOS & vetoes" compact />
+            <StatusBadge kind="dataNature" value="simulated" label="Lab & replay" compact />
+          </>
+        }
+      />
+      {phone ? (
+        <Callout intent="primary" icon="mobile-phone" compact>
+          Mobile view is monitoring-first. Heavy lab evaluations, graveyard archiving, and veto
+          study recomputation require a desktop viewport.
+        </Callout>
+      ) : null}
       <Tabs
         id="research"
         selectedTabId={tab}
@@ -551,12 +932,12 @@ export function Research() {
         <Tab id="graveyard" title="Graveyard" panel={<GraveyardPanel />} />
         <Tab
           id="replay"
-          title="Replay & Markets"
+          title="Replay & Vetoes"
           panel={
             <div className="stack">
               <ReplayPanel />
+              <NewsVetoStudyPanel />
               <Scanner />
-              <VolatilityLab />
             </div>
           }
         />

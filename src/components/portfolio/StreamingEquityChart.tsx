@@ -1,28 +1,33 @@
 import { Button, SegmentedControl } from "@blueprintjs/core";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  Area,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ReferenceDot,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  AreaSeries,
+  ColorType,
+  createChart,
+  createSeriesMarkers,
+  type IChartApi,
+  type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  LineSeries,
+  LineStyle,
+  type SeriesMarker,
+  type SeriesType,
+  type Time,
+  type UTCTimestamp,
+} from "lightweight-charts";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { time as formatTime, money, percent, signedMoney, signedPercent, tone } from "../../format";
 import { themePalette } from "../../shell/palette";
+import { useEffectiveReducedMotion } from "../../shell/prefs";
+import { ChartCard } from "../ChartCard";
 import type { Mark, Point } from "../EquityChart";
+import { StateView } from "../StateView";
+import { StatusBadge } from "../StatusBadge";
 import {
   appendLiveEquityTick,
   buildEquitySeries,
   type EquityMetricMode,
   type EquitySeriesPoint,
-  generateSimulatedEquitySeries,
   type Period,
-  stepSimulatedEquity,
   summarizeEquitySeries,
 } from "./portfolioMetrics";
 
@@ -41,69 +46,17 @@ interface Props {
   height?: number;
 }
 
-interface ChartDatum extends EquitySeriesPoint {
-  benchmarkPnl: number | null;
-  drawdownDisplay: number;
-}
+const toSec = (ms: number): UTCTimestamp => Math.floor(ms / 1000) as UTCTimestamp;
 
-function formatAxisCurrency(value: number, signed = false): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? "−" : signed && value > 0 ? "+" : "";
-  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
-  if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(abs >= 100_000 ? 0 : 1)}k`;
-  return `${sign}$${abs.toFixed(0)}`;
-}
-
-interface TooltipProps {
-  active?: boolean;
-  payload?: { payload?: ChartDatum }[];
-  showBenchmark: boolean;
-  mode: EquityMetricMode;
-}
-
-function EquityTooltip({ active, payload, showBenchmark, mode }: TooltipProps) {
-  const datum = payload?.[0]?.payload;
-  if (!active || !datum) return null;
-  const plTone = tone(datum.pnl);
-  return (
-    <div className="m3-chart-tooltip">
-      <div className="m3-chart-tooltip-time num">{formatTime(datum.time)}</div>
-      <div className="m3-chart-tooltip-row">
-        <span className="muted">Account equity</span>
-        <strong className="num">{money(datum.equity)}</strong>
-      </div>
-      <div className="m3-chart-tooltip-row">
-        <span className="muted">Period P&amp;L</span>
-        <strong className={`num ${plTone !== "flat" ? plTone : ""}`}>
-          {signedMoney(datum.pnl)} ({signedPercent(datum.pnlPct)})
-        </strong>
-      </div>
-      {showBenchmark && datum.benchmark != null && mode !== "drawdown" ? (
-        <div className="m3-chart-tooltip-row">
-          <span className="muted">SPY rebased</span>
-          <span className="num">
-            {mode === "pnl" && datum.benchmarkPnl != null
-              ? signedMoney(datum.benchmarkPnl)
-              : money(datum.benchmark)}
-          </span>
-        </div>
-      ) : null}
-      <div className="m3-chart-tooltip-row">
-        <span className="muted">Drawdown</span>
-        <span className={`num ${datum.drawdownPct < -0.0005 ? "loss" : ""}`}>
-          {percent(datum.drawdownPct, 2)}
-        </span>
-      </div>
-      {datum.mark ? (
-        <div className="m3-chart-tooltip-mark">
-          <span className={datum.mark.side === "buy" ? "gain" : "loss"}>
-            {datum.mark.side === "buy" ? "Buy fill" : "Sell fill"}
-          </span>
-          <span className="num">{datum.mark.text}</span>
-        </div>
-      ) : null}
-    </div>
-  );
+function dedupeSecPoints(points: { time: UTCTimestamp; value: number }[]) {
+  const seen = new Map<number, number>();
+  for (const pt of points) {
+    if (!Number.isFinite(pt.time) || !Number.isFinite(pt.value)) continue;
+    seen.set(pt.time, pt.value);
+  }
+  return [...seen.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([time, value]) => ({ time: time as UTCTimestamp, value }));
 }
 
 export function StreamingEquityChart({
@@ -118,366 +71,390 @@ export function StreamingEquityChart({
   loading = false,
   height = 310,
 }: Props) {
-  const gradientId = useId().replace(/:/g, "");
   const [mode, setMode] = useState<EquityMetricMode>("equity");
   const [showBenchmark, setShowBenchmark] = useState(true);
   const [paused, setPaused] = useState(false);
+  const reducedMotion = useEffectiveReducedMotion();
 
   const hasBackendData = equity.length > 0;
-  const [anchorEquity, setAnchorEquity] = useState<number | null>(() =>
-    liveEquity != null && Number.isFinite(liveEquity) ? liveEquity : null,
-  );
-
-  useEffect(() => {
-    if (hasBackendData) {
-      setAnchorEquity(null);
-      return;
-    }
-    if (liveEquity != null && Number.isFinite(liveEquity)) {
-      setAnchorEquity((prev) => (prev == null ? liveEquity : prev));
-    }
-  }, [hasBackendData, liveEquity]);
-
-  const handlePeriodChange = (nextPeriod: Period) => {
-    if (!hasBackendData && liveEquity != null && Number.isFinite(liveEquity)) {
-      setAnchorEquity(liveEquity);
-    }
-    onPeriodChange(nextPeriod);
-  };
-
   const baseSeries = useMemo(() => {
-    if (hasBackendData) {
-      return buildEquitySeries(equity, benchmark, marks, period);
-    }
-    return generateSimulatedEquitySeries(period, Date.now(), anchorEquity ?? undefined);
-  }, [hasBackendData, equity, benchmark, marks, period, anchorEquity]);
+    if (!hasBackendData) return [];
+    return buildEquitySeries(equity, benchmark, marks, period);
+  }, [hasBackendData, equity, benchmark, marks, period]);
 
   const [series, setSeries] = useState<EquitySeriesPoint[]>(baseSeries);
-  const tickRef = useRef(0);
 
   useEffect(() => {
     setSeries(baseSeries);
-    tickRef.current = 0;
   }, [baseSeries]);
 
-  // Append live mark-to-market equity ticks from WebSocket quotes or shared simulated portfolio stream
   useEffect(() => {
-    if (paused || liveEquity == null || !Number.isFinite(liveEquity)) return;
-    // Wait until simulated baseSeries is anchored to the initial liveEquity to prevent a cliff jump
-    if (!hasBackendData && anchorEquity == null) return;
+    if (paused || !hasBackendData || liveEquity == null || !Number.isFinite(liveEquity)) return;
     setSeries((prev) => {
+      if (prev.length === 0) return prev;
       const last = prev[prev.length - 1];
       if (last && Math.abs(last.equity - liveEquity) < 0.01) return prev;
-      tickRef.current += 1;
-      const nextBench =
-        !hasBackendData && last?.benchmark != null
-          ? stepSimulatedEquity(last.equity, last.benchmark, tickRef.current).benchmark
-          : undefined;
-      return appendLiveEquityTick(prev, liveEquity, Date.now(), period, nextBench);
+      return appendLiveEquityTick(prev, liveEquity, Date.now(), period);
     });
-  }, [paused, hasBackendData, anchorEquity, liveEquity, period]);
-
-  // Standalone fallback ticker only when no external liveEquity stream is supplied
-  useEffect(() => {
-    if (paused || hasBackendData || loading || liveEquity != null) return;
-    const timer = window.setInterval(() => {
-      tickRef.current += 1;
-      const step = tickRef.current;
-      setSeries((prev) => {
-        const last = prev[prev.length - 1];
-        if (!last) return prev;
-        const next = stepSimulatedEquity(last.equity, last.benchmark, step);
-        return appendLiveEquityTick(prev, next.equity, Date.now(), period, next.benchmark);
-      });
-    }, 1500);
-    return () => window.clearInterval(timer);
-  }, [paused, hasBackendData, loading, liveEquity, period]);
+  }, [paused, hasBackendData, liveEquity, period]);
 
   const colors = themePalette(dark);
   const summary = useMemo(() => summarizeEquitySeries(series), [series]);
-
-  const chartData = useMemo<ChartDatum[]>(() => {
-    const startEq = series[0]?.equity ?? 0;
-    return series.map((pt) => ({
-      ...pt,
-      benchmarkPnl: pt.benchmark != null ? Number((pt.benchmark - startEq).toFixed(2)) : null,
-      drawdownDisplay: Number((pt.drawdownPct * 100).toFixed(2)),
-    }));
-  }, [series]);
-
-  // Split gradient offset for PnL mode (gain above 0, loss below 0)
-  const pnlZeroOffset = useMemo(() => {
-    if (chartData.length === 0) return 0.5;
-    let maxVal = -Infinity;
-    let minVal = Infinity;
-    for (const pt of chartData) {
-      if (pt.pnl > maxVal) maxVal = pt.pnl;
-      if (pt.pnl < minVal) minVal = pt.pnl;
-    }
-    if (maxVal <= 0) return 0;
-    if (minVal >= 0) return 1;
-    return maxVal / (maxVal - minVal);
-  }, [chartData]);
-
-  const markDots = useMemo(() => chartData.filter((pt) => pt.mark != null), [chartData]);
-
-  const areaKey = mode === "equity" ? "equity" : mode === "pnl" ? "pnl" : "drawdownDisplay";
-  const areaStroke =
-    mode === "drawdown"
-      ? colors.loss
-      : mode === "pnl"
-        ? summary.pnl >= 0
-          ? colors.gain
-          : colors.loss
-        : colors.accent;
-
-  const streamLabel = paused
-    ? "Stream paused"
-    : hasBackendData
-      ? streamConnected
-        ? "Live stream"
-        : "API snapshot"
-      : "Simulated live stream";
-
-  const isStreamingActive = !paused && (!hasBackendData || streamConnected);
   const plTone = tone(summary.pnl);
   const lastUpdated = series[series.length - 1]?.time;
+  const isLive = hasBackendData && streamConnected && !paused;
+
+  const boxRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const mainSeriesRef = useRef<ISeriesApi<SeriesType, Time> | null>(null);
+  const ddSeriesRef = useRef<ISeriesApi<"Area", Time> | null>(null);
+  const markersPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+
+  useEffect(() => {
+    const element = boxRef.current;
+    if (!element || series.length === 0) return;
+
+    const created = createChart(element, {
+      height,
+      autoSize: true,
+      layout: {
+        background: { type: ColorType.Solid, color: "transparent" },
+        textColor: colors.muted,
+        fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
+        fontSize: 11,
+        attributionLogo: false,
+        panes: {
+          separatorColor: colors.rule,
+          separatorHoverColor: colors.accent,
+          enableResize: true,
+        },
+      },
+      grid: {
+        vertLines: { visible: false },
+        horzLines: { color: colors.rule },
+      },
+      rightPriceScale: { borderColor: colors.rule },
+      timeScale: {
+        borderColor: colors.rule,
+        timeVisible: period === "1D" || period === "1W",
+      },
+      kineticScroll: {
+        mouse: !reducedMotion,
+        touch: !reducedMotion,
+      },
+    });
+    chartRef.current = created;
+
+    const startEq = series[0]?.equity ?? 0;
+    const stroke =
+      mode === "drawdown"
+        ? colors.loss
+        : mode === "pnl"
+          ? summary.pnl >= 0
+            ? colors.gain
+            : colors.loss
+          : colors.accent;
+
+    const main = created.addSeries(AreaSeries, {
+      lineColor: stroke,
+      topColor:
+        mode === "drawdown"
+          ? colors.drawdownTop
+          : mode === "pnl"
+            ? summary.pnl >= 0
+              ? `${colors.gain}44`
+              : `${colors.loss}44`
+            : `${colors.accent}44`,
+      bottomColor:
+        mode === "drawdown"
+          ? colors.drawdownBottom
+          : mode === "pnl"
+            ? `${stroke}06`
+            : `${colors.accent}05`,
+      lineWidth: 2,
+      priceLineVisible: false,
+      priceFormat:
+        mode === "drawdown" ? { type: "percent" } : { type: "price", precision: 2, minMove: 0.01 },
+      title: mode === "equity" ? "Equity" : mode === "pnl" ? "P&L" : "Drawdown",
+    });
+    mainSeriesRef.current = main;
+
+    const mainPoints = dedupeSecPoints(
+      series.map((pt) => ({
+        time: toSec(pt.timestamp),
+        value:
+          mode === "equity"
+            ? pt.equity
+            : mode === "pnl"
+              ? pt.pnl
+              : Number((pt.drawdownPct * 100).toFixed(2)),
+      })),
+    );
+    main.setData(mainPoints);
+
+    if (mode === "equity" && startEq > 0) {
+      main.createPriceLine({
+        price: startEq,
+        color: colors.muted,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: false,
+      });
+    } else if (mode === "pnl" || mode === "drawdown") {
+      main.createPriceLine({
+        price: 0,
+        color: colors.muted,
+        lineWidth: 1,
+        lineStyle: LineStyle.Solid,
+        axisLabelVisible: false,
+      });
+    }
+
+    if (showBenchmark && mode !== "drawdown") {
+      const benchPoints = dedupeSecPoints(
+        series
+          .filter((pt) => pt.benchmark != null)
+          .map((pt) => ({
+            time: toSec(pt.timestamp),
+            value:
+              mode === "pnl"
+                ? Number(((pt.benchmark ?? 0) - startEq).toFixed(2))
+                : (pt.benchmark ?? 0),
+          })),
+      );
+      if (benchPoints.length > 0) {
+        const spy = created.addSeries(LineSeries, {
+          color: colors.muted,
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          title: "SPY",
+        });
+        spy.setData(benchPoints);
+      }
+    }
+
+    if (mode === "equity") {
+      const dd = created.addSeries(
+        AreaSeries,
+        {
+          lineColor: colors.loss,
+          topColor: colors.drawdownTop,
+          bottomColor: colors.drawdownBottom,
+          lineWidth: 1,
+          priceLineVisible: false,
+          priceFormat: { type: "percent" },
+          title: "Drawdown",
+        },
+        1,
+      );
+      dd.setData(
+        dedupeSecPoints(
+          series.map((pt) => ({
+            time: toSec(pt.timestamp),
+            value: Number((pt.drawdownPct * 100).toFixed(2)),
+          })),
+        ),
+      );
+      ddSeriesRef.current = dd;
+      created.panes()[1]?.setHeight(68);
+
+      const markItems: SeriesMarker<Time>[] = series
+        .filter((pt) => pt.mark != null)
+        .map((pt) => ({
+          time: toSec(pt.timestamp),
+          position: pt.mark?.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
+          shape: pt.mark?.side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
+          color: pt.mark?.side === "buy" ? colors.gain : colors.loss,
+          text: pt.mark?.text ?? "",
+        }))
+        .sort((a, b) => a.time - b.time);
+      if (markItems.length > 0) {
+        markersPluginRef.current = createSeriesMarkers(main, markItems);
+      }
+    }
+
+    created.timeScale().fitContent();
+
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth > 0 && element.clientHeight > 0) {
+        created.resize(element.clientWidth, element.clientHeight);
+      }
+    });
+    observer.observe(element);
+
+    return () => {
+      observer.disconnect();
+      markersPluginRef.current?.detach();
+      markersPluginRef.current = null;
+      mainSeriesRef.current = null;
+      ddSeriesRef.current = null;
+      created.remove();
+      chartRef.current = null;
+    };
+  }, [series, mode, showBenchmark, period, height, reducedMotion, colors, summary.pnl]);
+
+  const controls = (
+    <>
+      <SegmentedControl
+        small
+        aria-label="Equity chart metric"
+        options={[
+          { label: "Equity", value: "equity" },
+          { label: "P&L", value: "pnl" },
+          { label: "Drawdown", value: "drawdown" },
+        ]}
+        value={mode}
+        onValueChange={(value) => setMode(value as EquityMetricMode)}
+      />
+      <SegmentedControl
+        small
+        aria-label="Equity timeframe"
+        options={PERIODS.map((value) => ({ label: value === "1A" ? "1Y" : value, value }))}
+        value={period}
+        onValueChange={(value) => onPeriodChange(value as Period)}
+      />
+      {mode !== "drawdown" ? (
+        <Button
+          small
+          className="m3-filter-chip"
+          outlined={!showBenchmark}
+          active={showBenchmark}
+          icon={showBenchmark ? "tick" : undefined}
+          onClick={() => setShowBenchmark((prev) => !prev)}
+          aria-pressed={showBenchmark}
+        >
+          SPY
+        </Button>
+      ) : null}
+      {hasBackendData ? (
+        <Button
+          small
+          outlined
+          icon={paused ? "play" : "pause"}
+          onClick={() => setPaused((prev) => !prev)}
+          aria-label={paused ? "Resume live stream" : "Pause live stream"}
+        >
+          {paused ? "Resume" : "Pause"}
+        </Button>
+      ) : null}
+    </>
+  );
+
+  const legend =
+    series.length > 0 ? (
+      <>
+        <span className="chart-legend-item">
+          <span
+            className="chart-swatch"
+            style={{
+              background:
+                mode === "drawdown"
+                  ? colors.loss
+                  : mode === "pnl"
+                    ? summary.pnl >= 0
+                      ? colors.gain
+                      : colors.loss
+                    : colors.accent,
+            }}
+          />
+          {mode === "equity"
+            ? "Account equity"
+            : mode === "pnl"
+              ? "Cumulative P&L"
+              : "Drawdown from peak"}
+        </span>
+        {showBenchmark && mode !== "drawdown" ? (
+          <span className="chart-legend-item">
+            <span
+              className="chart-swatch chart-swatch-dashed"
+              style={{ borderColor: colors.muted }}
+            />
+            SPY rebased
+          </span>
+        ) : null}
+        {mode === "equity" && marks.length > 0 ? (
+          <span className="chart-legend-item">
+            <span className="chart-swatch-dot" style={{ background: colors.gain }} />
+            Buy /
+            <span className="chart-swatch-dot" style={{ background: colors.loss }} />
+            Sell fills
+          </span>
+        ) : null}
+      </>
+    ) : undefined;
 
   return (
-    <section className="panel" aria-labelledby="equity-title" data-testid="streaming-equity-panel">
-      <div className="chart-panel-head">
-        <div className="chart-panel-title-block">
-          <div className="chart-panel-title-row">
-            <h2 className="panel-title m-0" id="equity-title">
-              Streaming equity curve
-            </h2>
-            <span className="stream-status-text" data-testid="equity-stream-status">
-              <span
-                className={`dot ${isStreamingActive ? "dot-ok" : "dot-warn"}`}
-                aria-hidden="true"
-              />
-              {streamLabel}
-            </span>
-          </div>
-          <div className="chart-kpi-inline">
-            <span className="chart-kpi-primary num" data-testid="equity-current-value">
-              {money(summary.current)}
-            </span>
-            <span className={`num ${plTone !== "flat" ? plTone : "muted"}`}>
-              {signedMoney(summary.pnl)} ({signedPercent(summary.pnlPct)})
-            </span>
-            <span className="muted" aria-hidden="true">
-              ·
-            </span>
-            <span className="muted">
-              Max DD <span className="num loss">{percent(summary.maxDrawdownPct, 2)}</span>
-            </span>
-            {showBenchmark && summary.alphaPct != null && mode !== "drawdown" ? (
-              <>
-                <span className="muted" aria-hidden="true">
-                  ·
-                </span>
-                <span className="muted">
-                  vs SPY{" "}
-                  <span
-                    className={`num ${tone(summary.alphaPct) !== "flat" ? tone(summary.alphaPct) : ""}`}
-                  >
-                    {signedPercent(summary.alphaPct)}
+    <ChartCard
+      id="equity-curve"
+      title="Equity curve"
+      dataNature={isLive ? "live" : "historical"}
+      asOf={lastUpdated ? formatTime(lastUpdated) : undefined}
+      controls={controls}
+      legend={legend}
+      footer={
+        series.length > 0 ? (
+          <StatusBadge
+            kind="connectivity"
+            value={isLive ? "connected" : paused ? "degraded" : "ok"}
+            label={isLive ? "Live mark-to-market" : paused ? "Live paused" : "Historical snapshot"}
+            compact
+          />
+        ) : undefined
+      }
+    >
+      <div data-testid="streaming-equity-panel">
+        {loading && !hasBackendData ? (
+          <StateView state="loading" rows={4} title="Loading equity history" />
+        ) : !hasBackendData ? (
+          <StateView
+            state="empty"
+            icon="timeline-line-chart"
+            title="No historical equity data"
+            message="No portfolio equity history returned for this period."
+          />
+        ) : (
+          <>
+            <div className="chart-kpi-inline" style={{ marginBottom: 8 }}>
+              <span className="chart-kpi-primary num" data-testid="equity-current-value">
+                {money(summary.current)}
+              </span>
+              <span className={`num ${plTone !== "flat" ? plTone : "muted"}`}>
+                {signedMoney(summary.pnl)} ({signedPercent(summary.pnlPct)})
+              </span>
+              <span className="muted" aria-hidden="true">
+                ·
+              </span>
+              <span className="muted">
+                Max DD <span className="num loss">{percent(summary.maxDrawdownPct, 2)}</span>
+              </span>
+              {showBenchmark && summary.alphaPct != null && mode !== "drawdown" ? (
+                <>
+                  <span className="muted" aria-hidden="true">
+                    ·
                   </span>
-                </span>
-              </>
-            ) : null}
-          </div>
-        </div>
-        <div className="chart-panel-controls">
-          <SegmentedControl
-            small
-            aria-label="Equity chart metric"
-            options={[
-              { label: "Equity", value: "equity" },
-              { label: "P&L", value: "pnl" },
-              { label: "Drawdown", value: "drawdown" },
-            ]}
-            value={mode}
-            onValueChange={(value) => setMode(value as EquityMetricMode)}
-          />
-          <SegmentedControl
-            small
-            aria-label="Equity timeframe"
-            options={PERIODS.map((value) => ({ label: value === "1A" ? "1Y" : value, value }))}
-            value={period}
-            onValueChange={(value) => handlePeriodChange(value as Period)}
-          />
-          {mode !== "drawdown" ? (
-            <Button
-              small
-              className="m3-filter-chip"
-              outlined={!showBenchmark}
-              active={showBenchmark}
-              icon={showBenchmark ? "tick" : undefined}
-              onClick={() => setShowBenchmark((prev) => !prev)}
-              aria-pressed={showBenchmark}
-            >
-              SPY
-            </Button>
-          ) : null}
-          <Button
-            small
-            outlined
-            icon={paused ? "play" : "pause"}
-            onClick={() => setPaused((prev) => !prev)}
-            aria-label={paused ? "Resume live stream" : "Pause live stream"}
-          >
-            {paused ? "Resume" : "Pause"}
-          </Button>
-        </div>
+                  <span className="muted">
+                    vs SPY{" "}
+                    <span
+                      className={`num ${tone(summary.alphaPct) !== "flat" ? tone(summary.alphaPct) : ""}`}
+                    >
+                      {signedPercent(summary.alphaPct)}
+                    </span>
+                  </span>
+                </>
+              ) : null}
+            </div>
+            <div
+              ref={boxRef}
+              style={{ height, width: "100%" }}
+              role="img"
+              aria-label={`Equity curve (${mode}, ${period})`}
+              data-testid="streaming-equity-chart"
+            />
+          </>
+        )}
       </div>
-
-      <div className="recharts-stage" style={{ height }} data-testid="streaming-equity-chart">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={chartData} margin={{ top: 10, right: 12, left: 4, bottom: 2 }}>
-            <defs>
-              <linearGradient id={`eq-fill-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={colors.accent} stopOpacity={dark ? 0.28 : 0.22} />
-                <stop offset="100%" stopColor={colors.accent} stopOpacity={0.01} />
-              </linearGradient>
-              <linearGradient id={`pnl-fill-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={colors.gain} stopOpacity={dark ? 0.3 : 0.22} />
-                <stop
-                  offset={`${pnlZeroOffset * 100}%`}
-                  stopColor={colors.gain}
-                  stopOpacity={0.03}
-                />
-                <stop
-                  offset={`${pnlZeroOffset * 100}%`}
-                  stopColor={colors.loss}
-                  stopOpacity={0.04}
-                />
-                <stop offset="100%" stopColor={colors.loss} stopOpacity={dark ? 0.32 : 0.24} />
-              </linearGradient>
-              <linearGradient id={`dd-fill-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={colors.loss} stopOpacity={0.05} />
-                <stop offset="100%" stopColor={colors.loss} stopOpacity={dark ? 0.34 : 0.24} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid
-              vertical={false}
-              stroke={colors.rule}
-              strokeOpacity={dark ? 0.45 : 0.65}
-              strokeDasharray="3 3"
-            />
-            <XAxis
-              dataKey="label"
-              tick={{ fill: colors.muted, fontSize: 11, fontFamily: "IBM Plex Mono, monospace" }}
-              axisLine={{ stroke: colors.rule }}
-              tickLine={false}
-              minTickGap={34}
-            />
-            <YAxis
-              orientation="right"
-              width={66}
-              domain={mode === "drawdown" ? ["dataMin - 0.5", 0] : ["auto", "auto"]}
-              tick={{ fill: colors.muted, fontSize: 11, fontFamily: "IBM Plex Mono, monospace" }}
-              axisLine={false}
-              tickLine={false}
-              tickFormatter={(value: number) =>
-                mode === "drawdown"
-                  ? `${value.toFixed(1)}%`
-                  : formatAxisCurrency(value, mode === "pnl")
-              }
-            />
-            <Tooltip
-              content={<EquityTooltip showBenchmark={showBenchmark} mode={mode} />}
-              cursor={{ stroke: colors.muted, strokeWidth: 1, strokeDasharray: "3 3" }}
-            />
-            {mode === "equity" && summary.start > 0 ? (
-              <ReferenceLine
-                y={summary.start}
-                stroke={colors.muted}
-                strokeOpacity={0.55}
-                strokeDasharray="4 4"
-              />
-            ) : null}
-            {mode === "pnl" || mode === "drawdown" ? (
-              <ReferenceLine y={0} stroke={colors.muted} strokeOpacity={0.75} />
-            ) : null}
-            <Area
-              type="monotone"
-              dataKey={areaKey}
-              stroke={areaStroke}
-              strokeWidth={2}
-              fill={
-                mode === "equity"
-                  ? `url(#eq-fill-${gradientId})`
-                  : mode === "pnl"
-                    ? `url(#pnl-fill-${gradientId})`
-                    : `url(#dd-fill-${gradientId})`
-              }
-              isAnimationActive={false}
-              dot={false}
-              activeDot={{ r: 4, strokeWidth: 2, stroke: colors.panel, fill: areaStroke }}
-            />
-            {showBenchmark && mode !== "drawdown" ? (
-              <Line
-                type="monotone"
-                dataKey={mode === "pnl" ? "benchmarkPnl" : "benchmark"}
-                stroke={colors.muted}
-                strokeWidth={1.5}
-                strokeDasharray="5 4"
-                dot={false}
-                isAnimationActive={false}
-                connectNulls
-              />
-            ) : null}
-            {mode === "equity"
-              ? markDots.map((pt) => (
-                  <ReferenceDot
-                    key={`${pt.timestamp}-${pt.mark?.side}`}
-                    x={pt.label}
-                    y={pt.equity}
-                    r={4}
-                    fill={pt.mark?.side === "buy" ? colors.gain : colors.loss}
-                    stroke={colors.panel}
-                    strokeWidth={1.5}
-                  />
-                ))
-              : null}
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
-
-      <div className="chart-panel-foot">
-        <div className="chart-legend">
-          <span className="chart-legend-item">
-            <span className="chart-swatch" style={{ background: areaStroke }} />
-            {mode === "equity"
-              ? "Account equity"
-              : mode === "pnl"
-                ? "Cumulative P&L"
-                : "Drawdown from peak"}
-          </span>
-          {showBenchmark && mode !== "drawdown" ? (
-            <span className="chart-legend-item">
-              <span
-                className="chart-swatch chart-swatch-dashed"
-                style={{ borderColor: colors.muted }}
-              />
-              SPY rebased
-            </span>
-          ) : null}
-          {mode === "equity" && markDots.length > 0 ? (
-            <span className="chart-legend-item">
-              <span className="chart-swatch-dot" style={{ background: colors.gain }} />
-              Buy /
-              <span className="chart-swatch-dot" style={{ background: colors.loss }} />
-              Sell fills
-            </span>
-          ) : null}
-        </div>
-        <span className="muted num">
-          {lastUpdated ? `Updated ${formatTime(lastUpdated)}` : "Awaiting ticks"}
-        </span>
-      </div>
-    </section>
+    </ChartCard>
   );
 }

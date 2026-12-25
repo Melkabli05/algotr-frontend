@@ -1,17 +1,36 @@
-import { type HotkeyConfig, NonIdealState, Spinner, useHotkeys } from "@blueprintjs/core";
+import { Button, type HotkeyConfig, useHotkeys } from "@blueprintjs/core";
 import {
-  type Chart,
-  type DataLoaderSubscribeBarParams,
-  dispose,
-  type Indicator,
-  init,
-  type KLineData,
-  type OverlayCreate,
-  type Period,
-} from "klinecharts";
+  AreaSeries,
+  BarSeries,
+  CandlestickSeries,
+  createChart,
+  createSeriesMarkers,
+  HistogramSeries,
+  type IChartApi,
+  type IPriceLine,
+  type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  LineSeries,
+  LineStyle,
+  type SeriesType,
+  type Time,
+} from "lightweight-charts";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffectiveReducedMotion } from "../shell/prefs";
 import { stream } from "../stream/store";
-import { CANDLE_PANE, MAIN_NAMES } from "./chart/catalog";
+import {
+  computeBOLL,
+  computeEMA,
+  computeMA,
+  computeMACD,
+  computeRSI,
+  computeSMA,
+  computeVOL,
+  dedupeOhlcBars,
+  INDICATOR_MAP,
+  MAIN_NAMES,
+  toUtcSeconds,
+} from "./chart/catalog";
 import { DrawingBar } from "./chart/DrawingBar";
 import { IndicatorSearch } from "./chart/IndicatorSearch";
 import { IndicatorSettings } from "./chart/IndicatorSettings";
@@ -24,11 +43,12 @@ import {
   saveLayout,
 } from "./chart/layout";
 import { MarkerCard } from "./chart/MarkerCard";
-import { type Hover, type Marker, placeMarkers, registerMarkers } from "./chart/markers";
-import { RULE_LINES, RULE_NAMES, RULE_PANE, registerRule, WEIGHT } from "./chart/rule";
+import { findMarkerAtTime, type Hover, type Marker, toSeriesMarkers } from "./chart/markers";
+import { extractRuleSeries } from "./chart/rule";
 import { type SourceControl, TopBar } from "./chart/TopBar";
-import { chartStyles, palette } from "./chart/theme";
-import { applyTrade, mergeBar } from "./liveBars";
+import { legend, lightweightChartOptions, palette, toPriceScaleMode } from "./chart/theme";
+import { applyTrade, mergeBar, type OhlcBar } from "./liveBars";
+import { StateView } from "./StateView";
 
 export interface Candle {
   time: string;
@@ -40,47 +60,6 @@ export interface Candle {
   extra?: Record<string, number | null>;
 }
 
-const DRAWINGS = "drawing";
-const MIN_BAR_SPACE = 0.3;
-const PRICE_AXIS = 90;
-const DEFAULT_BAR_SPACE = 8;
-
-function fitView(chart: Chart, count: number): void {
-  const room = (chart.getSize()?.width ?? 0) - PRICE_AXIS;
-  const space = count > 0 && room > 0 ? Math.max(room / count, MIN_BAR_SPACE) : DEFAULT_BAR_SPACE;
-  chart.setBarSpace(Math.min(space, DEFAULT_BAR_SPACE));
-  chart.scrollToRealTime();
-}
-const DAY: Period = { type: "day", span: 1 };
-
-const PERIODS: Record<string, Period> = {
-  "1Min": { type: "minute", span: 1 },
-  "5Min": { type: "minute", span: 5 },
-  "15Min": { type: "minute", span: 15 },
-  "1Hour": { type: "hour", span: 1 },
-  "1Day": DAY,
-};
-
-function precision(price: number | undefined) {
-  if (price == null || price >= 10) return 2;
-  return price >= 1 ? 3 : 5;
-}
-
-function toKLine(bar: Candle): KLineData {
-  const found: KLineData = {
-    timestamp: new Date(bar.time).getTime(),
-    open: bar.open,
-    high: bar.high,
-    low: bar.low,
-    close: bar.close,
-    volume: bar.volume,
-  };
-  for (const [name, value] of Object.entries(bar.extra ?? {})) {
-    if (value != null) found[name] = value;
-  }
-  return found;
-}
-
 export interface Rule {
   lines: string[];
   values: string[];
@@ -90,6 +69,36 @@ export interface Focus {
   time: number;
   until: number | null;
   n: number;
+}
+
+function precision(price: number | undefined): number {
+  if (price == null || price >= 10) return 2;
+  return price >= 1 ? 3 : 5;
+}
+
+function toOhlcBar(bar: Candle): OhlcBar {
+  return {
+    timestamp: new Date(bar.time).getTime(),
+    open: bar.open,
+    high: bar.high,
+    low: bar.low,
+    close: bar.close,
+    volume: bar.volume,
+  };
+}
+
+function toSeriesDatum(bar: OhlcBar, chartType: string) {
+  const t = toUtcSeconds(bar.timestamp);
+  if (chartType === "area") {
+    return { time: t, value: bar.close };
+  }
+  return {
+    time: t,
+    open: bar.open,
+    high: bar.high,
+    low: bar.low,
+    close: bar.close,
+  };
 }
 
 export function PriceChart({
@@ -107,6 +116,7 @@ export function PriceChart({
   rule,
   source,
   focus,
+  height: heightOverride,
 }: {
   bars: Candle[];
   symbol: string;
@@ -122,357 +132,676 @@ export function PriceChart({
   rule: Rule | null;
   source?: SourceControl;
   focus: Focus | null;
+  height?: number;
 }) {
   const frozen = rule != null;
+  const reducedMotion = useEffectiveReducedMotion();
   const wrap = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const [chart, setChart] = useState<Chart | null>(null);
+  const [chart, setChart] = useState<IChartApi | null>(null);
+  const [mainSeries, setMainSeries] = useState<ISeriesApi<SeriesType, Time> | null>(null);
   const [layout, setLayout] = useState<Layout>(loadLayout);
-  const [digits, setDigits] = useState(2);
   const [tool, setTool] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
-  const [count, setCount] = useState(0);
+  const [drawings, setDrawings] = useState<Drawing[]>(() => loadDrawings(symbol));
+  const [hiddenIndicators, setHiddenIndicators] = useState<Set<string>>(() => new Set());
   const [searching, setSearching] = useState(false);
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [hover, setHover] = useState<Hover | null>(null);
-  const loaded = useRef<{ symbol: string; timeframe: string; key: string; data: KLineData[] }>({
+  const [hoveredTimeSec, setHoveredTimeSec] = useState<number | null>(null);
+
+  const mainSeriesRef = useRef<ISeriesApi<SeriesType, Time> | null>(null);
+  const volHistRef = useRef<ISeriesApi<"Histogram", Time> | null>(null);
+  const extraSeriesRef = useRef<ISeriesApi<SeriesType, Time>[]>([]);
+  const markersPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const priceLinesRef = useRef<IPriceLine[]>([]);
+  const loadedRef = useRef<{
+    symbol: string;
+    timeframe: string;
+    key: string;
+    type: string;
+    data: OhlcBar[];
+  }>({
     symbol: "",
     timeframe: "",
     key: "",
+    type: "",
     data: [],
   });
-  const feed = useRef<((bar: KLineData) => void) | null>(null);
-  const last = useRef<KLineData | null>(null);
-  const frame = useRef<number | null>(null);
-  const drawing = useRef<string | null>(null);
-  const selected = useRef<string | null>(null);
-  const restoring = useRef(false);
-  const current = useRef({ symbol, hidden });
-  current.current = { symbol, hidden };
+  const lastRef = useRef<OhlcBar | null>(null);
+  const frameRef = useRef<number | null>(null);
+
+  const ohlcBars = useMemo(() => dedupeOhlcBars(bars.map(toOhlcBar)), [bars]);
+  const digits = useMemo(() => precision(ohlcBars.at(-1)?.close), [ohlcBars]);
+  const colours = useMemo(() => palette(dark, layout.colours), [dark, layout.colours]);
+  const timezone: "UTC" | "America/New_York" =
+    frozen || symbol.includes("/") ? "UTC" : "America/New_York";
+
+  // Keep refs fresh for event callbacks without recreating chart instance
+  const ohlcRef = useRef<OhlcBar[]>(ohlcBars);
+  ohlcRef.current = ohlcBars;
+  const markersRef = useRef<Marker[]>(markers);
+  markersRef.current = markers;
+  const toolRef = useRef<string | null>(tool);
+  toolRef.current = tool;
+  const magnetRef = useRef<boolean>(layout.magnet);
+  magnetRef.current = layout.magnet;
+  const symbolRef = useRef<string>(symbol);
+  symbolRef.current = symbol;
+  const digitsRef = useRef<number>(digits);
+  digitsRef.current = digits;
 
   useEffect(() => saveLayout(layout), [layout]);
 
-  const persist = useCallback(
-    (skip?: string) => {
-      if (restoring.current || !chart) return;
-      const found: Drawing[] = chart
-        .getOverlays({ groupId: DRAWINGS })
-        .filter((item) => item.id !== skip && item.id !== drawing.current)
-        .map((item) => ({
-          name: item.name,
-          lock: item.lock,
-          points: item.points.flatMap((point) =>
-            point.timestamp != null && point.value != null
-              ? [{ timestamp: point.timestamp, value: point.value }]
-              : [],
-          ),
-        }));
-      saveDrawings(current.current.symbol, found);
-      setCount(found.length);
-    },
-    [chart],
-  );
+  useEffect(() => {
+    setDrawings(loadDrawings(symbol));
+    setTool(null);
+  }, [symbol]);
 
-  const watchers = useMemo<Partial<OverlayCreate>>(
-    () => ({
-      onDrawEnd: () => {
-        drawing.current = null;
-        setTool(null);
-        persist();
-      },
-      onPressedMoveEnd: () => persist(),
-      onRemoved: ({ overlay }) => persist(overlay.id),
-      onSelected: ({ overlay }) => {
-        selected.current = overlay.id;
-      },
-      onDeselected: () => {
-        selected.current = null;
-      },
-    }),
-    [persist],
+  const initialOptionsRef = useRef(
+    lightweightChartOptions(dark, layout.colours, layout.scale, timezone, reducedMotion),
   );
 
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    registerMarkers();
-    registerRule();
-    const created = init(element, {
-      locale: "en-US",
-      layout: { barSpaceLimit: { min: MIN_BAR_SPACE, max: 50 } },
-    });
-    if (!created) return;
-    created.setDataLoader({
-      getBars: ({ type, symbol: wanted, period, callback }) => {
-        const now = loaded.current;
-        const same =
-          wanted.ticker === now.symbol &&
-          PERIODS[now.timeframe]?.type === period.type &&
-          PERIODS[now.timeframe]?.span === period.span;
-        callback(type === "init" && same ? [...now.data] : [], false);
-      },
-      subscribeBar: ({ callback }: DataLoaderSubscribeBarParams) => {
-        feed.current = callback;
-      },
-      unsubscribeBar: () => {
-        feed.current = null;
-      },
-    });
-    created.subscribeAction("onIndicatorTooltipFeatureClick", (data) => {
-      const { feature, indicator } = data as { feature: { id: string }; indicator?: Indicator };
-      if (!indicator) return;
-      if (feature.id === "visible") {
-        created.overrideIndicator({
-          name: indicator.name,
-          paneId: indicator.paneId,
-          visible: !indicator.visible,
-        });
-      } else if (feature.id === "settings") {
-        setSettingsFor(indicator.name);
-      } else if (feature.id === "remove") {
-        setLayout((now) => ({
-          ...now,
-          indicators: now.indicators.filter((name) => name !== indicator.name),
-        }));
+    const created = createChart(element, initialOptionsRef.current);
+    setChart(created);
+
+    const handleCrosshair = (param: { time?: Time; point?: { x: number; y: number } }) => {
+      if (typeof param.time === "number") {
+        setHoveredTimeSec(param.time);
+        if (param.point) {
+          const found = findMarkerAtTime(markersRef.current, param.time);
+          if (found && box.current) {
+            const rect = box.current.getBoundingClientRect();
+            setHover({
+              marker: found,
+              x: rect.left + window.scrollX + param.point.x,
+              y: rect.top + window.scrollY + param.point.y,
+            });
+            return;
+          }
+        }
+      } else {
+        setHoveredTimeSec(null);
+      }
+      setHover(null);
+    };
+
+    const handleClick = (param: { time?: Time; point?: { x: number; y: number } }) => {
+      if (toolRef.current !== "priceLine" || !param.point || !mainSeriesRef.current) return;
+      const rawPrice = mainSeriesRef.current.coordinateToPrice(param.point.y);
+      if (rawPrice == null || !Number.isFinite(rawPrice)) return;
+      let price = Number(rawPrice);
+      if (magnetRef.current && typeof param.time === "number") {
+        const bar = ohlcRef.current.find((b) => toUtcSeconds(b.timestamp) === param.time);
+        if (bar) {
+          const candidates = [bar.open, bar.high, bar.low, bar.close];
+          price = candidates.reduce((best, c) =>
+            Math.abs(c - price) < Math.abs(best - price) ? c : best,
+          );
+        }
+      }
+      const nextDrawing: Drawing = {
+        name: "priceLine",
+        points: [{ timestamp: Date.now(), value: Number(price.toFixed(digitsRef.current)) }],
+      };
+      setDrawings((prev) => {
+        const updated = [...prev, nextDrawing];
+        saveDrawings(symbolRef.current, updated);
+        return updated;
+      });
+      setHidden(false);
+      setTool(null);
+    };
+
+    created.subscribeCrosshairMove(handleCrosshair);
+    created.subscribeClick(handleClick);
+
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth > 0 && element.clientHeight > 0) {
+        created.resize(element.clientWidth, element.clientHeight);
       }
     });
-    setChart(created);
-    const observer = new ResizeObserver(() => created.resize());
     observer.observe(element);
+
     return () => {
       observer.disconnect();
-      feed.current = null;
+      created.unsubscribeCrosshairMove(handleCrosshair);
+      created.unsubscribeClick(handleClick);
+      markersPluginRef.current?.detach();
+      markersPluginRef.current = null;
+      mainSeriesRef.current = null;
+      setMainSeries(null);
+      volHistRef.current = null;
+      extraSeriesRef.current = [];
+      priceLinesRef.current = [];
+      created.remove();
       setChart(null);
-      dispose(element);
     };
   }, []);
 
-  useEffect(() => {
-    chart?.setStyles(chartStyles(dark, layout.type, layout.colours, digits));
-  }, [chart, dark, layout.type, layout.colours, digits]);
-
-  useEffect(() => {
-    chart?.overrideYAxis({ paneId: CANDLE_PANE, name: layout.scale });
-  }, [chart, layout.scale]);
-
-  const restore = useCallback(() => {
-    if (!chart) return;
-    restoring.current = true;
-    chart.removeOverlay({ groupId: DRAWINGS });
-    drawing.current = null;
-    let made = 0;
-    for (const item of loadDrawings(current.current.symbol)) {
-      const id = chart.createOverlay({
-        name: item.name,
-        groupId: DRAWINGS,
-        points: item.points,
-        lock: item.lock,
-        visible: !current.current.hidden,
-        ...watchers,
-      });
-      if (id) made += 1;
-    }
-    restoring.current = false;
-    setTool(null);
-    setCount(made);
-  }, [chart, watchers]);
-
+  // Apply chart options (theme, scale, timezone, reduced motion) cleanly without teardown
   useEffect(() => {
     if (!chart) return;
-    const data = bars.map(toKLine).sort((a, b) => a.timestamp - b.timestamp);
-    const now = loaded.current;
-    const same = now.symbol === symbol && now.timeframe === timeframe && now.key === dataKey;
-    if (same && now.data.length > 0) {
-      const tail = data.at(-1);
-      const merged = tail ? mergeBar(last.current, tail) : null;
+    chart.applyOptions(
+      lightweightChartOptions(dark, layout.colours, layout.scale, timezone, reducedMotion),
+    );
+    chart.priceScale("right", 0).applyOptions({ mode: toPriceScaleMode(layout.scale) });
+  }, [chart, dark, layout.colours, layout.scale, timezone, reducedMotion]);
+
+  // Synchronize main series, indicators, and rule overlays
+  useEffect(() => {
+    if (!chart) return;
+
+    const now = loadedRef.current;
+    const sameContext =
+      now.symbol === symbol &&
+      now.timeframe === timeframe &&
+      now.key === dataKey &&
+      now.type === layout.type &&
+      mainSeriesRef.current != null &&
+      now.data.length > 0 &&
+      ohlcBars.length >= now.data.length &&
+      ohlcBars.length - now.data.length <= 1;
+
+    if (sameContext && mainSeriesRef.current) {
+      const tail = ohlcBars.at(-1);
+      const merged = tail ? mergeBar(lastRef.current, tail) : null;
       if (merged) {
-        last.current = merged;
-        feed.current?.(merged);
+        lastRef.current = merged;
+        loadedRef.current = { ...now, data: ohlcBars };
+        mainSeriesRef.current.update(toSeriesDatum(merged, layout.type) as never);
+        if (volHistRef.current) {
+          volHistRef.current.update({
+            time: toUtcSeconds(merged.timestamp),
+            value: Math.max(0, merged.volume ?? 0),
+            color: merged.close >= merged.open ? `${colours.gain}aa` : `${colours.loss}aa`,
+          });
+        }
       }
       return;
     }
-    const switched = now.key !== dataKey;
-    loaded.current = { symbol, timeframe, key: dataKey, data };
-    last.current = data.at(-1) ?? null;
-    setDigits(precision(data.at(-1)?.close));
-    chart.setTimezone(frozen || symbol.includes("/") ? "UTC" : "America/New_York");
-    chart.setSymbol({
-      ticker: symbol,
-      pricePrecision: precision(data.at(-1)?.close),
-      volumePrecision: 0,
-    });
-    chart.setPeriod(PERIODS[timeframe] ?? DAY);
-    chart.resetData();
-    restore();
-    if (switched) fitView(chart, frozen ? data.length : 0);
-  }, [chart, bars, symbol, timeframe, dataKey, frozen, restore]);
 
-  useEffect(() => {
-    if (!chart) return;
-    const wanted = new Set(layout.indicators);
-    for (const existing of chart.getIndicators()) {
-      if (!wanted.has(existing.name) && !RULE_NAMES.has(existing.name)) {
-        chart.removeIndicator({ id: existing.id });
+    // Clear previous series and sub-panes
+    markersPluginRef.current?.detach();
+    markersPluginRef.current = null;
+    for (const line of priceLinesRef.current) {
+      try {
+        mainSeriesRef.current?.removePriceLine(line);
+      } catch {
+        // Ignore if series already removed
       }
     }
-    const present = new Set(chart.getIndicators().map((item) => item.name));
+    priceLinesRef.current = [];
+    for (const s of extraSeriesRef.current) {
+      try {
+        chart.removeSeries(s);
+      } catch {
+        // Ignore
+      }
+    }
+    extraSeriesRef.current = [];
+    volHistRef.current = null;
+    if (mainSeriesRef.current) {
+      try {
+        chart.removeSeries(mainSeriesRef.current);
+      } catch {
+        // Ignore
+      }
+      mainSeriesRef.current = null;
+    }
+    while (chart.panes().length > 1) {
+      chart.removePane(chart.panes().length - 1);
+    }
+
+    const priceFormat = {
+      type: "price" as const,
+      precision: digits,
+      minMove: 10 ** -digits,
+    };
+
+    let main: ISeriesApi<SeriesType, Time>;
+    if (layout.type === "area") {
+      main = chart.addSeries(AreaSeries, {
+        lineColor: colours.accent,
+        topColor: `${colours.accent}44`,
+        bottomColor: `${colours.accent}05`,
+        lineWidth: 2,
+        priceFormat,
+      });
+    } else if (layout.type === "ohlc") {
+      main = chart.addSeries(BarSeries, {
+        upColor: colours.gain,
+        downColor: colours.loss,
+        priceFormat,
+      });
+    } else if (layout.type === "candle_stroke") {
+      main = chart.addSeries(CandlestickSeries, {
+        upColor: "transparent",
+        downColor: "transparent",
+        borderVisible: true,
+        borderUpColor: colours.gain,
+        borderDownColor: colours.loss,
+        wickUpColor: colours.gain,
+        wickDownColor: colours.loss,
+        priceFormat,
+      });
+    } else if (layout.type === "candle_up_stroke") {
+      main = chart.addSeries(CandlestickSeries, {
+        upColor: "transparent",
+        downColor: colours.loss,
+        borderVisible: true,
+        borderUpColor: colours.gain,
+        borderDownColor: colours.loss,
+        wickUpColor: colours.gain,
+        wickDownColor: colours.loss,
+        priceFormat,
+      });
+    } else {
+      main = chart.addSeries(CandlestickSeries, {
+        upColor: colours.gain,
+        downColor: colours.loss,
+        borderVisible: false,
+        wickUpColor: colours.gain,
+        wickDownColor: colours.loss,
+        priceFormat,
+      });
+    }
+
+    main.setData(ohlcBars.map((bar) => toSeriesDatum(bar, layout.type)) as never);
+    mainSeriesRef.current = main;
+    setMainSeries(main);
+
+    const linePalette = [colours.accent, colours.warn, colours.tertiary, colours.secondary];
+
+    // Add main-pane indicators
     for (const name of layout.indicators) {
-      if (present.has(name)) continue;
-      const calcParams = layout.params[name];
-      const base = calcParams ? { name, calcParams } : { name };
-      if (MAIN_NAMES.has(name)) chart.createIndicator({ ...base, paneId: CANDLE_PANE }, true);
-      else chart.createIndicator(base);
+      if (hiddenIndicators.has(name) || !MAIN_NAMES.has(name)) continue;
+      const info = INDICATOR_MAP.get(name);
+      const params = layout.params[name] ?? info?.defaultParams ?? [];
+      const lines =
+        name === "MA"
+          ? computeMA(ohlcBars, params)
+          : name === "EMA"
+            ? computeEMA(ohlcBars, params)
+            : name === "SMA"
+              ? computeSMA(ohlcBars, params)
+              : name === "BOLL"
+                ? computeBOLL(ohlcBars, params)
+                : [];
+      lines.forEach((line, idx) => {
+        if (line.data.length === 0) return;
+        const series = chart.addSeries(
+          LineSeries,
+          {
+            color: linePalette[idx % linePalette.length],
+            lineWidth: 1,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            title: line.label,
+          },
+          0,
+        );
+        series.setData(line.data);
+        extraSeriesRef.current.push(series);
+      });
     }
-    for (const existing of chart.getIndicators()) {
-      const calcParams = layout.params[existing.name];
-      if (calcParams && JSON.stringify(calcParams) !== JSON.stringify(existing.calcParams)) {
-        chart.overrideIndicator({ name: existing.name, paneId: existing.paneId, calcParams });
-      }
-    }
-  }, [chart, layout.indicators, layout.params]);
 
+    let nextPane = 1;
+
+    // Add Rule overlays (backtest trace)
+    if (rule) {
+      const extracted = extractRuleSeries(bars, rule);
+      extracted.lines.forEach((line, idx) => {
+        if (line.data.length === 0) return;
+        const s = chart.addSeries(
+          LineSeries,
+          {
+            color: linePalette[idx % linePalette.length],
+            lineWidth: 2,
+            priceLineVisible: false,
+            lastValueVisible: true,
+            title: line.name,
+          },
+          0,
+        );
+        s.setData(line.data);
+        extraSeriesRef.current.push(s);
+      });
+
+      const paneIdx = nextPane++;
+      if (extracted.held.length > 0) {
+        const heldSeries = chart.addSeries(
+          HistogramSeries,
+          {
+            color: `${colours.gain}77`,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            title: "Held",
+          },
+          paneIdx,
+        );
+        heldSeries.setData(extracted.held);
+        extraSeriesRef.current.push(heldSeries);
+      }
+      extracted.values.forEach((val, idx) => {
+        if (val.data.length === 0) return;
+        const s = chart.addSeries(
+          LineSeries,
+          {
+            color: linePalette[(idx + 1) % linePalette.length],
+            lineWidth: 1,
+            priceLineVisible: false,
+            lastValueVisible: true,
+            title: val.name,
+          },
+          paneIdx,
+        );
+        s.setData(val.data);
+        extraSeriesRef.current.push(s);
+      });
+      chart.panes()[paneIdx]?.setHeight(96);
+    }
+
+    // Add sub-pane indicators (VOL, RSI, MACD)
+    for (const name of layout.indicators) {
+      if (hiddenIndicators.has(name) || MAIN_NAMES.has(name)) continue;
+      const info = INDICATOR_MAP.get(name);
+      const params = layout.params[name] ?? info?.defaultParams ?? [];
+      const paneIdx = nextPane++;
+
+      if (name === "VOL") {
+        const vol = computeVOL(ohlcBars, params);
+        const hist = chart.addSeries(
+          HistogramSeries,
+          {
+            priceFormat: { type: "volume" },
+            priceLineVisible: false,
+            lastValueVisible: false,
+            title: "VOL",
+          },
+          paneIdx,
+        );
+        hist.setData(
+          vol.histogram.map((pt) => ({
+            time: pt.time,
+            value: pt.value,
+            color: pt.up ? `${colours.gain}99` : `${colours.loss}99`,
+          })),
+        );
+        volHistRef.current = hist;
+        extraSeriesRef.current.push(hist);
+        vol.lines.forEach((line, idx) => {
+          if (line.data.length === 0) return;
+          const s = chart.addSeries(
+            LineSeries,
+            {
+              color: linePalette[idx % linePalette.length],
+              lineWidth: 1,
+              priceLineVisible: false,
+              lastValueVisible: false,
+              title: line.label,
+            },
+            paneIdx,
+          );
+          s.setData(line.data);
+          extraSeriesRef.current.push(s);
+        });
+      } else if (name === "RSI") {
+        const rsi = computeRSI(ohlcBars, params);
+        const s = chart.addSeries(
+          LineSeries,
+          {
+            color: colours.accent,
+            lineWidth: 2,
+            priceLineVisible: false,
+            title: rsi.label,
+          },
+          paneIdx,
+        );
+        s.setData(rsi.data);
+        s.createPriceLine({
+          price: 70,
+          color: colours.loss,
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: false,
+        });
+        s.createPriceLine({
+          price: 30,
+          color: colours.gain,
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: false,
+        });
+        extraSeriesRef.current.push(s);
+      } else if (name === "MACD") {
+        const macd = computeMACD(ohlcBars, params);
+        const hist = chart.addSeries(
+          HistogramSeries,
+          {
+            priceLineVisible: false,
+            lastValueVisible: false,
+            title: "MACD Hist",
+          },
+          paneIdx,
+        );
+        hist.setData(
+          macd.histogram.map((pt) => ({
+            time: pt.time,
+            value: pt.value,
+            color: pt.up ? `${colours.gain}aa` : `${colours.loss}aa`,
+          })),
+        );
+        hist.createPriceLine({
+          price: 0,
+          color: colours.rule,
+          lineWidth: 1,
+          lineStyle: LineStyle.Solid,
+          axisLabelVisible: false,
+        });
+        const macdLine = chart.addSeries(
+          LineSeries,
+          {
+            color: colours.accent,
+            lineWidth: 1,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            title: "MACD",
+          },
+          paneIdx,
+        );
+        macdLine.setData(macd.macd);
+        const sigLine = chart.addSeries(
+          LineSeries,
+          {
+            color: colours.warn,
+            lineWidth: 1,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            title: "Signal",
+          },
+          paneIdx,
+        );
+        sigLine.setData(macd.signal);
+        extraSeriesRef.current.push(hist, macdLine, sigLine);
+      }
+      chart.panes()[paneIdx]?.setHeight(96);
+    }
+
+    const switched = now.symbol !== symbol || now.timeframe !== timeframe || now.key !== dataKey;
+    loadedRef.current = { symbol, timeframe, key: dataKey, type: layout.type, data: ohlcBars };
+    lastRef.current = ohlcBars.at(-1) ?? null;
+
+    if (switched && ohlcBars.length > 0) {
+      chart.timeScale().fitContent();
+    }
+  }, [
+    chart,
+    ohlcBars,
+    bars,
+    symbol,
+    timeframe,
+    dataKey,
+    layout.type,
+    layout.indicators,
+    layout.params,
+    hiddenIndicators,
+    rule,
+    digits,
+    colours,
+  ]);
+
+  // Sync markers onto the main series
   useEffect(() => {
-    if (!chart || frozen) return;
-    for (const bar of [...(recent ?? [])].map(toKLine).sort((a, b) => a.timestamp - b.timestamp)) {
-      const merged = mergeBar(last.current, bar);
-      if (merged && feed.current) {
-        last.current = merged;
-        feed.current(merged);
+    if (!chart || !mainSeries) return;
+    markersPluginRef.current?.detach();
+    const seriesMarkers = toSeriesMarkers(markers, {
+      buy: colours.gain,
+      sell: colours.loss,
+      edge: colours.panel,
+    });
+    markersPluginRef.current = createSeriesMarkers(mainSeries, seriesMarkers);
+    return () => {
+      markersPluginRef.current?.detach();
+      markersPluginRef.current = null;
+      setHover(null);
+    };
+  }, [chart, mainSeries, markers, colours.gain, colours.loss, colours.panel]);
+
+  // Sync saved horizontal price lines onto the main series
+  useEffect(() => {
+    if (!chart || !mainSeries) return;
+    for (const line of priceLinesRef.current) {
+      try {
+        mainSeries.removePriceLine(line);
+      } catch {
+        // Ignore
       }
     }
-  }, [chart, recent, frozen]);
+    priceLinesRef.current = [];
+    if (hidden) return;
+    for (const item of drawings) {
+      const price = item.points[0]?.value;
+      if (price == null || !Number.isFinite(price)) continue;
+      const createdLine = mainSeries.createPriceLine({
+        price,
+        color: colours.accent,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: "Level",
+      });
+      priceLinesRef.current.push(createdLine);
+    }
+  }, [chart, mainSeries, drawings, hidden, colours.accent]);
 
+  // Apply polled `recent` bar updates incrementally
+  useEffect(() => {
+    if (!chart || frozen || !mainSeriesRef.current) return;
+    const recentOhlc = dedupeOhlcBars((recent ?? []).map(toOhlcBar));
+    for (const bar of recentOhlc) {
+      const merged = mergeBar(lastRef.current, bar);
+      if (merged) {
+        lastRef.current = merged;
+        mainSeriesRef.current.update(toSeriesDatum(merged, layout.type) as never);
+        if (volHistRef.current) {
+          volHistRef.current.update({
+            time: toUtcSeconds(merged.timestamp),
+            value: Math.max(0, merged.volume ?? 0),
+            color: merged.close >= merged.open ? `${colours.gain}aa` : `${colours.loss}aa`,
+          });
+        }
+      }
+    }
+  }, [chart, recent, frozen, layout.type, colours.gain, colours.loss]);
+
+  // Subscribe to WebSocket trade ticks for real-time last bar updates
   useEffect(() => {
     if (!chart || frozen) return;
     const crypto = symbol.includes("/");
     const push = () => {
-      frame.current = null;
-      if (last.current) feed.current?.(last.current);
+      frameRef.current = null;
+      const latest = lastRef.current;
+      if (!latest || !mainSeriesRef.current) return;
+      mainSeriesRef.current.update(toSeriesDatum(latest, layout.type) as never);
+      if (volHistRef.current) {
+        volHistRef.current.update({
+          time: toUtcSeconds(latest.timestamp),
+          value: Math.max(0, latest.volume ?? 0),
+          color: latest.close >= latest.open ? `${colours.gain}aa` : `${colours.loss}aa`,
+        });
+      }
     };
     const unwatch = stream.watch(symbol);
     const off = stream.onTrade(symbol, (trade) => {
       const result = applyTrade(
-        last.current,
+        lastRef.current,
         { price: trade.price, size: trade.size, ms: Date.parse(trade.time) },
         timeframe,
         crypto,
       );
       if (!result) return;
-      if (result.opened && last.current) feed.current?.(last.current);
-      last.current = result.bar;
-      if (frame.current == null) frame.current = requestAnimationFrame(push);
+      if (result.opened && lastRef.current && mainSeriesRef.current) {
+        mainSeriesRef.current.update(toSeriesDatum(lastRef.current, layout.type) as never);
+      }
+      lastRef.current = result.bar;
+      if (frameRef.current == null) {
+        frameRef.current = requestAnimationFrame(push);
+      }
     });
     return () => {
       off();
       unwatch();
-      if (frame.current != null) cancelAnimationFrame(frame.current);
-      frame.current = null;
+      if (frameRef.current != null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
     };
-  }, [chart, symbol, timeframe, frozen]);
+  }, [chart, symbol, timeframe, frozen, layout.type, colours.gain, colours.loss]);
 
-  const colours = palette(dark, layout.colours);
-
+  // Focus zoom via timeScale().setVisibleRange
   useEffect(() => {
-    if (!chart) return;
-    placeMarkers(
-      chart,
-      markers,
-      { buy: colours.gain, sell: colours.loss, edge: colours.panel },
-      setHover,
-    );
-    return () => {
-      setHover(null);
-    };
-  }, [chart, markers, colours.gain, colours.loss, colours.panel]);
-
-  useEffect(() => {
-    if (!chart) return;
-    for (const name of RULE_NAMES) chart.removeIndicator({ name });
-    if (!rule) return;
-    const shade = `${colours.gain}1f`;
-    chart.createIndicator(
-      {
-        name: RULE_LINES,
-        paneId: CANDLE_PANE,
-        calcParams: rule.lines,
-        extendData: { shade, bar: colours.gain },
-        precision: digits,
-      },
-      true,
-    );
-    chart.createIndicator({
-      name: RULE_PANE,
-      calcParams: [WEIGHT, ...rule.values],
-      extendData: { shade, bar: colours.gain },
-      precision: 2,
-    });
-  }, [chart, rule, colours.gain, digits]);
-
-  useEffect(() => {
-    if (!chart || !focus) return;
-    const list = chart.getDataList();
-    const first = list.findIndex((bar) => bar.timestamp >= focus.time);
-    if (first < 0) return;
+    if (!chart || !focus || ohlcBars.length === 0) return;
+    const firstIdx = ohlcBars.findIndex((b) => b.timestamp >= focus.time);
+    if (firstIdx < 0) return;
     const until = focus.until;
-    const found = until == null ? -1 : list.findIndex((bar) => bar.timestamp >= until);
-    const last = found < 0 ? list.length - 1 : found;
-    const count = last - first + 1;
-    const pad = Math.max(Math.round(count * 0.25), 6);
-    const room = (chart.getSize()?.width ?? 0) - PRICE_AXIS;
-    if (room > 0)
-      chart.setBarSpace(Math.min(Math.max(room / (count + 2 * pad), MIN_BAR_SPACE), 50));
-    chart.scrollToDataIndex(Math.min(last + pad, list.length - 1), 300);
-  }, [chart, focus]);
+    const lastIdxRaw = until == null ? -1 : ohlcBars.findIndex((b) => b.timestamp >= until);
+    const lastIdx = lastIdxRaw < 0 ? ohlcBars.length - 1 : lastIdxRaw;
+    const span = Math.max(1, lastIdx - firstIdx + 1);
+    const pad = Math.max(Math.round(span * 0.25), 6);
+    const fromBar = ohlcBars[Math.max(0, firstIdx - pad)];
+    const toBar = ohlcBars[Math.min(ohlcBars.length - 1, lastIdx + pad)];
+    if (!fromBar || !toBar) return;
+    const fromSec = toUtcSeconds(fromBar.timestamp);
+    const toSec = toUtcSeconds(toBar.timestamp);
+    if (fromSec < toSec) {
+      chart.timeScale().setVisibleRange({ from: fromSec, to: toSec });
+    }
+  }, [chart, focus, ohlcBars]);
 
-  const cancelTool = useCallback(() => {
-    if (drawing.current) chart?.removeOverlay({ id: drawing.current });
-    drawing.current = null;
+  const pickTool = useCallback((name: string) => {
+    setTool((prev) => (prev === name ? null : name));
+  }, []);
+
+  const toggleHidden = () => setHidden((prev) => !prev);
+
+  const clearDrawings = () => {
     setTool(null);
-  }, [chart]);
-
-  const pick = useCallback(
-    (name: string) => {
-      if (!chart) return;
-      const same = drawing.current != null && tool === name;
-      cancelTool();
-      if (same) return;
-      if (current.current.hidden) {
-        chart.overrideOverlay({ groupId: DRAWINGS, visible: true });
-        setHidden(false);
-      }
-      const id = chart.createOverlay({
-        name,
-        groupId: DRAWINGS,
-        mode: layout.magnet ? "weak_magnet" : "normal",
-        ...watchers,
-      });
-      drawing.current = typeof id === "string" ? id : null;
-      setTool(name);
-    },
-    [chart, tool, cancelTool, layout.magnet, watchers],
-  );
-
-  const toggleHidden = () => {
-    chart?.overrideOverlay({ groupId: DRAWINGS, visible: hidden });
-    setHidden(!hidden);
-  };
-
-  const clear = () => {
-    cancelTool();
-    chart?.removeOverlay({ groupId: DRAWINGS });
+    setDrawings([]);
     saveDrawings(symbol, []);
-    setCount(0);
   };
 
   const reset = useCallback(() => {
-    if (chart) fitView(chart, frozen ? loaded.current.data.length : 0);
-  }, [chart, frozen]);
+    chart?.timeScale().fitContent();
+  }, [chart]);
 
   const shoot = () => {
     if (!chart) return;
+    const canvas = chart.takeScreenshot();
     const link = document.createElement("a");
-    link.href = chart.getConvertPictureUrl(true, "png", palette(dark, layout.colours).panel);
+    link.href = canvas.toDataURL("image/png");
     link.download = `${symbol.replace("/", "-")}-${timeframe}.png`;
     link.click();
   };
@@ -487,6 +816,15 @@ export function PriceChart({
         : [...now.indicators, name],
     }));
 
+  const toggleIndicatorHidden = (name: string) => {
+    setHiddenIndicators((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
   const hotkeys = useMemo<HotkeyConfig[]>(() => {
     const chartKey = (combo: string, label: string, run: () => void): HotkeyConfig => ({
       combo,
@@ -497,10 +835,7 @@ export function PriceChart({
       onKeyDown: run,
     });
     return [
-      chartKey("alt+t", "Trend line", () => pick("straightLine")),
-      chartKey("alt+h", "Horizontal line", () => pick("horizontalStraightLine")),
-      chartKey("alt+v", "Vertical line", () => pick("verticalStraightLine")),
-      chartKey("alt+f", "Fibonacci retracement", () => pick("fibonacciLine")),
+      chartKey("alt+h", "Horizontal price line", () => pickTool("priceLine")),
       chartKey("alt+m", "Magnet", () => setLayout((now) => ({ ...now, magnet: !now.magnet }))),
       chartKey("alt+i", "Indicators", () => setSearching(true)),
       chartKey("alt+r", "Reset view", reset),
@@ -515,33 +850,55 @@ export function PriceChart({
       ),
       chartKey("alt+enter", "Full window", toggleExpanded),
     ];
-  }, [pick, reset, toggleExpanded]);
+  }, [pickTool, reset, toggleExpanded]);
   useHotkeys(hotkeys);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" && (drawing.current || expanded)) {
+    if (event.key === "Escape" && (tool || expanded)) {
       event.stopPropagation();
-      if (drawing.current) cancelTool();
+      if (tool) setTool(null);
       else setExpanded(false);
-    } else if ((event.key === "Delete" || event.key === "Backspace") && selected.current) {
+    } else if ((event.key === "Delete" || event.key === "Backspace") && drawings.length > 0) {
       event.stopPropagation();
       event.preventDefault();
-      chart?.removeOverlay({ id: selected.current });
-      selected.current = null;
+      setDrawings((prev) => {
+        const next = prev.slice(0, -1);
+        saveDrawings(symbol, next);
+        return next;
+      });
     }
   };
 
-  const panes = layout.indicators.filter((name) => !MAIN_NAMES.has(name)).length + (rule ? 1 : 0);
-  const height = 400 + 110 * panes;
+  // Compute OHLC legend bar items for hovered or latest bar
+  const legendItems = useMemo(() => {
+    if (ohlcBars.length === 0) return [];
+    let idx = ohlcBars.length - 1;
+    if (hoveredTimeSec != null) {
+      const foundIdx = ohlcBars.findIndex((b) => toUtcSeconds(b.timestamp) === hoveredTimeSec);
+      if (foundIdx >= 0) idx = foundIdx;
+    }
+    const currentBar = ohlcBars[idx] ?? null;
+    const prevBar = idx > 0 ? (ohlcBars[idx - 1] ?? currentBar) : currentBar;
+    return legend(
+      digits,
+      colours.gain,
+      colours.loss,
+      colours.muted,
+    )({
+      prev: prevBar,
+      current: currentBar,
+    });
+  }, [ohlcBars, hoveredTimeSec, digits, colours.gain, colours.loss, colours.muted]);
+
+  const subPanesCount =
+    layout.indicators.filter((name) => !MAIN_NAMES.has(name) && !hiddenIndicators.has(name))
+      .length + (rule ? 1 : 0);
+  const canvasHeight = heightOverride ?? 400 + 96 * subPanesCount;
   const empty = !loading && !failed && bars.length === 0;
-  const settings = useMemo(
-    () =>
-      settingsFor && chart
-        ? ((chart.getIndicators({ name: settingsFor })[0]?.calcParams as number[] | undefined) ??
-          [])
-        : [],
-    [chart, settingsFor],
-  );
+  const settings = useMemo(() => {
+    if (!settingsFor) return [];
+    return layout.params[settingsFor] ?? INDICATOR_MAP.get(settingsFor)?.defaultParams ?? [];
+  }, [settingsFor, layout.params]);
 
   return (
     <div className={expanded ? "price-chart expanded" : "price-chart"} ref={wrap}>
@@ -555,7 +912,7 @@ export function PriceChart({
         type={layout.type}
         onType={(type) => setLayout((now) => ({ ...now, type }))}
         colours={layout.colours}
-        onColours={(colours) => setLayout((now) => ({ ...now, colours }))}
+        onColours={(c) => setLayout((now) => ({ ...now, colours: c }))}
         scale={layout.scale}
         onScale={(scale) => setLayout((now) => ({ ...now, scale }))}
         streaming={streaming}
@@ -564,16 +921,74 @@ export function PriceChart({
         onShot={shoot}
         onExpand={toggleExpanded}
       />
+      {(legendItems.length > 0 || layout.indicators.length > 0) && (
+        <div
+          className="chart-panel-foot"
+          style={{
+            marginTop: 0,
+            padding: "6px 10px",
+            borderTop: 0,
+            borderBottom: "1px solid var(--rule)",
+          }}
+        >
+          <section className="chart-legend num" aria-label="OHLC bar readout">
+            {legendItems.map((item) => (
+              <span key={`${item.title}-${item.value}`} className="chart-legend-item">
+                {item.title ? <span className="muted">{item.title}</span> : null}
+                <span style={{ color: item.color }}>{item.value}</span>
+              </span>
+            ))}
+          </section>
+          {layout.indicators.length > 0 ? (
+            <section className="inline-actions" aria-label="Active indicators">
+              {layout.indicators.map((name) => {
+                const isHidden = hiddenIndicators.has(name);
+                const params = layout.params[name] ?? INDICATOR_MAP.get(name)?.defaultParams ?? [];
+                return (
+                  <span key={name} className="inline-actions" style={{ gap: 2 }}>
+                    <Button
+                      small
+                      minimal
+                      active={!isHidden}
+                      aria-pressed={!isHidden}
+                      icon={isHidden ? "eye-off" : "eye-open"}
+                      aria-label={`${isHidden ? "Show" : "Hide"} ${name}`}
+                      onClick={() => toggleIndicatorHidden(name)}
+                    >
+                      {name}
+                      {params.length ? `(${params.join(",")})` : ""}
+                    </Button>
+                    <Button
+                      small
+                      minimal
+                      icon="cog"
+                      aria-label={`${name} settings`}
+                      onClick={() => setSettingsFor(name)}
+                    />
+                    <Button
+                      small
+                      minimal
+                      icon="cross"
+                      aria-label={`Remove ${name}`}
+                      onClick={() => toggleIndicator(name)}
+                    />
+                  </span>
+                );
+              })}
+            </section>
+          ) : null}
+        </div>
+      )}
       <div className="chart-body">
         <DrawingBar
           tool={tool}
           magnet={layout.magnet}
           hidden={hidden}
-          count={count}
-          onTool={pick}
+          count={drawings.length}
+          onTool={pickTool}
           onMagnet={() => setLayout((now) => ({ ...now, magnet: !now.magnet }))}
           onHidden={toggleHidden}
-          onClear={clear}
+          onClear={clearDrawings}
         />
         <div
           className="chart-stage"
@@ -584,21 +999,28 @@ export function PriceChart({
           tabIndex={0}
           onKeyDown={onKeyDown}
         >
-          <div ref={box} className="chart-canvas" style={expanded ? undefined : { height }} />
+          <div
+            ref={box}
+            className="chart-canvas"
+            style={expanded ? undefined : { height: canvasHeight }}
+          />
           <MarkerCard hover={hover} />
           {loading || failed || empty ? (
             <div className="chart-state">
               {loading ? (
-                <Spinner size={24} />
+                <StateView state="loading" rows={4} title={`Loading ${symbol} chart`} />
+              ) : failed ? (
+                <StateView
+                  state="unavailable"
+                  title={`Could not load ${symbol}`}
+                  message="The market data service did not answer. Try again in a moment."
+                />
               ) : (
-                <NonIdealState
+                <StateView
+                  state="empty"
                   icon="timeline-line-chart"
-                  title={failed ? `Could not load ${symbol}` : `No bars for ${symbol}`}
-                  description={
-                    failed
-                      ? "The data service did not answer. Try again in a moment."
-                      : "Nothing traded in this window. Try a longer bar size."
-                  }
+                  title={`No bars for ${symbol}`}
+                  message="Nothing traded in this window. Try a longer bar size."
                 />
               )}
             </div>
@@ -619,7 +1041,6 @@ export function PriceChart({
           setSettingsFor(null);
         }}
         onReset={(name) => {
-          chart?.removeIndicator({ name });
           setLayout((now) => {
             const { [name]: _dropped, ...params } = now.params;
             return { ...now, params };

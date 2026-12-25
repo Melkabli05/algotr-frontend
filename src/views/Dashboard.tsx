@@ -1,13 +1,14 @@
 import { Button, HTMLSelect, SegmentedControl } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useMemo } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api } from "../api/client";
 import {
   useAccountQuery,
   useAutomationQuery,
   useOpenOrdersQuery,
   usePositionsQuery,
+  useSystematicOverviewQuery,
   useSystemStatusQuery,
 } from "../api/queries";
 import type { components } from "../api/schema";
@@ -24,25 +25,26 @@ import { ActionInbox } from "../components/desk/ActionInbox";
 import { DeskBrief } from "../components/desk/DeskBrief";
 import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
 import type { Mark, Point } from "../components/EquityChart";
-import { Explained, PanelTitle } from "../components/Explained";
+import { PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
+import { PageHeader } from "../components/PageHeader";
 import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
 import { PortfolioPnlHeatmap } from "../components/portfolio/PortfolioPnlHeatmap";
-import {
-  computeLiveEquityFromStream,
-  type Period,
-  SIMULATED_CASH,
-} from "../components/portfolio/portfolioMetrics";
+import { computeLiveEquityFromStream, type Period } from "../components/portfolio/portfolioMetrics";
 import { StreamingEquityChart } from "../components/portfolio/StreamingEquityChart";
 import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
+import { SectionCard } from "../components/SectionCard";
+import { StateView } from "../components/StateView";
+import { StatusBadge } from "../components/StatusBadge";
 import { money, percent, signedMoney, signedPercent, time, tone } from "../format";
-import { page } from "../glossary";
+import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 import { Recovery } from "./Recovery";
 
@@ -226,11 +228,10 @@ export function Feed() {
     (event: Event) => kind === "all" || event.kind === kind,
   );
   return (
-    <section className="panel" aria-labelledby="feed-title">
-      <div className="panel-head">
-        <h2 className="panel-title m-0" id="feed-title">
-          Activity, last 24 hours
-        </h2>
+    <SectionCard
+      id="feed"
+      title="Activity, last 24 hours"
+      actions={
         <HTMLSelect
           value={kind}
           onChange={(event) => setKind(event.currentTarget.value as (typeof KINDS)[number])}
@@ -240,7 +241,8 @@ export function Feed() {
           }))}
           aria-label="Event type"
         />
-      </div>
+      }
+    >
       <Loadable
         query={activity}
         rows={3}
@@ -272,7 +274,7 @@ export function Feed() {
           ))}
         </ul>
       </Loadable>
-    </section>
+    </SectionCard>
   );
 }
 
@@ -300,14 +302,6 @@ function Meter({ label, value, limit }: { label: string; value: number; limit: n
   );
 }
 
-const STATE_DOT: Record<string, string> = {
-  normal: "dot-ok",
-  watch: "dot-warn",
-  reduce: "dot-warn",
-  defensive: "dot-error",
-  flatten: "dot-error",
-};
-
 function Rail({
   equity,
   invested,
@@ -322,22 +316,28 @@ function Rail({
   const automation = useAutomationQuery();
   const limits = api.useQuery("get", "/orders/limits", undefined, { staleTime: 60_000 });
   const status = useSystemStatusQuery();
-  const overview = api.useQuery("get", "/systematic/overview", undefined, { staleTime: 60_000 });
+  const overview = useSystematicOverviewQuery();
   const state = automation.data?.kill_state;
+  const halted = automation.data?.halted;
   const loss = lastEquity ? Math.max(0, -dayPl / lastEquity) : 0;
   const running = (overview.data?.strategies ?? []).filter((item) => item.active);
-  const elevated = Boolean(automation.data?.halted) || (state != null && state !== "normal");
+  const elevated = Boolean(halted) || (state != null && state !== "normal");
   return (
     <aside aria-label="Live status">
       <section className={`panel stack${elevated ? " panel-warn" : ""}`}>
         <div className="stack-xs">
           <PanelTitle>Kill switch</PanelTitle>
           <Loadable query={automation} rows={1}>
-            <div className="status-value">
-              {state ? <span className={`dot ${STATE_DOT[state] ?? ""}`} aria-hidden /> : null}
-              {state ? state[0]?.toUpperCase() + state.slice(1) : "Offline"}
+            <div className="m3-badge-row">
+              <StatusBadge
+                kind="risk"
+                value={halted ? "halted" : (state ?? "unavailable")}
+                label={
+                  halted ? "Halted" : state ? state[0]?.toUpperCase() + state.slice(1) : "Offline"
+                }
+              />
             </div>
-            {automation.data?.halted ? <p className="loss m-0">{automation.data.halted}</p> : null}
+            {halted ? <p className="loss m-0">{halted}</p> : null}
           </Loadable>
         </div>
 
@@ -359,20 +359,26 @@ function Rail({
             rows={2}
             isEmpty={running.length === 0 && !overview.data?.ensemble_active}
             empty="None running"
+            emptyIcon="layout-auto"
           >
             {running.map((item) => {
               const passed = item.research?.checks.every((check) => check.passed) ?? false;
               return (
-                <div key={item.spec.name}>
-                  <span className={`dot ${passed ? "dot-ok" : "dot-warn"}`} aria-hidden />
-                  {item.spec.title}
+                <div key={item.spec.name} className="m3-badge-row">
+                  <StatusBadge
+                    kind="risk"
+                    value={passed ? "ok" : "warn"}
+                    label={passed ? "Pass" : "Review"}
+                    compact
+                  />
+                  <span>{item.spec.title}</span>
                 </div>
               );
             })}
             {overview.data?.ensemble_active ? (
-              <div>
-                <span className="dot dot-ok" aria-hidden />
-                Agent ensemble
+              <div className="m3-badge-row">
+                <StatusBadge kind="connectivity" value="ok" label="Active" compact />
+                <span>Agent ensemble</span>
               </div>
             ) : null}
           </Loadable>
@@ -385,15 +391,17 @@ function Rail({
             rows={2}
             isEmpty={(status.data?.checks ?? []).length === 0}
             empty="No checks reported"
+            emptyIcon="pulse"
           >
             {(status.data?.checks ?? []).map((check) => (
-              <div key={check.name} title={check.detail}>
-                <span
-                  className={`dot ${check.level === "ok" ? "dot-ok" : check.level === "warn" ? "dot-warn" : "dot-error"}`}
-                  aria-hidden
+              <div key={check.name} title={check.detail} className="m3-badge-row">
+                <StatusBadge
+                  kind="connectivity"
+                  value={check.level === "ok" ? "ok" : check.level === "warn" ? "warn" : "offline"}
+                  label={check.name}
+                  compact
                 />
-                {check.name}
-                <span className="muted"> · {check.detail}</span>
+                <span className="muted caption">{check.detail}</span>
               </div>
             ))}
           </Loadable>
@@ -405,6 +413,8 @@ function Rail({
 
 export function Dashboard() {
   const dark = useDark();
+  const phone = usePhone();
+  const navigate = useNavigate();
   const openTicket = useTicket();
   const openSymbol = useSymbolDrawer();
   const [holdingsView, setHoldingsView] = usePref<"pnl" | "positions">(
@@ -423,69 +433,97 @@ export function Dashboard() {
     quotes: stream.quotes,
     loading: positions.isLoading,
   });
+
   const liveEquity = useMemo(() => {
-    if (data?.equity != null) {
-      return computeLiveEquityFromStream(data.equity, positions.data ?? [], stream.quotes);
-    }
-    return pnlStream.simulated ? pnlStream.effectiveEquity : null;
-  }, [data?.equity, positions.data, stream.quotes, pnlStream.simulated, pnlStream.effectiveEquity]);
+    if (data?.equity == null) return null;
+    return computeLiveEquityFromStream(data.equity, positions.data ?? [], stream.quotes);
+  }, [data?.equity, positions.data, stream.quotes]);
 
   const rows = pnlStream.rows;
   const topRows = useMemo(() => rows.slice(0, 6), [rows]);
   const invested = rows.reduce((sum, row) => sum + Math.abs(row.value), 0);
   const open = (orders.data ?? []).filter((order) => OPEN.includes(order.status)).length;
 
-  const displayEquity = liveEquity ?? data?.equity;
-  const displayDayPl =
-    data?.day_pl ?? (pnlStream.simulated ? pnlStream.summary.totalUnrealizedPl : undefined);
-  const displayDayPct =
-    data != null
-      ? data.day_pl_pct / 100
-      : pnlStream.simulated
-        ? pnlStream.summary.totalReturnPct
-        : null;
-  const displayCash = data?.cash ?? (pnlStream.simulated ? SIMULATED_CASH : undefined);
-  const displayBuyingPower =
-    data?.buying_power ?? (pnlStream.simulated ? SIMULATED_CASH * 2 : undefined);
+  const displayEquity = liveEquity ?? data?.equity ?? null;
+  const displayDayPl = data?.day_pl ?? null;
+  const displayDayPct = data != null ? data.day_pl_pct / 100 : null;
+  const displayCash = data?.cash ?? null;
+  const displayBuyingPower = data?.buying_power ?? null;
+
+  const mode = automation.data?.config.mode ?? "off";
 
   return (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("Dashboard")}>Desk</Explained>
-      </h1>
+      <PageHeader
+        title="Desk"
+        glossaryKey="Dashboard"
+        subtitle="Portfolio posture, prioritized attention items, and live mark-to-market telemetry."
+        breadcrumbs={breadcrumbsForPath("/")}
+        badges={
+          <>
+            <StatusBadge
+              kind="mode"
+              value={mode}
+              label={mode === "off" ? "Manual" : mode}
+              compact
+            />
+            <StatusBadge
+              kind="connectivity"
+              value={stream.connected ? "connected" : "offline"}
+              label={stream.connected ? "Stream live" : "Stream offline"}
+              compact
+            />
+          </>
+        }
+        actions={
+          <>
+            <Button small outlined icon="control" onClick={() => navigate("/command-center")}>
+              Command Center
+            </Button>
+            {!phone ? (
+              <Button small intent="primary" icon="plus" onClick={() => openTicket()}>
+                New order
+              </Button>
+            ) : null}
+          </>
+        }
+      />
       <div className="dashboard">
         <Recovery />
         <div className="stack">
-          <ActionInbox
-            dayPl={displayDayPl ?? null}
-            lastEquity={data?.last_equity ?? displayEquity ?? null}
-          />
+          <ActionInbox dayPl={displayDayPl} lastEquity={data?.last_equity ?? displayEquity} />
           <IntelligenceOverview compact />
-          <section className="panel strip" aria-label="Portfolio summary">
-            <Figure
-              lead
-              label="Account value"
-              value={money(displayEquity)}
-              note={signedPercent(displayDayPct)}
+          {account.isLoading && !data ? (
+            <StateView state="loading" rows={1} title="Loading account summary" />
+          ) : account.isError && !data ? (
+            <StateView
+              state="unavailable"
+              title="Portfolio summary unavailable"
+              message="Broker account balances are unavailable while offline."
+              onRetry={() => account.refetch()}
             />
-            <Figure
-              label={data ? "Today" : "Unrealized P&L"}
-              value={signedMoney(displayDayPl)}
-              tone={tone(displayDayPl)}
-            />
-            <Figure label="Autopilot drawdown" value={percent(automation.data?.book.drawdown)} />
-            <Figure label="Cash" value={money(displayCash)} />
-            <Figure label="Buying power" value={money(displayBuyingPower)} />
-            <Figure label="Positions" value={rows.length} />
-            <Figure label="Open orders" value={open} />
-          </section>
+          ) : (
+            <section className="panel strip" aria-label="Portfolio summary">
+              <Figure
+                lead
+                label="Account value"
+                value={money(displayEquity)}
+                note={signedPercent(displayDayPct)}
+              />
+              <Figure label="Today" value={signedMoney(displayDayPl)} tone={tone(displayDayPl)} />
+              <Figure label="Autopilot drawdown" value={percent(automation.data?.book.drawdown)} />
+              <Figure label="Cash" value={money(displayCash)} />
+              <Figure label="Buying power" value={money(displayBuyingPower)} />
+              <Figure label="Positions" value={positions.isError ? "—" : rows.length} />
+              <Figure label="Open orders" value={orders.isError ? "—" : open} />
+            </section>
+          )}
           <Equity liveEquity={liveEquity} streamConnected={stream.connected} />
-          <section className="panel stack-sm" aria-labelledby="holdings-overview-title">
-            <div className="panel-head">
-              <h2 className="panel-title m-0" id="holdings-overview-title">
-                {holdingsView === "pnl" ? "Portfolio P&L breakdown" : "Top positions"}
-              </h2>
-              <div className="inline-actions">
+          <SectionCard
+            id="holdings-overview"
+            title={holdingsView === "pnl" ? "Portfolio P&L breakdown" : "Top positions"}
+            actions={
+              <>
                 <SegmentedControl
                   small
                   aria-label="Holdings view"
@@ -499,26 +537,56 @@ export function Dashboard() {
                 <Link to="/positions" className="chart-link">
                   All positions
                 </Link>
-              </div>
-            </div>
-            {holdingsView === "pnl" ? (
-              <PortfolioPnlChart
-                compact
-                embedded
-                items={pnlStream.items}
-                summary={pnlStream.summary}
-                dark={dark}
-                simulated={pnlStream.simulated}
-                paused={pnlStream.paused}
-                onSelectSymbol={(symbol) => openSymbol(symbol)}
+              </>
+            }
+          >
+            {positions.isLoading && rows.length === 0 ? (
+              <StateView state="loading" rows={3} title="Loading positions" />
+            ) : positions.isError && rows.length === 0 ? (
+              <StateView
+                state="unavailable"
+                message="Positions unavailable while broker connection is offline."
+                onRetry={() => positions.refetch()}
               />
+            ) : holdingsView === "pnl" ? (
+              rows.length === 0 ? (
+                <StateView
+                  state="empty"
+                  icon="th-list"
+                  message="No open positions in this account."
+                  action={
+                    !phone ? (
+                      <Button small outlined icon="plus" onClick={() => openTicket()}>
+                        New order
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <PortfolioPnlChart
+                  compact
+                  embedded
+                  items={pnlStream.items}
+                  summary={pnlStream.summary}
+                  dark={dark}
+                  simulated={false}
+                  paused={pnlStream.paused}
+                  onSelectSymbol={(symbol) => openSymbol(symbol)}
+                />
+              )
             ) : rows.length === 0 ? (
-              <div className="m3-empty-state">
-                <span>No open positions</span>
-                <Button small outlined icon="plus" onClick={() => openTicket()}>
-                  New order
-                </Button>
-              </div>
+              <StateView
+                state="empty"
+                icon="th-list"
+                message="No open positions in this account."
+                action={
+                  !phone ? (
+                    <Button small outlined icon="plus" onClick={() => openTicket()}>
+                      New order
+                    </Button>
+                  ) : undefined
+                }
+              />
             ) : (
               <>
                 <Grid
@@ -528,6 +596,7 @@ export function Dashboard() {
                   onRow={(row) => openSymbol(row.symbol)}
                   empty="No positions"
                   dark={dark}
+                  ariaLabel="Top positions"
                 />
                 {rows.length > topRows.length ? (
                   <p className="muted m-0">
@@ -537,12 +606,12 @@ export function Dashboard() {
                 ) : null}
               </>
             )}
-          </section>
+          </SectionCard>
           <PortfolioPnlHeatmap
             items={pnlStream.items}
             summary={pnlStream.summary}
             dark={dark}
-            simulated={pnlStream.simulated}
+            simulated={false}
             paused={pnlStream.paused}
             onTogglePause={pnlStream.togglePause}
             onSelectSymbol={(symbol) => openSymbol(symbol)}

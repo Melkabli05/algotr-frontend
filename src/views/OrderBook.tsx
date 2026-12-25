@@ -1,15 +1,21 @@
-import { Icon, SegmentedControl } from "@blueprintjs/core";
+import { Callout, FormGroup, Icon, NumericInput, SegmentedControl, Tag } from "@blueprintjs/core";
 import { useState } from "react";
 import { api } from "../api/client";
+import { useBookImpactQuery } from "../api/queries";
 import { Chart } from "../components/Chart";
-import { Explained, PanelTitle } from "../components/Explained";
+import { ChartCard } from "../components/ChartCard";
 import { Figure } from "../components/Figure";
 import { Loadable } from "../components/Loadable";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
+import { StateView } from "../components/StateView";
+import { StatusBadge } from "../components/StatusBadge";
 import { money, quantity, time } from "../format";
-import { page } from "../glossary";
+import { usePhone } from "../shell/mobile";
 import { themePalette } from "../shell/palette";
 import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 import { Ladder } from "./Ladder";
 import { QuickOrder } from "./QuickOrder";
@@ -41,9 +47,118 @@ function LeanValue({ value }: { value: number | null | undefined }) {
   );
 }
 
+function BookWalkEstimator({ symbol }: { symbol: string }) {
+  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [qty, setQty] = useState<number>(1);
+  const impact = useBookImpactQuery({ symbol, side, qty }, Boolean(symbol) && qty > 0);
+  const data = impact.data;
+
+  return (
+    <SectionCard
+      id="book-walk-impact"
+      title={`Book-walk slippage estimator · ${symbol}`}
+      subtitle="Walks live order book levels to estimate expected fill, slippage bps, and market-vs-limit execution advice."
+      badge={
+        data ? (
+          <StatusBadge
+            kind="risk"
+            value={data.advice === "market" ? "normal" : "warn"}
+            label={data.advice === "market" ? "Market OK" : "Prefer Limit"}
+            compact
+          />
+        ) : null
+      }
+      actions={
+        <div className="inline-actions">
+          <SegmentedControl
+            small
+            aria-label="Impact side"
+            value={side}
+            onValueChange={(next) => setSide(next as "buy" | "sell")}
+            options={[
+              { label: "Buy", value: "buy" },
+              { label: "Sell", value: "sell" },
+            ]}
+          />
+          <FormGroup label="Qty" labelFor="book-impact-qty" inline className="m-0">
+            <NumericInput
+              id="book-impact-qty"
+              small
+              min={0.0001}
+              minorStepSize={0.01}
+              stepSize={0.5}
+              value={qty}
+              onValueChange={(val) => {
+                if (Number.isFinite(val) && val > 0) setQty(val);
+              }}
+              style={{ width: 110 }}
+            />
+          </FormGroup>
+        </div>
+      }
+    >
+      {impact.isLoading ? (
+        <StateView state="loading" rows={1} title="Calculating book-walk impact" />
+      ) : impact.isError ? (
+        <StateView
+          state="unavailable"
+          message="Book-walk impact estimation is currently unavailable."
+          onRetry={() => impact.refetch()}
+        />
+      ) : !data ? (
+        <StateView
+          state="empty"
+          icon="layers"
+          message="Enter a positive quantity to estimate book-walk slippage."
+        />
+      ) : (
+        <div className="stack-xs">
+          <div className="strip">
+            <Figure label="Mid" value={money(data.mid)} />
+            <Figure label="Est. avg fill" value={money(data.average)} />
+            <Figure
+              label="Slippage"
+              value={data.slippage_bps != null ? `${data.slippage_bps.toFixed(2)} bps` : "—"}
+              tone={
+                data.slippage_bps != null && data.slippage_bps > 15
+                  ? "loss"
+                  : data.slippage_bps != null && data.slippage_bps > 5
+                    ? "flat"
+                    : "gain"
+              }
+            />
+            <Figure label="Levels walked" value={data.levels} />
+            <Figure
+              label="Fillable qty"
+              value={`${quantity(data.filled)} / ${quantity(data.qty)}`}
+              note={data.complete ? "Complete fill" : "Partial book depth"}
+              tone={data.complete ? "gain" : "loss"}
+            />
+            <Figure
+              label="Spread"
+              value={`${data.spread_bps.toFixed(2)} bps`}
+              note={data.spread_ratio ? `${data.spread_ratio.toFixed(1)}× usual` : undefined}
+            />
+            {data.max_qty != null ? (
+              <Figure label="Book capacity" value={quantity(data.max_qty)} />
+            ) : null}
+          </div>
+          {data.reason ? (
+            <Callout intent={data.advice === "limit" ? "warning" : "primary"} compact>
+              <strong>Execution guidance ({data.advice.toUpperCase()}):</strong> {data.reason}
+            </Callout>
+          ) : null}
+        </div>
+      )}
+    </SectionCard>
+  );
+}
+
 export function OrderBook() {
   const dark = useDark();
+  const phone = usePhone();
   const colors = themePalette(dark);
+  const stream = useStream();
   const status = api.useQuery("get", "/book/status", undefined, { refetchInterval: 10_000 });
   const symbols = (status.data?.books ?? []).map((book) => book.symbol);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -67,33 +182,65 @@ export function OrderBook() {
     { params: { query: { symbol, minutes: 5 } } },
     { enabled: Boolean(symbol), refetchInterval: 5_000 },
   );
-  const trade = useStream().trades[symbol];
+  const trade = stream.trades[symbol];
   const book = view.data;
   const points = history.data ?? [];
   const spark = (pick: (point: (typeof points)[number]) => number | null | undefined) =>
     points.map((point) => [new Date(point.time).getTime(), pick(point) ?? null]);
   const ofi5 = (flows.data ?? []).reduce((sum, point) => sum + point.ofi, 0);
+
   return (
     <div className="stack">
-      <div className="view-head">
-        <h1 className="panel-title grow">
-          <Explained text={page("Order book")}>Order book</Explained>
-        </h1>
-        {symbols.length > 0 ? (
-          <SegmentedControl
-            small
-            value={symbol}
-            onValueChange={setChosen}
-            options={symbols.map((value) => ({ label: value, value }))}
-          />
-        ) : null}
-        <SegmentedControl
-          small
-          value={String(levels)}
-          onValueChange={(value) => setLevels(Number(value))}
-          options={DEPTHS.map((value) => ({ label: `${value} levels`, value: String(value) }))}
-        />
-      </div>
+      <PageHeader
+        title="Order book"
+        glossaryKey="Order book"
+        subtitle="Live Level 2 depth, imbalance, order-flow pressure, interactive book-walk slippage, and keyboard-accessible ladder."
+        breadcrumbs={breadcrumbsForPath("/book")}
+        badges={
+          <>
+            <StatusBadge
+              kind="connectivity"
+              value={stream.connected ? "connected" : "offline"}
+              label={stream.connected ? "Stream live" : "Stream offline"}
+              compact
+            />
+            <StatusBadge kind="dataNature" value="live" compact />
+            {symbol ? (
+              <Tag minimal round className="num">
+                {symbol}
+              </Tag>
+            ) : null}
+          </>
+        }
+        actions={
+          <>
+            {symbols.length > 0 ? (
+              <SegmentedControl
+                small
+                aria-label="Order book symbol"
+                value={symbol}
+                onValueChange={setChosen}
+                options={symbols.map((value) => ({ label: value, value }))}
+              />
+            ) : null}
+            <SegmentedControl
+              small
+              aria-label="Order book depth levels"
+              value={String(levels)}
+              onValueChange={(value) => setLevels(Number(value))}
+              options={DEPTHS.map((value) => ({ label: `${value} levels`, value: String(value) }))}
+            />
+          </>
+        }
+      />
+
+      {phone ? (
+        <Callout intent="primary" icon="mobile-phone" compact>
+          Mobile view is monitoring-first. Quick order placement and order moves are restricted to
+          desktop viewports.
+        </Callout>
+      ) : null}
+
       <Loadable
         query={status}
         rows={4}
@@ -109,100 +256,111 @@ export function OrderBook() {
           emptyIcon="layers"
         >
           {book ? (
-            <div className="book-grid">
-              <section className="panel">
-                <PanelTitle>Depth</PanelTitle>
-                <Chart
-                  label={`Cumulative depth of ${symbol}`}
-                  height={360}
-                  option={{
-                    tooltip: { trigger: "axis" },
-                    xAxis: {
-                      type: "value",
-                      scale: true,
-                      axisLabel: { formatter: (value: number) => value.toFixed(0) },
-                    },
-                    yAxis: { type: "value" },
-                    series: [
-                      {
-                        type: "line",
-                        step: "end",
-                        data: cumulative(book.bids),
-                        areaStyle: { opacity: 0.2 },
-                        color: colors.gain,
-                        symbol: "none",
-                        name: "Bids",
+            <div className="stack">
+              <div className="book-grid">
+                <ChartCard id="book-depth-chart" title="Cumulative depth" dataNature="live">
+                  <Chart
+                    label={`Cumulative depth of ${symbol}`}
+                    height={360}
+                    option={{
+                      tooltip: { trigger: "axis" },
+                      xAxis: {
+                        type: "value",
+                        scale: true,
+                        axisLabel: { formatter: (value: number) => value.toFixed(0) },
                       },
-                      {
-                        type: "line",
-                        step: "start",
-                        data: cumulative(book.asks),
-                        areaStyle: { opacity: 0.2 },
-                        color: colors.loss,
-                        symbol: "none",
-                        name: "Asks",
-                      },
-                    ],
-                  }}
-                />
-              </section>
-              <section className="panel">
-                <PanelTitle>Ladder</PanelTitle>
-                <QuickOrder symbols={symbols} mid={book.mid} key={symbol} />
-                <p className="muted my-1">
-                  Click a price or size for a ticket at that level; drag across depth bars for a
-                  TWAP; drag your order to move it; right-click for more.
-                </p>
-                <Ladder
-                  symbol={symbol}
-                  asks={book.asks}
-                  bids={book.bids}
-                  mid={book.mid}
-                  spread={book.spread_bps}
-                />
-              </section>
-              <section className="panel stack">
-                <PanelTitle>Metrics</PanelTitle>
-                {book.imbalance_levels.map((item) => (
-                  <Figure
-                    key={item.depth}
-                    label={`Imbalance, ${item.depth} levels`}
-                    value={<LeanValue value={item.value} />}
+                      yAxis: { type: "value" },
+                      series: [
+                        {
+                          type: "line",
+                          step: "end",
+                          data: cumulative(book.bids),
+                          areaStyle: { opacity: 0.2 },
+                          color: colors.gain,
+                          symbol: "none",
+                          name: "Bids",
+                        },
+                        {
+                          type: "line",
+                          step: "start",
+                          data: cumulative(book.asks),
+                          areaStyle: { opacity: 0.2 },
+                          color: colors.loss,
+                          symbol: "none",
+                          name: "Asks",
+                        },
+                      ],
+                    }}
                   />
-                ))}
-                <Figure
-                  label="Order flow, 1 minute"
-                  value={book.flow ? book.flow.ofi_60.toFixed(3) : "—"}
-                />
-                <Figure label="Order flow, 5 minutes" value={ofi5.toFixed(3)} />
-                <Figure
-                  label="Spread"
-                  value={`${money(book.spread)} · ${book.spread_bps.toFixed(2)} bps`}
-                  note={book.spread_ratio ? `${book.spread_ratio.toFixed(1)}× usual` : undefined}
-                />
-                <Figure
-                  label="Depth within 10 bps"
-                  value={
-                    book.depth[0]
-                      ? `${quantity(book.depth[0].bid)} / ${quantity(book.depth[0].ask)}`
-                      : "—"
+                </ChartCard>
+
+                <SectionCard
+                  id="book-ladder"
+                  title="Ladder"
+                  subtitle={
+                    phone
+                      ? "Live bids and asks around mid."
+                      : "Click a price/size, drag depth bars, or use keyboard Select buttons to build a ticket or TWAP; use Move to reprice working orders."
                   }
-                />
-                {trade ? (
-                  <Figure
-                    label="Last trade"
-                    value={`${money(trade.price)} × ${quantity(trade.size)}`}
-                    note={time(trade.time)}
+                >
+                  <QuickOrder symbols={symbols} mid={book.mid} key={symbol} />
+                  <Ladder
+                    symbol={symbol}
+                    asks={book.asks}
+                    bids={book.bids}
+                    mid={book.mid}
+                    spread={book.spread_bps}
                   />
-                ) : null}
-              </section>
+                </SectionCard>
+
+                <SectionCard id="book-metrics" title="Metrics">
+                  {book.imbalance_levels.map((item) => (
+                    <Figure
+                      key={item.depth}
+                      label={`Imbalance, ${item.depth} levels`}
+                      value={<LeanValue value={item.value} />}
+                    />
+                  ))}
+                  <Figure
+                    label="Order flow, 1 minute"
+                    value={book.flow ? book.flow.ofi_60.toFixed(3) : "—"}
+                  />
+                  <Figure label="Order flow, 5 minutes" value={ofi5.toFixed(3)} />
+                  <Figure
+                    label="Spread"
+                    value={`${money(book.spread)} · ${book.spread_bps.toFixed(2)} bps`}
+                    note={book.spread_ratio ? `${book.spread_ratio.toFixed(1)}× usual` : undefined}
+                  />
+                  <Figure
+                    label="Depth within 10 bps"
+                    value={
+                      book.depth[0]
+                        ? `${quantity(book.depth[0].bid)} / ${quantity(book.depth[0].ask)}`
+                        : "—"
+                    }
+                  />
+                  {trade ? (
+                    <Figure
+                      label="Last trade"
+                      value={`${money(trade.price)} × ${quantity(trade.size)}`}
+                      note={time(trade.time)}
+                    />
+                  ) : null}
+                </SectionCard>
+              </div>
+
+              <BookWalkEstimator symbol={symbol} />
             </div>
           ) : null}
         </Loadable>
       </Loadable>
+
       {points.length ? (
-        <section className="panel">
-          <PanelTitle>Last 30 minutes</PanelTitle>
+        <ChartCard
+          id="book-history-chart"
+          title="Last 30 minutes · imbalance & spread"
+          dataNature="historical"
+        >
           <Chart
             label="Imbalance and spread over the last 30 minutes"
             height={180}
@@ -234,7 +392,7 @@ export function OrderBook() {
               ],
             }}
           />
-        </section>
+        </ChartCard>
       ) : null}
     </div>
   );

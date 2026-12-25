@@ -1,13 +1,10 @@
-import { type KLineData, registerIndicator } from "klinecharts";
+import type { UTCTimestamp } from "lightweight-charts";
+import type { Candle, Rule } from "../PriceChart";
+import { toUtcSeconds } from "./catalog";
 
 export const RULE_LINES = "RULE_LINES";
 export const RULE_PANE = "RULE_PANE";
 export const RULE_NAMES = new Set([RULE_LINES, RULE_PANE]);
-
-export interface RuleExtend {
-  shade: string;
-  bar: string;
-}
 
 const line = (name: string) => `l:${name}`;
 const value = (name: string) => `v:${name}`;
@@ -21,83 +18,55 @@ export const extra = {
 
 export const WEIGHT = "weight";
 
-let registered = false;
+export interface ExtractedRuleSeries {
+  lines: { name: string; data: { time: UTCTimestamp; value: number }[] }[];
+  held: { time: UTCTimestamp; value: number }[];
+  values: { name: string; data: { time: UTCTimestamp; value: number }[] }[];
+}
 
-export function registerRule(): void {
-  if (registered) return;
-  registered = true;
-  registerIndicator<Record<string, number | undefined>, string, RuleExtend>({
-    name: RULE_LINES,
-    shortName: "Rule",
-    series: "price",
-    calcParams: [],
-    shouldOhlc: false,
-    regenerateFigures: (names) =>
-      names.map((name) => ({ key: name, title: `${name}: `, type: "line" })),
-    calc: (bars, indicator) =>
-      bars.map((bar) =>
-        Object.fromEntries(indicator.calcParams.map((name) => [name, numeric(bar[line(name)])])),
-      ),
-    draw: ({ ctx, chart, indicator, bounding, xAxis }) => {
-      const { from, to } = chart.getVisibleRange();
-      const bars = chart.getDataList();
-      const half = chart.getBarSpace().halfBar;
-      const shade = indicator.extendData?.shade;
-      if (!shade) return false;
-      ctx.save();
-      ctx.fillStyle = shade;
-      let start: number | null = null;
-      const close = (end: number) => {
-        if (start == null) return;
-        const left = xAxis.convertToPixel(start) - half;
-        ctx.fillRect(left, 0, xAxis.convertToPixel(end) + half - left, bounding.height);
-        start = null;
-      };
-      for (let at = Math.max(from - 1, 0); at < Math.min(to + 1, bars.length); at += 1) {
-        if (held(bars[at]) > 0) start = start ?? at;
-        else close(at - 1);
+export function extractRuleSeries(bars: Candle[], rule: Rule): ExtractedRuleSeries {
+  const sorted = [...bars]
+    .map((bar) => ({ ms: Date.parse(bar.time), bar }))
+    .filter((item) => Number.isFinite(item.ms))
+    .sort((a, b) => a.ms - b.ms);
+
+  const bySec = new Map<number, Candle>();
+  for (const item of sorted) {
+    bySec.set(Math.floor(item.ms / 1000), item.bar);
+  }
+  const entries = [...bySec.entries()].sort((a, b) => a[0] - b[0]);
+
+  const lines = rule.lines.map((name) => {
+    const key = line(name);
+    const data: { time: UTCTimestamp; value: number }[] = [];
+    for (const [sec, bar] of entries) {
+      const val = bar.extra?.[key];
+      if (typeof val === "number" && Number.isFinite(val)) {
+        data.push({ time: toUtcSeconds(sec * 1000), value: val });
       }
-      close(Math.min(to + 1, bars.length) - 1);
-      ctx.restore();
-      return false;
-    },
+    }
+    return { name, data };
   });
-  registerIndicator<Record<string, number | undefined>, string, RuleExtend>({
-    name: RULE_PANE,
-    shortName: "Position",
-    series: "normal",
-    calcParams: [],
-    shouldOhlc: false,
-    regenerateFigures: (names) =>
-      names.map((name) =>
-        name === WEIGHT
-          ? {
-              key: name,
-              title: "Held: ",
-              type: "bar",
-              baseValue: 0,
-              styles: ({ indicator }) => ({
-                color: (indicator.extendData as RuleExtend | undefined)?.bar,
-              }),
-            }
-          : { key: name, title: `${name}: `, type: "line" },
-      ),
-    calc: (bars, indicator) =>
-      bars.map((bar) =>
-        Object.fromEntries(
-          indicator.calcParams.map((name) => [
-            name,
-            numeric(name === WEIGHT ? bar[extra.held] : bar[value(name)]),
-          ]),
-        ),
-      ),
+
+  const held: { time: UTCTimestamp; value: number }[] = [];
+  for (const [sec, bar] of entries) {
+    const val = bar.extra?.[extra.held];
+    if (typeof val === "number" && Number.isFinite(val)) {
+      held.push({ time: toUtcSeconds(sec * 1000), value: val });
+    }
+  }
+
+  const values = rule.values.map((name) => {
+    const key = value(name);
+    const data: { time: UTCTimestamp; value: number }[] = [];
+    for (const [sec, bar] of entries) {
+      const val = bar.extra?.[key];
+      if (typeof val === "number" && Number.isFinite(val)) {
+        data.push({ time: toUtcSeconds(sec * 1000), value: val });
+      }
+    }
+    return { name, data };
   });
-}
 
-function numeric(input: unknown): number | undefined {
-  return typeof input === "number" && Number.isFinite(input) ? input : undefined;
-}
-
-function held(bar: KLineData | undefined): number {
-  return numeric(bar?.[extra.held]) ?? 0;
+  return { lines, held, values };
 }

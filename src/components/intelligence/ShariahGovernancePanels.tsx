@@ -10,18 +10,30 @@ import {
   Tag,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
+import type { ColDef } from "ag-grid-community";
 import { useState } from "react";
 import { api, detail } from "../../api/client";
 import { invalidateCompliance } from "../../api/invalidation";
 import { useComplianceImpactQuery } from "../../api/queries";
+import type { paths } from "../../api/schema";
 import { download } from "../../csv";
 import { money, percent, time } from "../../format";
 import { normalizeSymbol } from "../../forms/validation";
+import { useSymbolDrawer } from "../../shell/symbolDrawer";
+import { useDark } from "../../shell/theme";
 import { notifySuccess } from "../../toaster";
 import { Th } from "../Explained";
 import { Figure } from "../Figure";
+import { Grid } from "../Grid";
 import { Loadable } from "../Loadable";
+import { SectionCard } from "../SectionCard";
+import { StatusBadge } from "../StatusBadge";
 import type { ShariahStandard } from "./DecisionDetail";
+
+type HoldingImpact =
+  paths["/compliance/impact"]["get"]["responses"]["200"]["content"]["application/json"][number];
+type StoredVerdict =
+  paths["/compliance/verdicts/{symbol}"]["get"]["responses"]["200"]["content"]["application/json"][number];
 
 const STANDARD_OPTIONS: { value: ShariahStandard; label: string }[] = [
   { value: "AAOIFI_21", label: "AAOIFI Standard 21" },
@@ -30,77 +42,140 @@ const STANDARD_OPTIONS: { value: ShariahStandard; label: string }[] = [
   { value: "MSCI_ISLAMIC", label: "MSCI Islamic" },
 ];
 
+function shariahValue(status: string | undefined, allowed: boolean): string {
+  if (status) {
+    const norm = status.toLowerCase();
+    if (norm === "compliant" || norm === "watch" || norm === "unscreened") return norm;
+    if (norm === "breached_freeze_buys" || norm === "non_compliant" || norm === "liquidate") {
+      return "non_compliant";
+    }
+  }
+  return allowed ? "compliant" : "non_compliant";
+}
+
+function impactActionRisk(action: HoldingImpact["action_required"]): {
+  riskValue: string;
+  label: string;
+} {
+  if (action === "liquidate") return { riskValue: "critical", label: "Liquidate" };
+  if (action === "freeze_buys") return { riskValue: "warn", label: "Freeze buys" };
+  if (action === "monitor") return { riskValue: "warn", label: "Monitor" };
+  return { riskValue: "normal", label: "None" };
+}
+
+const IMPACT_COLUMNS: ColDef<HoldingImpact>[] = [
+  { field: "symbol", headerName: "Symbol", width: 100, filter: true },
+  {
+    field: "market_value",
+    headerName: "Market value",
+    width: 125,
+    type: "rightAligned",
+    valueFormatter: (p) => money(p.value),
+    cellClass: "num",
+  },
+  {
+    field: "status",
+    headerName: "Shariah",
+    width: 145,
+    cellRenderer: (p: { data?: HoldingImpact }) =>
+      p.data ? (
+        <StatusBadge kind="shariah" value={shariahValue(p.data.status, p.data.allowed)} compact />
+      ) : null,
+  },
+  {
+    field: "action_required",
+    headerName: "Action required",
+    width: 145,
+    cellRenderer: (p: { data?: HoldingImpact }) => {
+      if (!p.data) return null;
+      const mapped = impactActionRisk(p.data.action_required);
+      return <StatusBadge kind="risk" value={mapped.riskValue} label={mapped.label} compact />;
+    },
+  },
+  { field: "as_of", headerName: "As of", width: 110, valueFormatter: (p) => p.value ?? "—" },
+  { field: "rationale", headerName: "Rationale", flex: 2, cellClass: "muted" },
+];
+
+const VERDICT_HISTORY_COLUMNS: ColDef<StoredVerdict>[] = [
+  { field: "as_of", headerName: "As of", width: 110, cellClass: "num" },
+  {
+    field: "recorded_at",
+    headerName: "Recorded",
+    width: 150,
+    valueFormatter: (p) => time(p.value),
+    cellClass: "num muted",
+  },
+  { field: "standard", headerName: "Standard", width: 120, filter: true },
+  {
+    field: "status",
+    headerName: "Verdict",
+    width: 145,
+    cellRenderer: (p: { data?: StoredVerdict }) =>
+      p.data ? (
+        <StatusBadge kind="shariah" value={shariahValue(p.data.status, p.data.allowed)} compact />
+      ) : null,
+  },
+  {
+    field: "allowed",
+    headerName: "Trade gate",
+    width: 125,
+    cellRenderer: (p: { data?: StoredVerdict }) =>
+      p.data ? (
+        <StatusBadge
+          kind="shariah"
+          value={p.data.allowed ? "compliant" : "non_compliant"}
+          label={p.data.allowed ? "Allowed" : "Blocked"}
+          compact
+        />
+      ) : null,
+  },
+  { field: "source", headerName: "Source", width: 140 },
+  { field: "rationale", headerName: "Rationale", flex: 2, cellClass: "muted" },
+];
+
 export function PortfolioImpactPanel() {
+  const dark = useDark();
+  const openSymbol = useSymbolDrawer();
   const [standard, setStandard] = useState<ShariahStandard>("AAOIFI_21");
   const impact = useComplianceImpactQuery(standard);
   const rows = impact.data ?? [];
 
   return (
-    <section className="panel stack-sm">
-      <div className="panel-head">
-        <h2 className="panel-title m-0">Portfolio Shariah impact</h2>
+    <SectionCard
+      id="portfolio-shariah-impact"
+      title="Portfolio Shariah impact"
+      subtitle="Assesses live held positions against bi-temporal Shariah verdicts and remediation actions."
+      actions={
         <HTMLSelect
           value={standard}
           onChange={(e) => setStandard(e.currentTarget.value as ShariahStandard)}
           options={STANDARD_OPTIONS}
           aria-label="Shariah standard"
         />
-      </div>
+      }
+    >
       <Loadable
         query={impact}
         rows={3}
         isEmpty={rows.length === 0}
         empty="No held positions to assess under this standard."
       >
-        <HTMLTable compact striped className="table-full num">
-          <thead>
-            <tr>
-              <Th>Symbol</Th>
-              <Th className="right">Market value</Th>
-              <Th>Status</Th>
-              <Th>Action required</Th>
-              <Th>As of</Th>
-              <Th>Rationale</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={`${row.symbol}-${row.standard}`}>
-                <td>
-                  <strong>{row.symbol}</strong>
-                </td>
-                <td className="right">{money(row.market_value)}</td>
-                <td>
-                  <Tag minimal round intent={row.allowed ? "success" : "danger"}>
-                    {row.status.replaceAll("_", " ")}
-                  </Tag>
-                </td>
-                <td>
-                  <Tag
-                    minimal
-                    intent={
-                      row.action_required === "liquidate"
-                        ? "danger"
-                        : row.action_required === "freeze_buys" || row.action_required === "monitor"
-                          ? "warning"
-                          : "success"
-                    }
-                  >
-                    {row.action_required.replaceAll("_", " ")}
-                  </Tag>
-                </td>
-                <td>{row.as_of ?? "—"}</td>
-                <td className="muted">{row.rationale}</td>
-              </tr>
-            ))}
-          </tbody>
-        </HTMLTable>
+        <Grid
+          rows={rows}
+          columns={IMPACT_COLUMNS}
+          rowId={(row) => `${row.symbol}-${row.standard}`}
+          onRow={(row) => openSymbol(row.symbol)}
+          height="auto"
+          dark={dark}
+          ariaLabel="Portfolio Shariah impact"
+        />
       </Loadable>
-    </section>
+    </SectionCard>
   );
 }
 
 export function MethodologyComparePanel() {
+  const dark = useDark();
   const client = useQueryClient();
   const [symbol, setSymbol] = useState("SPUS");
   const [asOf, setAsOf] = useState(new Date().toISOString().slice(0, 10));
@@ -118,7 +193,12 @@ export function MethodologyComparePanel() {
   const compare = api.useMutation("post", "/compliance/compare");
   const evaluate = api.useMutation("post", "/compliance/evaluate", {
     onSuccess: (v) => {
-      if (persist) void invalidateCompliance(client);
+      if (persist) {
+        void invalidateCompliance(client);
+        void client.invalidateQueries({
+          queryKey: ["get", "/compliance/verdicts/{symbol}"],
+        });
+      }
       void notifySuccess(`${v.symbol} evaluated (${v.standard}): ${v.status}`);
     },
   });
@@ -143,13 +223,25 @@ export function MethodologyComparePanel() {
 
   return (
     <div className="stack">
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <h2 className="panel-title m-0">Multi-standard Shariah comparator & evaluator</h2>
-          <span className="m3-notice-inline">
-            Standards differ — review with qualified Shariah supervision
-          </span>
-        </div>
+      <SectionCard
+        id="shariah-comparator"
+        title="Multi-standard Shariah comparator & evaluator"
+        subtitle="Standards differ — review with qualified Shariah supervision."
+        badge={
+          <div className="m3-badge-row">
+            <StatusBadge kind="dataNature" value="hypothetical" compact />
+            <Tag minimal round icon="info-sign">
+              Computed on demand — not persisted
+            </Tag>
+            <StatusBadge
+              kind="dataNature"
+              value={persist ? "live" : "hypothetical"}
+              label={persist ? "Evaluation: persist=true" : "Evaluation: preview only"}
+              compact
+            />
+          </div>
+        }
+      >
         <div className="settings-fields">
           <FormGroup label="Symbol" labelFor="sh-sym" className="m-0">
             <InputGroup id="sh-sym" value={symbol} onValueChange={setSymbol} />
@@ -236,7 +328,7 @@ export function MethodologyComparePanel() {
             className="m-0"
             checked={persist}
             onChange={(e) => setPersist(e.currentTarget.checked)}
-            label="Persist verdict"
+            label="Persist verdict (persist: true)"
           />
           <Button
             outlined
@@ -253,12 +345,47 @@ export function MethodologyComparePanel() {
               })
             }
           >
-            Evaluate {standard}
+            {persist ? `Evaluate & persist ${standard}` : `Preview ${standard}`}
           </Button>
         </div>
         {compare.isError ? (
           <Callout intent="danger" compact>
             {detail(compare.error)}
+          </Callout>
+        ) : null}
+        {evaluate.isError ? (
+          <Callout intent="danger" compact>
+            {detail(evaluate.error)}
+          </Callout>
+        ) : null}
+        {evaluate.data ? (
+          <Callout
+            compact
+            intent={evaluate.data.allowed ? "success" : "danger"}
+            icon={evaluate.data.allowed ? "endorsed" : "ban-circle"}
+          >
+            <div className="panel-head">
+              <div className="m3-badge-row">
+                <strong>
+                  {evaluate.data.symbol} ({evaluate.data.standard})
+                </strong>
+                <StatusBadge
+                  kind="shariah"
+                  value={shariahValue(evaluate.data.status, evaluate.data.allowed)}
+                  compact
+                />
+                <StatusBadge
+                  kind="dataNature"
+                  value={persist ? "live" : "hypothetical"}
+                  label={persist ? "Persisted to verdict log" : "Preview only — not persisted"}
+                  compact
+                />
+              </div>
+              <span className="muted caption">{evaluate.data.as_of}</span>
+            </div>
+            {evaluate.data.reasons.length > 0 ? (
+              <p className="m-0 mt-1">{evaluate.data.reasons.join("; ")}</p>
+            ) : null}
           </Callout>
         ) : null}
         {compare.data ? (
@@ -273,7 +400,7 @@ export function MethodologyComparePanel() {
                 <tr>
                   <Th>Standard</Th>
                   <Th>Status</Th>
-                  <Th>Allowed</Th>
+                  <Th>Gate</Th>
                   <Th>Ratio checks</Th>
                   <Th>Min headroom</Th>
                 </tr>
@@ -284,9 +411,20 @@ export function MethodologyComparePanel() {
                     <td>
                       <strong>{std}</strong>
                     </td>
-                    <td>{verdict.status.replaceAll("_", " ")}</td>
-                    <td className={verdict.allowed ? "gain" : "loss"}>
-                      {verdict.allowed ? "Yes" : "No"}
+                    <td>
+                      <StatusBadge
+                        kind="shariah"
+                        value={shariahValue(verdict.status, verdict.allowed)}
+                        compact
+                      />
+                    </td>
+                    <td>
+                      <StatusBadge
+                        kind="shariah"
+                        value={verdict.allowed ? "compliant" : "non_compliant"}
+                        label={verdict.allowed ? "Allowed" : "Blocked"}
+                        compact
+                      />
                     </td>
                     <td>
                       {verdict.ratios
@@ -300,11 +438,14 @@ export function MethodologyComparePanel() {
             </HTMLTable>
           </div>
         ) : null}
-      </section>
+      </SectionCard>
 
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <h2 className="panel-title m-0">Bi-temporal verdict history</h2>
+      <SectionCard
+        id="verdict-history"
+        title="Bi-temporal verdict history"
+        subtitle="Immutable persisted Shariah compliance verdicts by symbol."
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        actions={
           <InputGroup
             leftIcon="search"
             value={lookupSym}
@@ -312,41 +453,24 @@ export function MethodologyComparePanel() {
             placeholder="Symbol (e.g. SPUS)"
             aria-label="Lookup symbol verdict history"
           />
-        </div>
+        }
+      >
         <Loadable
           query={history}
           rows={3}
           isEmpty={(history.data ?? []).length === 0}
           empty="No persisted bi-temporal verdicts recorded for this symbol."
         >
-          <HTMLTable compact striped className="table-full num">
-            <thead>
-              <tr>
-                <Th>As of</Th>
-                <Th>Recorded</Th>
-                <Th>Standard</Th>
-                <Th>Status</Th>
-                <Th>Allowed</Th>
-                <Th>Source</Th>
-                <Th>Rationale</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {(history.data ?? []).map((v) => (
-                <tr key={v.id}>
-                  <td>{v.as_of}</td>
-                  <td className="muted">{time(v.recorded_at)}</td>
-                  <td>{v.standard}</td>
-                  <td>{v.status.replaceAll("_", " ")}</td>
-                  <td className={v.allowed ? "gain" : "loss"}>{v.allowed ? "Yes" : "No"}</td>
-                  <td>{v.source}</td>
-                  <td className="muted">{v.rationale}</td>
-                </tr>
-              ))}
-            </tbody>
-          </HTMLTable>
+          <Grid
+            rows={history.data ?? []}
+            columns={VERDICT_HISTORY_COLUMNS}
+            rowId={(v) => String(v.id)}
+            height="auto"
+            dark={dark}
+            ariaLabel="Bi-temporal verdict history"
+          />
         </Loadable>
-      </section>
+      </SectionCard>
     </div>
   );
 }
@@ -380,13 +504,19 @@ export function AaoifiAndAuditPanel() {
 
   return (
     <div className="stack">
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <h2 className="panel-title m-0">AAOIFI Standard 21 per-share purification</h2>
-          <Tag minimal round>
-            On-demand calculator
-          </Tag>
-        </div>
+      <SectionCard
+        id="aaoifi-purification"
+        title="AAOIFI Standard 21 per-share purification"
+        subtitle="On-demand impure income per-share purification estimator."
+        badge={
+          <div className="m3-badge-row">
+            <StatusBadge kind="dataNature" value="hypothetical" compact />
+            <Tag minimal round icon="info-sign">
+              Computed on demand — not persisted
+            </Tag>
+          </div>
+        }
+      >
         <div className="settings-fields">
           <FormGroup label="Symbol" labelFor="aa-sym" className="m-0">
             <InputGroup id="aa-sym" value={symbol} onValueChange={setSymbol} />
@@ -495,11 +625,14 @@ export function AaoifiAndAuditPanel() {
             </HTMLTable>
           </div>
         ) : null}
-      </section>
+      </SectionCard>
 
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <h2 className="panel-title m-0">Shariah audit report</h2>
+      <SectionCard
+        id="shariah-audit-report"
+        title="Shariah audit report"
+        subtitle="Summary of persisted governance verdicts and compliance breakdown."
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        actions={
           <div className="inline-actions">
             <HTMLSelect
               value={auditStandard}
@@ -533,7 +666,8 @@ export function AaoifiAndAuditPanel() {
               CSV
             </Button>
           </div>
-        </div>
+        }
+      >
         <Loadable query={report} rows={3}>
           {report.data ? (
             <div className="strip">
@@ -549,7 +683,7 @@ export function AaoifiAndAuditPanel() {
             </div>
           ) : null}
         </Loadable>
-      </section>
+      </SectionCard>
     </div>
   );
 }

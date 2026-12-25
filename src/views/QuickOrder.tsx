@@ -1,4 +1,4 @@
-import { Button, HTMLSelect, InputGroup } from "@blueprintjs/core";
+import { Button, Callout, HTMLSelect, InputGroup } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { detail, fetchClient } from "../api/client";
@@ -6,6 +6,7 @@ import { createIdempotencyKey, fingerprintOrder } from "../api/idempotency";
 import { invalidateTrading } from "../api/invalidation";
 import { matchesPhrase, normalizeSymbol, parseFlexibleNumber } from "../forms/validation";
 import { useEnv } from "../shell/env";
+import { usePhone } from "../shell/mobile";
 import { notifySuccess } from "../toaster";
 
 export function parseQuick(
@@ -47,6 +48,7 @@ export function QuickOrder({
   initial?: { side?: "buy" | "sell"; qty?: number; price?: number };
   onDone?: () => void;
 }) {
+  const phone = usePhone();
   const env = useEnv();
   const live = env !== "paper";
   const client = useQueryClient();
@@ -62,6 +64,14 @@ export function QuickOrder({
   const [busy, setBusy] = useState(false);
   const submittingRef = useRef(false);
   const keyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+
+  if (phone) {
+    return (
+      <Callout intent="primary" icon="mobile-phone" compact>
+        Quick order entry is restricted to desktop viewports.
+      </Callout>
+    );
+  }
 
   const target = normalizeSymbol(fixed ?? symbol);
   const qtyNum = parseFlexibleNumber(qty);

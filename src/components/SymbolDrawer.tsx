@@ -14,7 +14,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
-import { useAccountQuery, useOpenOrdersQuery, usePositionsQuery } from "../api/queries";
+import {
+  useAccountQuery,
+  useDecisionsQuery,
+  useOpenOrdersQuery,
+  usePositionsQuery,
+} from "../api/queries";
 import { money, percent, quantity, signedMoney, signedPercent, time, tone } from "../format";
 import { normalizeSymbol } from "../forms/validation";
 import { useJournalStore } from "../shell/journal";
@@ -23,10 +28,23 @@ import { useTicket } from "../shell/ticket";
 import { useStream } from "../stream/store";
 import { notifySuccess } from "../toaster";
 import { Figure } from "./Figure";
-import { EvaluateDecisionDialog } from "./intelligence/DecisionDetail";
+import {
+  DecisionDrawer,
+  EvaluateDecisionDialog,
+  type TradeDecision,
+} from "./intelligence/DecisionDetail";
 import { usePortfolioPnlStream } from "./portfolio/usePortfolioPnlStream";
+import { StateView } from "./StateView";
+import { StatusBadge } from "./StatusBadge";
 
-const OPEN_STATUSES = ["new", "accepted", "partially_filled", "held", "pending_new"];
+const OPEN_STATUSES = new Set([
+  "new",
+  "accepted",
+  "partially_filled",
+  "held",
+  "pending_new",
+  "pending_replace",
+]);
 
 function symbolsMatch(a: string, b: string): boolean {
   const cleanA = a.replace("/", "").toUpperCase();
@@ -34,10 +52,19 @@ function symbolsMatch(a: string, b: string): boolean {
   return cleanA === cleanB;
 }
 
+function orderBadgeValue(status: string): string {
+  const norm = status.toLowerCase();
+  if (norm === "filled") return "filled";
+  if (norm === "partially_filled") return "partially_filled";
+  if (OPEN_STATUSES.has(norm)) return "submitted";
+  if (norm === "rejected" || norm === "canceled" || norm === "expired") return "rejected";
+  return norm;
+}
+
 /**
  * Global slide-over inspector for any ticker clicked anywhere in the app.
  * Combines live quote, held position, Shariah compliance verdict, open orders,
- * personal thesis notes, and 1-click trade actions.
+ * decision intelligence context, personal thesis notes, and desktop-gated trade actions.
  */
 export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClose: () => void }) {
   const isOpen = Boolean(symbol);
@@ -52,6 +79,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
   const account = useAccountQuery(isOpen);
   const positions = usePositionsQuery(isOpen);
   const orders = useOpenOrdersQuery(isOpen);
+  const decisions = useDecisionsQuery(100, isOpen);
   const pnlStream = usePortfolioPnlStream({
     apiPositions: positions.data,
     apiEquity: account.data?.equity,
@@ -71,10 +99,16 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
       ? `${norm.replace(/USD$/, "")}/USD`
       : norm;
 
+  const matchingDecision = useMemo(() => {
+    if (!pair) return null;
+    return (decisions.data ?? []).find((d) => symbolsMatch(d.instrument, pair)) ?? null;
+  }, [decisions.data, pair]);
+
   const savedThesis = pair ? (theses[pair] ?? theses[norm]) : undefined;
   const [thesisDraft, setThesisDraft] = useState("");
   const [planDraft, setPlanDraft] = useState("");
   const [evalOpen, setEvalOpen] = useState(false);
+  const [decisionOpen, setDecisionOpen] = useState<TradeDecision | null>(null);
 
   useEffect(() => {
     if (!pair) {
@@ -127,7 +161,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
   const matchingOrders = useMemo(
     () =>
       (orders.data ?? []).filter(
-        (order) => OPEN_STATUSES.includes(order.status) && symbolsMatch(order.symbol, pair),
+        (order) => OPEN_STATUSES.has(order.status) && symbolsMatch(order.symbol, pair),
       ),
     [orders.data, pair],
   );
@@ -150,6 +184,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
       : null;
 
   const handleTrade = (side: "buy" | "sell") => {
+    if (phone) return;
     const px =
       side === "buy"
         ? (quote?.ask_price ?? midPrice ?? undefined)
@@ -176,19 +211,14 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
       onClose={onClose}
       position={Position.RIGHT}
       size={phone ? "100%" : "480px"}
-      hasBackdrop={phone}
-      enforceFocus={phone}
+      hasBackdrop={true}
+      enforceFocus={true}
       title={
         <span className="row">
           <span>{pair || "Symbol"}</span>
           {holding ? (
             <Tag minimal round>
               Held
-            </Tag>
-          ) : null}
-          {pnlStream.simulated && holding ? (
-            <Tag minimal round>
-              Demo
             </Tag>
           ) : null}
         </span>
@@ -198,19 +228,32 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
       {pair ? (
         <div className="drawer-pad stack">
           <div className="symbol-drawer-actions">
-            <Button intent="success" icon="arrow-up" onClick={() => handleTrade("buy")}>
-              Buy {pair}
-            </Button>
-            <Button intent="danger" icon="arrow-down" onClick={() => handleTrade("sell")}>
-              Sell {pair}
-            </Button>
+            {!phone ? (
+              <>
+                <Button intent="success" icon="arrow-up" onClick={() => handleTrade("buy")}>
+                  Buy {pair}
+                </Button>
+                <Button intent="danger" icon="arrow-down" onClick={() => handleTrade("sell")}>
+                  Sell {pair}
+                </Button>
+              </>
+            ) : null}
             <Button outlined icon="timeline-line-chart" onClick={handleOpenChart}>
               Full chart
             </Button>
-            <Button outlined icon="shield" onClick={() => setEvalOpen(true)}>
-              Evaluate
-            </Button>
+            {!phone ? (
+              <Button outlined icon="shield" onClick={() => setEvalOpen(true)}>
+                Evaluate
+              </Button>
+            ) : null}
           </div>
+
+          {phone ? (
+            <Callout intent="primary" icon="mobile-phone" compact>
+              Mobile view is monitoring-first. Order submission and cancellation are restricted to
+              desktop viewports.
+            </Callout>
+          ) : null}
 
           <section className="panel strip" aria-label="Quote summary">
             <Figure label="Mid / Last" value={money(midPrice)} />
@@ -222,7 +265,15 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
             />
           </section>
 
-          {holding ? (
+          {positions.isLoading ? (
+            <StateView state="loading" rows={1} title="Loading position" />
+          ) : positions.isError ? (
+            <StateView
+              state="unavailable"
+              message="Position balance unavailable while broker connection is offline."
+              onRetry={() => positions.refetch()}
+            />
+          ) : holding ? (
             <section className="panel stack-sm" aria-label="Current holding">
               <h3 className="panel-title m-0">Your position</h3>
               <div className="strip">
@@ -239,24 +290,78 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
               </div>
             </section>
           ) : (
-            <p className="muted m-0">No active position held in {pair}.</p>
+            <StateView
+              state="empty"
+              icon="th-list"
+              message={`No active position held in ${pair}.`}
+            />
           )}
+
+          <section className="m3-sub-card stack-xs" aria-label="Decision intelligence">
+            <div className="panel-head">
+              <div className="row">
+                <strong style={{ fontSize: 12.5 }}>Decision intelligence</strong>
+                {matchingDecision ? (
+                  <StatusBadge kind="decision" value={matchingDecision.action} compact />
+                ) : (
+                  <Tag minimal round>
+                    No recent decision
+                  </Tag>
+                )}
+              </div>
+              {matchingDecision ? (
+                <Button
+                  small
+                  minimal
+                  icon="shield"
+                  onClick={() => setDecisionOpen(matchingDecision)}
+                >
+                  Inspect decision
+                </Button>
+              ) : null}
+            </div>
+            {matchingDecision ? (
+              <div className="stack-xs">
+                <div className="m3-badge-row num">
+                  <span className="muted">{matchingDecision.strategy}</span>
+                  <span className="muted">{matchingDecision.as_of}</span>
+                  <StatusBadge
+                    kind="risk"
+                    value={matchingDecision.risk_assessment.approved ? "approved" : "critical"}
+                    label={matchingDecision.risk_assessment.approved ? "Risk OK" : "Risk Block"}
+                    compact
+                  />
+                </div>
+                <span className="muted caption">
+                  Matched by symbol from recent decisions (limit 100).
+                </span>
+              </div>
+            ) : (
+              <span className="muted caption">
+                No persisted decision found for {pair} in the last 100 records.
+              </span>
+            )}
+          </section>
 
           <section className="stack-xs" aria-label="Shariah compliance">
             <h3 className="panel-title m-0">Shariah screening</h3>
             {screen.data ? (
-              <Callout
-                compact
-                intent={screen.data.allowed ? "success" : "danger"}
-                icon={screen.data.allowed ? "endorsed" : "warning-sign"}
-              >
-                <strong>{screen.data.allowed ? "Shariah compliant" : "Not compliant"}</strong>
-                {screen.data.reason ? <span className="muted"> · {screen.data.reason}</span> : null}
-              </Callout>
+              <div className="m3-sub-card stack-xs">
+                <div className="panel-head">
+                  <StatusBadge
+                    kind="shariah"
+                    value={screen.data.allowed ? "compliant" : "non_compliant"}
+                  />
+                </div>
+                {screen.data.reason ? <p className="muted m-0">{screen.data.reason}</p> : null}
+              </div>
             ) : screen.isLoading ? (
-              <p className="muted m-0">Checking Shariah screening…</p>
+              <StateView state="loading" rows={1} title="Checking Shariah screening" />
             ) : (
-              <p className="muted m-0">Shariah screen unavailable while backend is offline.</p>
+              <StateView
+                state="unavailable"
+                message="Shariah screen unavailable while backend is offline."
+              />
             )}
             {(verdicts.data ?? []).length > 0 ? (
               <HTMLTable compact className="table-full num mt-1">
@@ -265,7 +370,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                     <th>As of</th>
                     <th>Standard</th>
                     <th>Status</th>
-                    <th>Allowed</th>
+                    <th>Verdict</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -274,7 +379,13 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                       <td>{v.as_of}</td>
                       <td>{v.standard}</td>
                       <td>{v.status.replaceAll("_", " ")}</td>
-                      <td className={v.allowed ? "gain" : "loss"}>{v.allowed ? "Yes" : "No"}</td>
+                      <td>
+                        <StatusBadge
+                          kind="shariah"
+                          value={v.status || (v.allowed ? "compliant" : "non_compliant")}
+                          compact
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -291,9 +402,12 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                     <strong>{reliability.data.score.toFixed(0)}/100</strong>{" "}
                     <span className="muted">({reliability.data.observations} obs)</span>
                   </span>
-                  <Tag minimal round intent={reliability.data.tradable ? "success" : "danger"}>
-                    {reliability.data.tradable ? "Tradable" : "Blocked"}
-                  </Tag>
+                  <StatusBadge
+                    kind="risk"
+                    value={reliability.data.tradable ? "normal" : "critical"}
+                    label={reliability.data.tradable ? "Tradable" : "Blocked"}
+                    compact
+                  />
                 </div>
                 <span className="muted num">
                   Missing {reliability.data.missing_sessions} · Stale{" "}
@@ -305,16 +419,19 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                 ) : null}
               </div>
             ) : reliability.isLoading ? (
-              <p className="muted m-0">Scoring data reliability…</p>
+              <StateView state="loading" rows={1} title="Scoring data reliability" />
             ) : (
-              <p className="muted m-0">Data reliability score unavailable for {pair}.</p>
+              <StateView
+                state="unavailable"
+                message={`Data reliability score unavailable for ${pair}.`}
+              />
             )}
           </section>
 
           <section className="stack-xs" aria-label="Open orders for symbol">
             <div className="panel-head">
               <h3 className="panel-title m-0">Open orders ({matchingOrders.length})</h3>
-              {matchingOrders.length > 0 ? (
+              {matchingOrders.length > 0 && !phone ? (
                 <Button
                   small
                   minimal
@@ -333,7 +450,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
               </Callout>
             ) : null}
             {matchingOrders.length === 0 ? (
-              <p className="muted m-0">No open orders for {pair}.</p>
+              <StateView state="empty" icon="exchange" message={`No open orders for ${pair}.`} />
             ) : (
               <HTMLTable compact striped className="num table-full">
                 <thead>
@@ -342,7 +459,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                     <th className="right">Qty</th>
                     <th className="right">Limit</th>
                     <th>Status</th>
-                    <th className="right">Action</th>
+                    {!phone ? <th className="right">Action</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -351,21 +468,29 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                       <td>{order.side.toUpperCase()}</td>
                       <td className="right">{quantity(order.qty)}</td>
                       <td className="right">{money(order.limit_price)}</td>
-                      <td>{order.status}</td>
-                      <td className="right">
-                        <Button
-                          small
-                          minimal
-                          intent="danger"
-                          loading={cancelOrder.isPending}
-                          aria-label={`Cancel ${order.side} ${order.symbol} order`}
-                          onClick={() =>
-                            cancelOrder.mutate({ params: { path: { order_id: order.id } } })
-                          }
-                        >
-                          Cancel
-                        </Button>
+                      <td>
+                        <StatusBadge
+                          kind="decision"
+                          value={orderBadgeValue(order.status)}
+                          compact
+                        />
                       </td>
+                      {!phone ? (
+                        <td className="right">
+                          <Button
+                            small
+                            minimal
+                            intent="danger"
+                            loading={cancelOrder.isPending}
+                            aria-label={`Cancel ${order.side} ${order.symbol} order`}
+                            onClick={() =>
+                              cancelOrder.mutate({ params: { path: { order_id: order.id } } })
+                            }
+                          >
+                            Cancel
+                          </Button>
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -375,7 +500,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
 
           <section className="panel stack-sm" aria-label="Personal thesis">
             <div className="panel-head">
-              <h3 className="panel-title m-0">Thesis & plan</h3>
+              <h3 className="panel-title m-0">Thesis &amp; plan</h3>
               {savedThesis && !thesisDirty ? (
                 <span className="muted">Saved {time(savedThesis.updatedAt)}</span>
               ) : null}
@@ -422,6 +547,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
           </section>
         </div>
       ) : null}
+      <DecisionDrawer decision={decisionOpen} onClose={() => setDecisionOpen(null)} />
       <EvaluateDecisionDialog
         isOpen={evalOpen}
         onClose={() => setEvalOpen(false)}

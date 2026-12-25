@@ -3,32 +3,37 @@ import {
   Callout,
   FormGroup,
   HTMLSelect,
-  HTMLTable,
   Icon,
   NumericInput,
   Switch,
-  Tag,
   Tooltip,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api, detail } from "../api/client";
+import { useBacktestRunQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { Chart } from "../components/Chart";
-import { numClass, percentCell, timeCell, toneClass } from "../components/cells";
-import { Explained, PanelTitle, Th } from "../components/Explained";
+import { ChartCard } from "../components/ChartCard";
+import { numClass, percentCell, signedPercentCell, timeCell, toneClass } from "../components/cells";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
 import { percent, signedPercent } from "../format";
 import { validateBacktestBounds } from "../forms/validation";
-import { page } from "../glossary";
+import { usePhone } from "../shell/mobile";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 type Run = components["schemas"]["BacktestRun"];
 type Variant = components["schemas"]["Variant"];
+type Fold = components["schemas"]["BacktestRun"]["folds"][number];
+type BacktestTrade = components["schemas"]["BacktestRun"]["trades"][number];
 type Family = "halal-etf-trend" | "btc-trend-200" | "halal-etf-rotation";
 
 interface Choice {
@@ -78,6 +83,7 @@ export function variantCount(
 
 function Form() {
   const client = useQueryClient();
+  const phone = usePhone();
   const [family, setFamily] = useState<Family>("halal-etf-trend");
   const chosen = FAMILIES.find((item) => item.value === family) ?? TREND;
   const [window, setWindow] = useState<[number, number, number]>(chosen.window);
@@ -120,10 +126,13 @@ function Form() {
           at === index ? (Number.isFinite(value) ? value : item) : item,
         ) as [number, number, number],
     );
+
   return (
-    <section className="panel stack">
-      <div className="panel-head">
-        <PanelTitle>New backtest</PanelTitle>
+    <SectionCard
+      title="New backtest"
+      subtitle="Persisted parameter sweep — every variant counts toward the deflated Sharpe trial count across all strategies"
+      badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+      actions={
         <div className="m3-quick-chips">
           {PRESETS.map((preset) => {
             const isPresetActive =
@@ -149,7 +158,8 @@ function Form() {
             );
           })}
         </div>
-      </div>
+      }
+    >
       <div className="form-row form-row-top">
         <FormGroup label="Rule" labelFor="bt-family" className="m-0">
           <HTMLSelect
@@ -277,35 +287,40 @@ function Form() {
           {!chosen.momentum ? (
             <Switch
               checked={event}
+              disabled={phone}
               onChange={() => setEvent(!event)}
               label="Verify best in Nautilus"
               className="m-0"
             />
           ) : (
-            <span className="muted">
+            <span className="muted caption">
               Every variant counts toward the deflated Sharpe trial count across all strategies.
             </span>
           )}
         </div>
-        <Button
-          intent="primary"
-          icon="play"
-          disabled={Boolean(validationError)}
-          loading={submit.isPending}
-          onClick={() =>
-            submit.mutate({
-              body: {
-                family,
-                years,
-                window: { start: window[0], stop: window[1], step: window[2] },
-                top_n: chosen.momentum ? { start: top[0], stop: top[1], step: 1 } : null,
-                event,
-              },
-            })
-          }
-        >
-          Run {count} variant{count === 1 ? "" : "s"}
-        </Button>
+        {!phone ? (
+          <Button
+            intent="primary"
+            icon="play"
+            disabled={Boolean(validationError)}
+            loading={submit.isPending}
+            onClick={() =>
+              submit.mutate({
+                body: {
+                  family,
+                  years,
+                  window: { start: window[0], stop: window[1], step: window[2] },
+                  top_n: chosen.momentum ? { start: top[0], stop: top[1], step: 1 } : null,
+                  event,
+                },
+              })
+            }
+          >
+            Run {count} variant{count === 1 ? "" : "s"}
+          </Button>
+        ) : (
+          <span className="muted caption">Desktop required to submit sweeps</span>
+        )}
       </div>
       {validationError ? (
         <Callout intent="warning" compact role="alert">
@@ -313,12 +328,12 @@ function Form() {
         </Callout>
       ) : null}
       {!chosen.momentum ? (
-        <p className="muted m-0">
+        <p className="muted caption m-0">
           Every variant counts toward the deflated Sharpe trial count across all strategies.
         </p>
       ) : null}
       {submit.error ? <Callout intent="danger">{detail(submit.error)}</Callout> : null}
-    </section>
+    </SectionCard>
   );
 }
 
@@ -340,17 +355,26 @@ const RUNS: ColDef<Run>[] = [
     headerName: "Variants",
     valueGetter: (p) => p.data?.variants.length || "",
     cellClass: numClass,
+    type: "rightAligned",
   },
   {
     field: "status",
     headerName: "Status",
-    cellClass: (p) => (p.value === "failed" ? "loss" : p.value === "complete" ? "" : "warn-text"),
+    cellRenderer: (p: { value?: string }) => {
+      const s = String(p.value ?? "queued");
+      if (s === "complete")
+        return <StatusBadge kind="risk" value="normal" label="Complete" compact />;
+      if (s === "failed")
+        return <StatusBadge kind="risk" value="critical" label="Failed" compact />;
+      return <StatusBadge kind="decision" value="submitted" label={s} compact />;
+    },
   },
   {
     headerName: "Best Sharpe",
     valueGetter: (p) => p.data?.variants.find((v) => v.label === p.data?.best)?.sharpe ?? null,
     valueFormatter: (p) => (p.value == null ? "—" : p.value.toFixed(2)),
     cellClass: numClass,
+    type: "rightAligned",
   },
   {
     headerName: "Best drawdown",
@@ -358,6 +382,7 @@ const RUNS: ColDef<Run>[] = [
       p.data?.variants.find((v) => v.label === p.data?.best)?.max_drawdown ?? null,
     valueFormatter: percentCell,
     cellClass: numClass,
+    type: "rightAligned",
   },
 ];
 
@@ -369,48 +394,151 @@ const VARIANTS: ColDef<Variant>[] = [
     valueFormatter: (p) => p.value.toFixed(2),
     cellClass: numClass,
     sort: "desc",
+    type: "rightAligned",
   },
-  { field: "cagr", headerName: "CAGR", valueFormatter: percentCell, cellClass: toneClass },
+  {
+    field: "cagr",
+    headerName: "CAGR",
+    valueFormatter: percentCell,
+    cellClass: toneClass,
+    type: "rightAligned",
+  },
   {
     field: "max_drawdown",
     headerName: "Max drawdown",
     valueFormatter: percentCell,
     cellClass: numClass,
+    type: "rightAligned",
   },
   {
     field: "deflated_sharpe",
     headerName: "Deflated Sharpe",
     valueFormatter: percentCell,
     cellClass: numClass,
+    type: "rightAligned",
   },
   { field: "checks_passed", headerName: "Checks", valueFormatter: (p) => `${p.value} of 5` },
 ];
 
-function Result({ run }: { run: Run }) {
+function Result({
+  run,
+  onRefresh,
+  refreshing,
+}: {
+  run: Run;
+  onRefresh: () => void;
+  refreshing: boolean;
+}) {
   const dark = useDark();
   const colors = themePalette(dark);
+
+  const foldCols = useMemo<ColDef<Fold>[]>(
+    () => [
+      {
+        headerName: "Fold",
+        valueGetter: (p) => (p.data ? `${p.data.start} to ${p.data.end}` : ""),
+        cellClass: numClass,
+        minWidth: 180,
+      },
+      {
+        field: "sharpe",
+        headerName: "Sharpe",
+        valueFormatter: (p) => (p.value == null ? "—" : Number(p.value).toFixed(2)),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "cagr",
+        headerName: "CAGR",
+        valueFormatter: percentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "max_drawdown",
+        headerName: "Drawdown",
+        valueFormatter: percentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "win_rate",
+        headerName: "Days up",
+        valueFormatter: (p) => percent(p.value, 0),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "passed",
+        headerName: "Result",
+        width: 110,
+        cellRenderer: (p: { value?: boolean }) => (
+          <StatusBadge
+            kind="risk"
+            value={p.value ? "normal" : "critical"}
+            label={p.value ? "Profit" : "Loss"}
+            compact
+          />
+        ),
+      },
+    ],
+    [],
+  );
+
+  const tradeCols = useMemo<ColDef<BacktestTrade>[]>(
+    () => [
+      { field: "entry", headerName: "Entry", cellClass: numClass, width: 120 },
+      { field: "exit", headerName: "Exit", cellClass: numClass, width: 120 },
+      { field: "days", headerName: "Days", cellClass: numClass, type: "rightAligned", width: 90 },
+      {
+        field: "result",
+        headerName: "Result",
+        valueFormatter: signedPercentCell,
+        cellClass: toneClass,
+        type: "rightAligned",
+      },
+    ],
+    [],
+  );
+
+  const recentTrades = useMemo(() => [...run.trades].reverse().slice(0, 40), [run.trades]);
+
   if (run.status !== "complete") {
     return (
       <Callout intent={run.status === "failed" ? "danger" : "none"}>
-        {run.status === "failed" ? run.detail : "Running"}
+        <div className="panel-head">
+          <span>{run.status === "failed" ? run.detail : `Status: ${run.status}`}</span>
+          <Button small minimal icon="refresh" loading={refreshing} onClick={onRefresh}>
+            Refresh run
+          </Button>
+        </div>
       </Callout>
     );
   }
+
   const heat = run.heatmap;
   const passed = run.checks.every((check) => check.passed);
+
   return (
     <div className="stack">
-      <section className="panel stack">
-        <div className="panel-head">
-          <h2 className="panel-title">
-            Best: {run.best}, {run.start} to {run.end}, {run.trials} trials counted
-          </h2>
-          <Tooltip content="Rules are fixed: a variant never trades. The catalog's rule trades once its lifecycle reaches canary.">
-            <Button disabled icon="arrow-up">
-              Promote to paper trading
+      <ChartCard
+        title={`Best: ${run.best}, ${run.start} to ${run.end}, ${run.trials} trials counted`}
+        subtitle={`Historical simulation (${run.request.family}) from ${run.start} through ${run.end}`}
+        dataNature="historical"
+        asOf={run.end ?? undefined}
+        controls={
+          <div className="inline-actions">
+            <Button small minimal icon="refresh" loading={refreshing} onClick={onRefresh}>
+              Refresh
             </Button>
-          </Tooltip>
-        </div>
+            <Tooltip content="Rules are fixed: a variant never trades. The catalog's rule trades once its lifecycle reaches canary.">
+              <Button small disabled icon="arrow-up">
+                Promote to paper trading
+              </Button>
+            </Tooltip>
+          </div>
+        }
+      >
         <Chart
           label="Growth of the best variant against buy and hold"
           height={240}
@@ -419,7 +547,7 @@ function Result({ run }: { run: Run }) {
             legend: { top: 0, right: 0 },
             grid: { left: 8, right: 16, top: 28, bottom: 8, containLabel: true },
             xAxis: { type: "time" },
-            yAxis: { type: "value", scale: true },
+            yAxis: { type: "value", scale: true, name: "Equity ($)" },
             series: [
               {
                 type: "line",
@@ -453,20 +581,29 @@ function Result({ run }: { run: Run }) {
             <p className="muted m-0">The best variant does not pass every check.</p>
           ) : null}
         </div>
-      </section>
+      </ChartCard>
+
       <div className="grid-2-wide">
-        <section className="panel">
-          <PanelTitle>Variants</PanelTitle>
+        <SectionCard
+          title="Variants"
+          badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        >
           <Grid
             rows={run.variants}
             columns={VARIANTS}
             rowId={(row) => row.label}
             height={300}
             dark={dark}
+            ariaLabel="Backtest parameter variants"
           />
-        </section>
-        <section className="panel">
-          <PanelTitle>Sharpe by parameters</PanelTitle>
+        </SectionCard>
+
+        <ChartCard
+          title="Sharpe by parameters"
+          subtitle="Parameter sweep surface across lookback window and holdings count"
+          dataNature="historical"
+          asOf={run.end ?? undefined}
+        >
           {heat ? (
             <Chart
               label="Sharpe ratio by window and funds held"
@@ -504,45 +641,27 @@ function Result({ run }: { run: Run }) {
                 ],
               }}
             />
-          ) : null}
-        </section>
+          ) : (
+            <p className="muted m-0">No parameter heatmap available for this rule family.</p>
+          )}
+        </ChartCard>
       </div>
+
       <div className="grid-2">
-        <section className="panel">
-          <PanelTitle>Walk-forward folds of the best</PanelTitle>
-          <HTMLTable compact striped className="table-full">
-            <thead>
-              <tr>
-                <Th>Fold</Th>
-                <Th>Sharpe</Th>
-                <Th>CAGR</Th>
-                <Th>Drawdown</Th>
-                <Th>Days up</Th>
-                <th />
-              </tr>
-            </thead>
-            <tbody className="num">
-              {run.folds.map((fold) => (
-                <tr key={fold.start}>
-                  <td>
-                    {fold.start} to {fold.end}
-                  </td>
-                  <td>{fold.sharpe == null ? "—" : fold.sharpe.toFixed(2)}</td>
-                  <td>{percent(fold.cagr)}</td>
-                  <td>{percent(fold.max_drawdown)}</td>
-                  <td>{percent(fold.win_rate, 0)}</td>
-                  <td>
-                    <Tag minimal intent={fold.passed ? "success" : "danger"}>
-                      {fold.passed ? "Profit" : "Loss"}
-                    </Tag>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </HTMLTable>
-        </section>
-        <section className="panel stack-sm">
-          <PanelTitle>Bias controls</PanelTitle>
+        <SectionCard
+          title="Walk-forward folds of the best"
+          badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        >
+          <Grid
+            rows={run.folds}
+            columns={foldCols}
+            rowId={(row) => row.start}
+            dark={dark}
+            ariaLabel="Walk-forward folds"
+          />
+        </SectionCard>
+
+        <SectionCard title="Bias controls">
           {run.bias.map((item) => (
             <div key={item.name} className="inline-actions">
               <Icon
@@ -568,42 +687,28 @@ function Result({ run }: { run: Run }) {
               year
             </p>
           ) : null}
-        </section>
+        </SectionCard>
       </div>
-      <section className="panel">
-        <h2 className="panel-title">Trades of the best, {run.trades.length}</h2>
-        <HTMLTable compact striped className="table-full">
-          <thead>
-            <tr>
-              <Th>Entry</Th>
-              <Th>Exit</Th>
-              <Th>Days</Th>
-              <Th>Result</Th>
-            </tr>
-          </thead>
-          <tbody className="num">
-            {[...run.trades]
-              .reverse()
-              .slice(0, 40)
-              .map((trade) => (
-                <tr key={trade.entry}>
-                  <td>{trade.entry}</td>
-                  <td>{trade.exit}</td>
-                  <td>{trade.days}</td>
-                  <td className={trade.result >= 0 ? "gain" : "loss"}>
-                    {signedPercent(trade.result)}
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        </HTMLTable>
-      </section>
+
+      <SectionCard
+        title={`Trades of the best, ${run.trades.length}`}
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      >
+        <Grid
+          rows={recentTrades}
+          columns={tradeCols}
+          rowId={(row) => `${row.entry}-${row.exit}`}
+          dark={dark}
+          ariaLabel="Backtest trades of the best variant"
+        />
+      </SectionCard>
     </div>
   );
 }
 
 export function Backtesting() {
   const dark = useDark();
+  const phone = usePhone();
   const runs = api.useQuery("get", "/systematic/backtests", undefined, {
     refetchInterval: (query) =>
       (query.state.data ?? []).some((run) => run.status === "queued" || run.status === "running")
@@ -612,15 +717,35 @@ export function Backtesting() {
   });
   const [chosen, setChosen] = useState<string | null>(null);
   const all = runs.data ?? [];
-  const current = all.find((run) => run.id === chosen) ?? all[0];
+  const selectedId = (all.find((run) => run.id === chosen) ?? all[0])?.id ?? "";
+  const runDetail = useBacktestRunQuery(selectedId, Boolean(selectedId));
+  const current = runDetail.data ?? all.find((run) => run.id === selectedId) ?? all[0];
+
   return (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("Backtesting")}>Backtesting</Explained>
-      </h1>
+      <PageHeader
+        title="Backtesting"
+        glossaryKey="Backtesting"
+        subtitle="Parameter sweeps, deflated Sharpe ratios, walk-forward folds, and optional Nautilus event-driven verification."
+        breadcrumbs={breadcrumbsForPath("/backtesting")}
+        badges={
+          <>
+            <StatusBadge kind="dataNature" value="historical" label="Historical sweeps" compact />
+            <StatusBadge kind="dataNature" value="simulated" label="Walk-forward" compact />
+          </>
+        }
+      />
+      {phone ? (
+        <Callout intent="primary" icon="mobile-phone" compact>
+          Mobile view is monitoring-first. Submitting new backtest sweeps requires a desktop
+          viewport.
+        </Callout>
+      ) : null}
       <Form />
-      <section className="panel">
-        <PanelTitle>Runs</PanelTitle>
+      <SectionCard
+        title="Runs"
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      >
         <Loadable
           query={runs}
           isEmpty={all.length === 0}
@@ -634,10 +759,17 @@ export function Backtesting() {
             onRow={(row) => setChosen(row.id)}
             empty="No backtests yet"
             dark={dark}
+            ariaLabel="Backtest runs"
           />
         </Loadable>
-      </section>
-      {current ? <Result run={current} /> : null}
+      </SectionCard>
+      {current ? (
+        <Result
+          run={current}
+          onRefresh={() => void runDetail.refetch()}
+          refreshing={runDetail.isFetching}
+        />
+      ) : null}
     </div>
   );
 }

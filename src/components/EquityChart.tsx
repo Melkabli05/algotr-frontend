@@ -11,6 +11,8 @@ import {
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 import { themePalette } from "../shell/palette";
+import { useEffectiveReducedMotion } from "../shell/prefs";
+import { StateView } from "./StateView";
 
 export interface Point {
   time: string;
@@ -36,7 +38,10 @@ const seconds = (value: string): UTCTimestamp =>
 
 function unique(points: { time: UTCTimestamp; value: number }[]) {
   const seen = new Map<number, number>();
-  for (const point of points) seen.set(point.time, point.value);
+  for (const point of points) {
+    if (!Number.isFinite(point.time) || !Number.isFinite(point.value)) continue;
+    seen.set(point.time, point.value);
+  }
   return [...seen.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([time, value]) => ({ time: time as UTCTimestamp, value }));
@@ -60,8 +65,10 @@ export function drawdown(equity: Point[]): Point[] {
 export function EquityChart({ equity, benchmark = [], marks = [], dark, height = 280 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
+  const reducedMotion = useEffectiveReducedMotion();
+
   useEffect(() => {
-    if (!box.current) return;
+    if (!box.current || equity.length === 0) return;
     const colors = themePalette(dark);
     const made = createChart(box.current, {
       height,
@@ -69,13 +76,14 @@ export function EquityChart({ equity, benchmark = [], marks = [], dark, height =
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: colors.muted,
-        fontFamily: "IBM Plex Mono, monospace",
+        fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
         fontSize: 11,
         attributionLogo: false,
       },
       grid: { vertLines: { visible: false }, horzLines: { color: colors.rule } },
       rightPriceScale: { borderColor: colors.rule },
       timeScale: { borderColor: colors.rule, timeVisible: true },
+      kineticScroll: { mouse: !reducedMotion, touch: !reducedMotion },
     });
     chart.current = made;
     const line = made.addSeries(LineSeries, {
@@ -123,7 +131,7 @@ export function EquityChart({ equity, benchmark = [], marks = [], dark, height =
       ),
     );
     made.panes()[1]?.setHeight(70);
-    const markers: SeriesMarker<Time>[] = marks
+    const seriesMarkers: SeriesMarker<Time>[] = marks
       .map((mark) => ({
         time: seconds(mark.time),
         position: mark.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
@@ -132,13 +140,25 @@ export function EquityChart({ equity, benchmark = [], marks = [], dark, height =
         text: mark.text,
       }))
       .sort((a, b) => a.time - b.time);
-    createSeriesMarkers(line, markers);
+    const markersPlugin = createSeriesMarkers(line, seriesMarkers);
     made.timeScale().fitContent();
     return () => {
+      markersPlugin.detach();
       made.remove();
       chart.current = null;
     };
-  }, [equity, benchmark, marks, dark, height]);
+  }, [equity, benchmark, marks, dark, height, reducedMotion]);
+
+  if (equity.length === 0) {
+    return (
+      <StateView
+        state="empty"
+        icon="timeline-line-chart"
+        message="No historical equity data available."
+      />
+    );
+  }
+
   return (
     <div ref={box} style={{ height, width: "100%" }} aria-label="Account value chart" role="img" />
   );

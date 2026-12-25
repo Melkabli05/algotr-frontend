@@ -1,4 +1,4 @@
-import { Button, InputGroup, Tag } from "@blueprintjs/core";
+import { Button, InputGroup } from "@blueprintjs/core";
 import { useMemo, useState } from "react";
 import { useMarketClockQuery } from "../../api/queries";
 import { percent, signedMoney, time } from "../../format";
@@ -6,6 +6,8 @@ import { exportJournalMarkdown, useJournalStore } from "../../shell/journal";
 import { usePref } from "../../shell/prefs";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
 import { notifySuccess } from "../../toaster";
+import { SectionCard } from "../SectionCard";
+import { StatusBadge } from "../StatusBadge";
 import { type BriefPositionInput, computeDeskBrief } from "./deskBriefModel";
 
 interface DeskBriefProps {
@@ -67,26 +69,28 @@ export function DeskBrief({ positions, equity, cash, openOrdersCount }: DeskBrie
     URL.revokeObjectURL(url);
   };
 
+  const sessionBadge =
+    brief.sessionLabel === "Market open" ? (
+      <StatusBadge kind="connectivity" value="connected" label="Market open" compact />
+    ) : brief.sessionLabel === "Market closed" ? (
+      <StatusBadge kind="dataNature" value="historical" label="Market closed" compact />
+    ) : (
+      <StatusBadge kind="connectivity" value="unavailable" label="Session unknown" compact />
+    );
+
   return (
-    <section className="panel stack-sm" aria-labelledby="desk-brief-title">
-      <div className="panel-head">
-        <div className="row">
-          <h2 className="panel-title m-0" id="desk-brief-title">
-            Session brief
-          </h2>
-          {brief.sessionLabel !== "Session unknown" ? (
-            <Tag minimal round intent={brief.sessionLabel === "Market open" ? "success" : "none"}>
-              {brief.sessionLabel}
-            </Tag>
-          ) : null}
-        </div>
-        {hasSavedNotes ? (
+    <SectionCard
+      id="desk-brief"
+      title="Session brief"
+      badge={sessionBadge}
+      actions={
+        hasSavedNotes ? (
           <Button small minimal icon="download" onClick={handleExport}>
             Export journal
           </Button>
-        ) : null}
-      </div>
-
+        ) : null
+      }
+    >
       <p className="m-0">{brief.headline}</p>
 
       <div className="desk-brief-highlights">
@@ -178,6 +182,6 @@ export function DeskBrief({ positions, equity, cash, openOrdersCount }: DeskBrie
           </ul>
         ) : null}
       </div>
-    </section>
+    </SectionCard>
   );
 }

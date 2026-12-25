@@ -10,6 +10,7 @@ import {
   NumericInput,
   Position,
   SegmentedControl,
+  Tag,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,10 +19,16 @@ import { api, detail } from "../api/client";
 import { createIdempotencyKey, fingerprintOrder } from "../api/idempotency";
 import { invalidateTrading } from "../api/invalidation";
 import { classifyOrderRefusal, type RecoveryKind } from "../api/orderErrors";
-import { useAccountQuery, usePositionsQuery, useStreamSymbolsQuery } from "../api/queries";
+import {
+  useAccountQuery,
+  useOrderRulesQuery,
+  usePositionsQuery,
+  useStreamSymbolsQuery,
+} from "../api/queries";
 import type { components } from "../api/schema";
 import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
+import { StatusBadge } from "../components/StatusBadge";
 import { useDebounced } from "../debounce";
 import { money, percent, quantity, time } from "../format";
 import {
@@ -51,8 +58,16 @@ type Request = components["schemas"]["OrderRequest"];
 type AlgoRequest = components["schemas"]["AlgoRequest"];
 type IcebergRequest = components["schemas"]["IcebergRequest"];
 type Kind = "market" | "limit" | "stop" | "stop_limit" | "trailing_stop";
+type Tif = "day" | "gtc" | "ioc" | "fok";
 type Exits = "simple" | "bracket" | "oto" | "oco";
 export type Route = "direct" | "iceberg" | "twap" | "vwap" | "shortfall";
+
+const TIF_LABELS: Record<Tif, string> = {
+  day: "Day",
+  gtc: "GTC",
+  ioc: "IOC",
+  fok: "FOK",
+};
 
 const KINDS: { value: Kind; label: string }[] = [
   { value: "market", label: "Market" },
@@ -103,7 +118,7 @@ export interface Form {
   qty: number;
   limit: number | null;
   stop: number | null;
-  tif: "day" | "gtc";
+  tif: Tif;
   trail?: number | null;
   exits?: Exits;
   takeProfit?: number | null;
@@ -209,14 +224,24 @@ function CostPanel({ body, enabled }: { body: Request; enabled: boolean }) {
   if (!data) return null;
   if (!data.marketable)
     return (
-      <p className="muted num mt-2 m-0">
-        Chance the price touches the limit, {data.horizon}:{" "}
-        {data.fill_probability == null ? "—" : percent(data.fill_probability, 0)} · random-walk
-        estimate from 20 sessions
-      </p>
+      <div className="stack-xs mt-2">
+        <div className="m3-badge-row">
+          <StatusBadge kind="dataNature" value="hypothetical" compact />
+          <span className="muted caption">Computed on demand — not persisted</span>
+        </div>
+        <p className="muted num m-0">
+          Chance the price touches the limit, {data.horizon}:{" "}
+          {data.fill_probability == null ? "—" : percent(data.fill_probability, 0)} · random-walk
+          estimate from 20 sessions
+        </p>
+      </div>
     );
   return (
     <div className="stack-xs mt-2">
+      <div className="m3-badge-row">
+        <StatusBadge kind="dataNature" value="hypothetical" compact />
+        <span className="muted caption">Computed on demand — not persisted</span>
+      </div>
       <div className="strip">
         <Figure
           label="Expected cost"
@@ -262,38 +287,44 @@ function RiskDelta({
           ? percent(value)
           : value.toFixed(2);
   return (
-    <HTMLTable compact className="num table-full mt-2">
-      <thead>
-        <tr>
-          <Th>After this order</Th>
-          <Th className="right">Now</Th>
-          <Th className="right">After</Th>
-        </tr>
-      </thead>
-      <tbody>
-        {found.data.changes.map((change) => {
-          const delta =
-            change.before != null && change.after != null ? change.after - change.before : null;
-          const near =
-            change.cap != null && change.after != null && change.after >= change.cap * 0.9;
-          return (
-            <tr key={change.name}>
-              <td>{change.name}</td>
-              <td className="right">{show(change.before, change.unit)}</td>
-              <td className={`right ${near ? "loss" : delta && delta > 0 ? "warn-text" : ""}`}>
-                {delta != null && change.unit !== "dollars"
-                  ? `${delta >= 0 ? "+" : "−"}${show(Math.abs(delta), change.unit)} → `
-                  : ""}
-                {show(change.after, change.unit)}
-                {change.cap != null ? (
-                  <span className="muted"> (cap {show(change.cap, change.unit)})</span>
-                ) : null}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </HTMLTable>
+    <div className="stack-xs mt-2">
+      <div className="m3-badge-row">
+        <StatusBadge kind="dataNature" value="hypothetical" compact />
+        <span className="muted caption">What-if risk delta — computed on demand</span>
+      </div>
+      <HTMLTable compact className="num table-full">
+        <thead>
+          <tr>
+            <Th>After this order</Th>
+            <Th className="right">Now</Th>
+            <Th className="right">After</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {found.data.changes.map((change) => {
+            const delta =
+              change.before != null && change.after != null ? change.after - change.before : null;
+            const near =
+              change.cap != null && change.after != null && change.after >= change.cap * 0.9;
+            return (
+              <tr key={change.name}>
+                <td>{change.name}</td>
+                <td className="right">{show(change.before, change.unit)}</td>
+                <td className={`right ${near ? "loss" : delta && delta > 0 ? "warn-text" : ""}`}>
+                  {delta != null && change.unit !== "dollars"
+                    ? `${delta >= 0 ? "+" : "−"}${show(Math.abs(delta), change.unit)} → `
+                    : ""}
+                  {show(change.after, change.unit)}
+                  {change.cap != null ? (
+                    <span className="muted"> (cap {show(change.cap, change.unit)})</span>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </HTMLTable>
+    </div>
   );
 }
 
@@ -315,6 +346,10 @@ function AlgoPreview({ body, enabled }: { body: AlgoRequest; enabled: boolean })
   const first = plan.slices.slice(0, 4);
   return (
     <div className="stack-sm">
+      <div className="m3-badge-row">
+        <StatusBadge kind="dataNature" value="simulated" label="Schedule preview" compact />
+        <span className="muted caption">Computed on demand — not persisted</span>
+      </div>
       <div className="strip">
         <Figure label="Slices" value={plan.slices.length} />
         <Figure label="From" value={time(plan.start)} />
@@ -358,7 +393,7 @@ export function OrderTicket({
   const [side, setSide] = useState<"buy" | "sell">(initial?.side ?? "buy");
   const [route, setRoute] = usePref<Route>("ticket-route", "direct");
   const [kind, setKind] = usePref<Kind>("ticket-kind", "limit");
-  const [tif, setTif] = usePref<"day" | "gtc">("ticket-tif", "day");
+  const [tif, setTif] = usePref<Tif>("ticket-tif", "day");
   const [qty, setQty] = useState(1);
   const [sizeMode, setSizeMode] = useState<SizeMode>("shares");
   const [dollarTarget, setDollarTarget] = useState<number>(1_000);
@@ -401,6 +436,16 @@ export function OrderTicket({
   }, [symbolsQuery.data, positionsQuery.data]);
 
   const normalizedSymbol = normalizeSymbol(symbol);
+  const debouncedSymbol = useDebounced(normalizedSymbol, 250);
+  const debouncedQty = useDebounced(qty > 0 ? qty : 1, 250);
+  const rulesQuery = useOrderRulesQuery(
+    { symbol: debouncedSymbol, qty: debouncedQty },
+    isOpen && debouncedSymbol.length > 0,
+  );
+  const orderRules = rulesQuery.data;
+  const minTrail = orderRules?.trail_percent?.[0] ?? 0.1;
+  const maxTrail = orderRules?.trail_percent?.[1] ?? 25;
+
   const heldPosition = useMemo(
     () =>
       (positionsQuery.data ?? []).find(
@@ -448,6 +493,59 @@ export function OrderTicket({
       : kind === "market"
         ? "market"
         : "limit";
+
+  const allowedKindOptions = useMemo(() => {
+    if (!orderRules) return KINDS;
+    const allowed = KINDS.filter((opt) => (orderRules.time_in_force[opt.value] ?? []).length > 0);
+    return allowed.length > 0 ? allowed : KINDS;
+  }, [orderRules]);
+
+  const allowedExitOptions = useMemo(() => {
+    if (!orderRules) return EXITS;
+    return EXITS.filter(
+      (opt) => opt.value === "simple" || (orderRules.time_in_force[opt.value] ?? []).length > 0,
+    );
+  }, [orderRules]);
+
+  const allowedTifOptions = useMemo(() => {
+    if (route === "iceberg") {
+      const icebergAllowed = orderRules?.time_in_force.limit ?? ["day", "gtc"];
+      const filtered = (["day", "gtc"] as Tif[]).filter((t) => icebergAllowed.includes(t));
+      const list = filtered.length > 0 ? filtered : (["day", "gtc"] as Tif[]);
+      return list.map((t) => ({ value: t, label: TIF_LABELS[t] }));
+    }
+    const ruleKey = direct && exits !== "simple" ? exits : shownKind;
+    const fromRules = orderRules?.time_in_force[ruleKey];
+    const fallback: Tif[] = normalizedSymbol.includes("/") ? ["gtc", "ioc"] : ["day", "gtc"];
+    const valid = (fromRules?.length ? fromRules : fallback).filter(
+      (v): v is Tif => v === "day" || v === "gtc" || v === "ioc" || v === "fok",
+    );
+    return valid.map((t) => ({ value: t, label: TIF_LABELS[t] }));
+  }, [orderRules, route, direct, exits, shownKind, normalizedSymbol]);
+
+  useEffect(() => {
+    if (!orderRules) return;
+    if (!allowedKindOptions.some((opt) => opt.value === kind)) {
+      const preferred =
+        allowedKindOptions.find((opt) => opt.value === "limit") ?? allowedKindOptions[0];
+      if (preferred) setKind(preferred.value);
+    }
+  }, [orderRules, allowedKindOptions, kind, setKind]);
+
+  useEffect(() => {
+    if (!orderRules) return;
+    if (!allowedExitOptions.some((opt) => opt.value === exits)) {
+      setExits("simple");
+    }
+  }, [orderRules, allowedExitOptions, exits]);
+
+  useEffect(() => {
+    const firstTif = allowedTifOptions[0];
+    if (!firstTif) return;
+    if (!allowedTifOptions.some((opt) => opt.value === tif)) {
+      setTif(firstTif.value);
+    }
+  }, [allowedTifOptions, tif, setTif]);
 
   const fieldInput = useMemo<OrderFieldInput>(
     () => ({
@@ -503,12 +601,17 @@ export function OrderTicket({
   const qtyError = touched.qty || qty <= 0 ? errors.qty : undefined;
   const limitError = touched.limit ? errors.limit : undefined;
   const stopError = touched.stop ? errors.stop : undefined;
-  const trailError = touched.trail ? errors.trail : undefined;
+  const trailBoundsError =
+    shownKind === "trailing_stop" && trail != null && (trail < minTrail || trail > maxTrail)
+      ? `Trail % must be between ${minTrail}% and ${maxTrail}% for ${orderRules?.asset ?? "this asset"}.`
+      : undefined;
+  const trailError = (touched.trail ? errors.trail : undefined) ?? trailBoundsError;
   const displayError =
     touched.display || (route === "iceberg" && display > qty) ? errors.display : undefined;
   const tpError = touched.takeProfit ? errors.takeProfit : undefined;
   const slError = touched.stopLoss ? errors.stopLoss : undefined;
-  const hasFieldErrors = Object.keys(errors).filter((key) => key !== "confirm").length > 0;
+  const hasFieldErrors =
+    Object.keys(errors).filter((key) => key !== "confirm").length > 0 || Boolean(trailBoundsError);
 
   const form: Form = {
     symbol: normalizedSymbol,
@@ -543,7 +646,7 @@ export function OrderTicket({
     qty,
     display_qty: display,
     limit_price: limit ?? 0,
-    time_in_force: tif,
+    time_in_force: tif === "day" ? "day" : "gtc",
   };
   const done = {
     onSuccess: () => {
@@ -706,11 +809,12 @@ export function OrderTicket({
   };
 
   const disabledReason = (() => {
+    if (phone) return "Order submission is restricted to desktop viewports.";
     if (errors.symbol) return errors.symbol;
     if (errors.qty) return errors.qty;
     if (errors.limit) return errors.limit;
     if (errors.stop) return errors.stop;
-    if (errors.trail) return errors.trail;
+    if (trailError) return trailError;
     if (errors.display) return errors.display;
     if (errors.takeProfit) return errors.takeProfit;
     if (errors.stopLoss) return errors.stopLoss;
@@ -732,8 +836,8 @@ export function OrderTicket({
       onClose={onClose}
       position={Position.RIGHT}
       size={phone ? "100%" : "480px"}
-      hasBackdrop={phone}
-      enforceFocus={phone}
+      hasBackdrop={true}
+      enforceFocus={true}
       title={
         <span className="row">
           New order
@@ -745,6 +849,32 @@ export function OrderTicket({
       icon="exchange"
     >
       <div className="drawer-pad stack ticket-body">
+        {phone ? (
+          <Callout intent="primary" icon="mobile-phone" compact>
+            Mobile view is monitoring-first. Order submission is restricted to desktop viewports.
+          </Callout>
+        ) : null}
+
+        <section
+          className="m3-sub-card stack-xs"
+          aria-label="Order routing and account constraints"
+        >
+          <div className="panel-head">
+            <span className="m3-sublabel">Cash account · Long-only · No leverage/derivatives</span>
+            {orderRules ? (
+              <Tag minimal round className="num">
+                {orderRules.asset}
+              </Tag>
+            ) : null}
+          </div>
+          {orderRules ? (
+            <span className="muted caption num">
+              Allowed TIF for {shownKind.replace("_", " ")}:{" "}
+              {allowedTifOptions.map((o) => o.label).join(", ")} · Trail bounds: {minTrail}%–
+              {maxTrail}%
+            </span>
+          ) : null}
+        </section>
         <FormGroup
           label="Symbol"
           labelFor="ticket-symbol"
@@ -829,25 +959,24 @@ export function OrderTicket({
             <HTMLSelect
               value={kind}
               onChange={(event) => setKind(event.currentTarget.value as Kind)}
-              options={KINDS}
+              options={allowedKindOptions}
               aria-label="Order type"
             />
           ) : route !== "iceberg" ? (
             <HTMLSelect
               value={shownKind}
               onChange={(event) => setKind(event.currentTarget.value as Kind)}
-              options={KINDS.slice(0, 2)}
+              options={allowedKindOptions.filter(
+                (opt) => opt.value === "market" || opt.value === "limit",
+              )}
               aria-label="Slice type"
             />
           ) : null}
           {route === "direct" || route === "iceberg" ? (
             <HTMLSelect
               value={tif}
-              onChange={(event) => setTif(event.currentTarget.value as "day" | "gtc")}
-              options={[
-                { value: "day", label: "Day" },
-                { value: "gtc", label: "GTC" },
-              ]}
+              onChange={(event) => setTif(event.currentTarget.value as Tif)}
+              options={allowedTifOptions}
               aria-label="Time in force"
             />
           ) : null}
@@ -996,17 +1125,35 @@ export function OrderTicket({
             />
           ) : null}
           {shownKind === "trailing_stop" ? (
-            <Price
-              id="ticket-trail"
-              label="Trail, %"
-              value={trail}
-              error={trailError}
-              onBlur={() => markTouched("trail")}
-              onChange={(value) => {
-                markTouched("trail");
-                setTrail(value);
-              }}
-            />
+            <FormGroup
+              label={`Trail, % (${minTrail}%–${maxTrail}%)`}
+              labelFor="ticket-trail"
+              intent={trailError ? "danger" : "none"}
+              helperText={trailError ? <span id="ticket-trail-err">{trailError}</span> : undefined}
+            >
+              <NumericInput
+                id="ticket-trail"
+                fill
+                min={minTrail}
+                max={maxTrail}
+                minorStepSize={0.1}
+                stepSize={0.5}
+                placeholder="Trail, %"
+                intent={trailError ? "danger" : "none"}
+                value={trail ?? ""}
+                inputRef={(el) => {
+                  if (!el) return;
+                  el.setAttribute("aria-invalid", trailError ? "true" : "false");
+                  if (trailError) el.setAttribute("aria-describedby", "ticket-trail-err");
+                  else el.removeAttribute("aria-describedby");
+                }}
+                onBlur={() => markTouched("trail")}
+                onValueChange={(next) => {
+                  markTouched("trail");
+                  setTrail(Number.isFinite(next) ? next : null);
+                }}
+              />
+            </FormGroup>
           ) : null}
           {route === "iceberg" ? (
             <FormGroup
@@ -1155,7 +1302,7 @@ export function OrderTicket({
               id="ticket-exits"
               value={exits}
               onChange={(event) => setExits(event.currentTarget.value as Exits)}
-              options={EXITS}
+              options={allowedExitOptions}
             />
           </FormGroup>
         ) : null}
@@ -1313,7 +1460,7 @@ export function OrderTicket({
               </Button>
               <Button
                 intent={side === "buy" ? "success" : "danger"}
-                disabled={hasFieldErrors || !verdict?.allowed || !confirmed}
+                disabled={phone || hasFieldErrors || !verdict?.allowed || !confirmed}
                 loading={placing}
                 onClick={submit}
               >

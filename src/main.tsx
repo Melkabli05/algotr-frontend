@@ -1,14 +1,15 @@
 import "@blueprintjs/core/lib/css/blueprint.css";
 import "@blueprintjs/icons/lib/css/blueprint-icons.css";
 import "@blueprintjs/select/lib/css/blueprint-select.css";
-// Plus Jakarta Sans provides Material Design 3's crisp geometric sans voice,
+// IBM Plex Sans provides Material Design 3's calm, institutional sans voice,
 // paired with IBM Plex Mono for tabular prices, metrics, and chart axes.
-import "@fontsource/plus-jakarta-sans/400.css";
-import "@fontsource/plus-jakarta-sans/500.css";
-import "@fontsource/plus-jakarta-sans/600.css";
-import "@fontsource/plus-jakarta-sans/700.css";
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-sans/700.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-mono/600.css";
 import "./theme.css";
 import { BlueprintProvider, FocusStyleManager } from "@blueprintjs/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -17,10 +18,14 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { shouldRetryQuery } from "./api/client";
 import { createCoalescedInvalidator, pathsForOrderEvent } from "./api/invalidation";
+import { getReducedMotion, setReducedMotion } from "./shell/prefs";
 import { stream } from "./stream/store";
 import { toaster } from "./toaster";
 
 FocusStyleManager.onlyShowFocusOnTabs();
+if (getReducedMotion()) {
+  setReducedMotion(true);
+}
 
 const client = new QueryClient({
   defaultOptions: {

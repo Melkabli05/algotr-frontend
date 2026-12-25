@@ -1,15 +1,26 @@
-import { Button, HTMLTable, InputGroup, Tag } from "@blueprintjs/core";
+import {
+  Button,
+  Callout,
+  FormGroup,
+  HTMLSelect,
+  HTMLTable,
+  InputGroup,
+  Tag,
+} from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router";
-import { api } from "../api/client";
+import { api, detail } from "../api/client";
+import { useRegimeQuery, useScannerReviewQuery } from "../api/queries";
 import type { components } from "../api/schema";
+import { ChartCard } from "../components/ChartCard";
 import { RuleLine, TradesLine } from "../components/chart/OverlayLine";
 import { RuleTrades } from "../components/chart/RuleTrades";
 import { dayMs, fillMarkers, traceCandles, traceMarkers } from "../components/chart/sources";
-import { Explained, PanelTitle } from "../components/Explained";
+import { PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
+import { RegimeProbBar } from "../components/intelligence/DecisionDetail";
 import {
   CrossMarketAndEventsPanel,
   OpportunityScannerPanel,
@@ -17,16 +28,20 @@ import {
 } from "../components/intelligence/MarketIntelligencePanels";
 import { Loadable } from "../components/Loadable";
 import { barStart } from "../components/liveBars";
+import { PageHeader } from "../components/PageHeader";
 import { type Focus, PriceChart } from "../components/PriceChart";
-import { VolatilitySurface } from "../components/volatility/VolatilitySurface";
-import { money, signedPercent, time } from "../format";
+import { SectionCard } from "../components/SectionCard";
+import { StateView } from "../components/StateView";
+import { StatusBadge } from "../components/StatusBadge";
+import { money, percent, signedPercent, time } from "../format";
 import { normalizeSymbol } from "../forms/validation";
-import { page } from "../glossary";
 import { focusSymbol, useFocusedSymbol } from "../shell/commands";
+import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 
 type Candidate = components["schemas"]["Candidate"];
@@ -67,9 +82,14 @@ const CANDIDATES: ColDef<Candidate>[] = [
   {
     field: "picked",
     headerName: "Picked",
-    valueFormatter: (p) => (p.value ? "Yes" : ""),
     filter: true,
-    width: 80,
+    width: 110,
+    cellRenderer: (p: { value?: boolean }) =>
+      p.value ? (
+        <StatusBadge kind="decision" value="authorized" label="Picked" compact />
+      ) : (
+        <span className="muted">—</span>
+      ),
   },
 ];
 
@@ -103,8 +123,14 @@ const COINS: ColDef<Coin>[] = [
   },
   {
     field: "above",
-    headerName: "Above",
-    valueFormatter: (p) => (p.value ? `${p.data?.days ?? 0} days` : "No"),
+    headerName: "Trend",
+    width: 130,
+    cellRenderer: (p: { value?: boolean; data?: Coin }) =>
+      p.value ? (
+        <StatusBadge kind="risk" value="normal" label={`${p.data?.days ?? 0}d above`} compact />
+      ) : (
+        <StatusBadge kind="risk" value="warn" label="Below 200d" compact />
+      ),
   },
 ];
 
@@ -146,6 +172,184 @@ function Watchlist({ chosen, onPick }: { chosen: string; onPick: (symbol: string
   );
 }
 
+function RegimeAndTailRiskPanel({ symbol }: { symbol: string }) {
+  const [benchmark, setBenchmark] = useState("SPUS");
+  const regime = useRegimeQuery(symbol);
+  const tailRisk = api.useMutation("post", "/intelligence/tail-risk");
+  const { reset: resetTailRisk } = tailRisk;
+
+  useEffect(() => {
+    if (symbol) {
+      resetTailRisk();
+    }
+  }, [symbol, resetTailRisk]);
+
+  const runTailRisk = () => {
+    if (!symbol) return;
+    tailRisk.mutate({
+      body: {
+        symbol,
+        benchmark: normalizeSymbol(benchmark) || "SPUS",
+        threshold_quantile: 0.9,
+        tail_quantile: 0.05,
+      },
+    });
+  };
+
+  const regimeVolState = regime.data?.volatility_state;
+  const regimeVolBadge =
+    regimeVolState === "stressed"
+      ? "critical"
+      : regimeVolState === "normal" || regimeVolState === "low"
+        ? "normal"
+        : "warn";
+
+  return (
+    <SectionCard
+      id="markets-regime-tail-risk"
+      title={`Regime & realized volatility / tail risk · ${symbol}`}
+      subtitle="Computed on demand — not persisted"
+      badge={
+        <>
+          <StatusBadge kind="dataNature" value="forecast" compact />
+          <StatusBadge kind="dataNature" value="simulated" label="EVT & Copula" compact />
+        </>
+      }
+      actions={
+        <div className="inline-actions">
+          <FormGroup label="Benchmark" labelFor="tail-benchmark" inline className="m-0">
+            <HTMLSelect
+              id="tail-benchmark"
+              value={benchmark}
+              onChange={(e) => setBenchmark(e.currentTarget.value)}
+              options={[
+                { value: "SPUS", label: "SPUS" },
+                { value: "HLAL", label: "HLAL" },
+                { value: "UMMA", label: "UMMA" },
+                { value: "SPSK", label: "SPSK" },
+              ]}
+            />
+          </FormGroup>
+          <Button
+            small
+            intent="primary"
+            icon="lab-test"
+            loading={tailRisk.isPending}
+            onClick={runTailRisk}
+          >
+            Compute tail risk
+          </Button>
+        </div>
+      }
+    >
+      <div className="grid-2">
+        <div className="m3-sub-card stack-xs">
+          <div className="panel-head">
+            <strong style={{ fontSize: 12.5 }}>HMM / GARCH Regime &amp; Realized Volatility</strong>
+            {regime.data ? (
+              <StatusBadge
+                kind="risk"
+                value={regimeVolBadge}
+                label={`${regime.data.dominant_regime} · ${regime.data.volatility_state} vol`}
+                compact
+              />
+            ) : null}
+          </div>
+          {regime.isLoading ? (
+            <StateView state="loading" rows={2} title="Loading market regime" />
+          ) : regime.isError ? (
+            <StateView
+              state="unavailable"
+              message={`Regime & realized volatility unavailable for ${symbol}.`}
+              onRetry={() => regime.refetch()}
+            />
+          ) : regime.data ? (
+            <div className="stack-xs">
+              <div className="strip">
+                <Figure label="Annualized vol" value={percent(regime.data.annual_volatility, 1)} />
+                <Figure
+                  label="Vol percentile"
+                  value={`${Math.round(regime.data.volatility_percentile * 100)}th`}
+                />
+                <Figure label="Trend strength" value={regime.data.trend_strength.toFixed(2)} />
+                <Figure label="Model uncertainty" value={percent(regime.data.uncertainty, 0)} />
+              </div>
+              <RegimeProbBar regime={regime.data} />
+            </div>
+          ) : (
+            <StateView
+              state="empty"
+              icon="predictive-analysis"
+              message={`No regime estimate available for ${symbol}.`}
+            />
+          )}
+        </div>
+
+        <div className="m3-sub-card stack-xs">
+          <div className="panel-head">
+            <strong style={{ fontSize: 12.5 }}>
+              Extreme Value (POT/GPD) &amp; Student-t Tail Dependence
+            </strong>
+            <Tag minimal round>
+              Computed on demand — not persisted
+            </Tag>
+          </div>
+          {tailRisk.isError ? (
+            <Callout intent="danger" compact>
+              {detail(tailRisk.error)}
+            </Callout>
+          ) : null}
+          {tailRisk.isPending ? (
+            <StateView state="loading" rows={2} title="Estimating EVT tail risk and copula" />
+          ) : tailRisk.data ? (
+            <div className="stack-xs">
+              <div className="m3-stat-grid">
+                <Figure
+                  label="VaR 99% / 99.5%"
+                  value={`${percent(tailRisk.data.evt.var_99, 2)} / ${percent(tailRisk.data.evt.var_995, 2)}`}
+                />
+                <Figure
+                  label="ES 99% / 99.5%"
+                  value={`${percent(tailRisk.data.evt.expected_shortfall_99, 2)} / ${percent(tailRisk.data.evt.expected_shortfall_995, 2)}`}
+                />
+                <Figure
+                  label="GPD shape ξ / scale β"
+                  value={`${tailRisk.data.evt.shape_xi.toFixed(3)} / ${tailRisk.data.evt.scale_beta.toFixed(4)}`}
+                  note={`${tailRisk.data.evt.exceedances} exceedances / ${tailRisk.data.evt.total_observations} obs`}
+                />
+                <Figure
+                  label="Student-t lower tail"
+                  value={percent(tailRisk.data.dependence.student_t_lower_tail, 1)}
+                  note={`df ${tailRisk.data.dependence.student_t_df.toFixed(1)} · emp ${percent(tailRisk.data.dependence.empirical_lower_tail, 1)}`}
+                />
+                <Figure
+                  label={`Corr vs ${tailRisk.data.benchmark}`}
+                  value={tailRisk.data.dependence.linear_corr.toFixed(2)}
+                  note={`Spearman ${tailRisk.data.dependence.spearman_rho.toFixed(2)}`}
+                />
+                <Figure
+                  label="Tail index"
+                  value={
+                    tailRisk.data.evt.tail_index != null
+                      ? tailRisk.data.evt.tail_index.toFixed(2)
+                      : "—"
+                  }
+                />
+              </div>
+            </div>
+          ) : (
+            <StateView
+              state="empty"
+              icon="lab-test"
+              message={`Click Compute tail risk to run EVT POT/GPD & Student-t copula dependence for ${symbol} vs ${benchmark}.`}
+            />
+          )}
+        </div>
+      </div>
+    </SectionCard>
+  );
+}
+
 function SymbolNews({ symbol }: { symbol: string }) {
   const stock = !symbol.includes("/");
   const verdict = api.useQuery(
@@ -165,15 +369,20 @@ function SymbolNews({ symbol }: { symbol: string }) {
   const headlines = news.data?.headlines ?? [];
   return (
     <div className="settings-grid">
-      <section className="panel stack">
-        <div className="row">
-          <h2 className="panel-title grow">Scanner verdict</h2>
-          {verdict.data ? (
-            <Tag minimal intent={verdict.data.verdict === "eligible" ? "success" : "warning"}>
-              {verdict.data.verdict}
-            </Tag>
-          ) : null}
-        </div>
+      <SectionCard
+        id="markets-scanner-verdict"
+        title="Scanner verdict"
+        badge={
+          verdict.data ? (
+            <StatusBadge
+              kind="shariah"
+              value={verdict.data.verdict === "eligible" ? "compliant" : "watch"}
+              label={verdict.data.verdict}
+              compact
+            />
+          ) : null
+        }
+      >
         <Loadable
           query={verdict}
           rows={3}
@@ -186,8 +395,13 @@ function SymbolNews({ symbol }: { symbol: string }) {
               {reasons.map((reason) => (
                 <tr key={reason.check}>
                   <td>{reason.check}</td>
-                  <td className={reason.passed ? "gain" : "loss"}>
-                    {reason.passed ? "pass" : "fail"}
+                  <td>
+                    <StatusBadge
+                      kind="risk"
+                      value={reason.passed ? "normal" : "critical"}
+                      label={reason.passed ? "Pass" : "Fail"}
+                      compact
+                    />
                   </td>
                   <td className="muted">{reason.detail}</td>
                 </tr>
@@ -195,9 +409,8 @@ function SymbolNews({ symbol }: { symbol: string }) {
             </tbody>
           </HTMLTable>
         </Loadable>
-      </section>
-      <section className="panel stack">
-        <PanelTitle>Headlines</PanelTitle>
+      </SectionCard>
+      <SectionCard id="markets-headlines" title="Headlines">
         <Loadable
           query={news}
           rows={3}
@@ -228,13 +441,14 @@ function SymbolNews({ symbol }: { symbol: string }) {
             </tbody>
           </HTMLTable>
         </Loadable>
-      </section>
+      </SectionCard>
     </div>
   );
 }
 
 export function Markets() {
   const dark = useDark();
+  const phone = usePhone();
   const ticket = useTicket();
   const openSymbol = useSymbolDrawer();
   const stream = useStream();
@@ -285,6 +499,7 @@ export function Markets() {
     { retry: false, refetchInterval: streaming ? 15_000 : 5_000 },
   );
   const scan = api.useQuery("get", "/scanner/latest", undefined, { staleTime: 300_000 });
+  const review = useScannerReviewQuery();
   const coins = api.useQuery("get", "/scanner/crypto", undefined, { staleTime: 300_000 });
   const trace = api.useQuery(
     "get",
@@ -344,46 +559,114 @@ export function Markets() {
   };
   return (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("Markets")}>Markets</Explained>
-      </h1>
+      <PageHeader
+        title="Markets"
+        glossaryKey="Markets"
+        subtitle="Market explorer, opportunity scanner, HMM/GARCH regime & EVT tail risk, cross-market intelligence, and Shariah universe."
+        breadcrumbs={breadcrumbsForPath("/markets")}
+        badges={
+          <>
+            <StatusBadge
+              kind="connectivity"
+              value={stream.connected ? "connected" : "offline"}
+              label={stream.connected ? "Stream live" : "Stream offline"}
+              compact
+            />
+            <StatusBadge
+              kind="dataNature"
+              value={rule ? "simulated" : streaming ? "live" : "historical"}
+              compact
+            />
+            <Tag minimal round className="num">
+              {symbol}
+            </Tag>
+          </>
+        }
+        actions={
+          <>
+            <Button small outlined icon="info-sign" onClick={() => openSymbol(symbol)}>
+              Inspect {symbol}
+            </Button>
+            {!phone ? (
+              <>
+                <Button
+                  small
+                  intent="success"
+                  icon="arrow-up"
+                  onClick={() => ticket({ symbol, side: "buy" })}
+                >
+                  Buy
+                </Button>
+                <Button
+                  small
+                  intent="danger"
+                  icon="arrow-down"
+                  onClick={() => ticket({ symbol, side: "sell" })}
+                >
+                  Sell
+                </Button>
+              </>
+            ) : (
+              <StatusBadge kind="mode" value="manual" label="Monitoring only on mobile" compact />
+            )}
+          </>
+        }
+      />
+
+      {phone ? (
+        <Callout intent="primary" icon="mobile-phone" compact>
+          Mobile view is monitoring-first. Order submission is restricted to desktop viewports.
+        </Callout>
+      ) : null}
+
       <RegimeAndReliabilityStrip symbol={symbol} />
       <OpportunityScannerPanel onPickSymbol={pick} />
+
       <div className="markets">
         <Watchlist chosen={symbol} onPick={pick} />
-        <section className="panel stack">
-          <div className="row">
-            <form
-              className="grow row"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const clean = normalizeSymbol(typed);
-                if (clean) {
-                  setSymbol(clean);
-                  setTyped(clean);
-                }
-              }}
-            >
-              <InputGroup
-                small
-                leftIcon="search"
-                placeholder="Symbol (e.g. SPUS, BTC/USD)"
-                aria-label="Symbol"
-                value={typed}
-                onValueChange={setTyped}
-                className="field-sm"
-              />
-            </form>
-            <Button small outlined icon="info-sign" onClick={() => openSymbol(symbol)}>
-              Inspect
-            </Button>
-            <Button small intent="success" onClick={() => ticket({ symbol, side: "buy" })}>
-              Buy
-            </Button>
-            <Button small intent="danger" onClick={() => ticket({ symbol, side: "sell" })}>
-              Sell
-            </Button>
-          </div>
+        <ChartCard
+          id="markets-price-chart"
+          title={`${symbol} price & overlays`}
+          dataNature={rule ? "simulated" : streaming ? "live" : "historical"}
+          controls={
+            <div className="row">
+              <form
+                className="row"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const clean = normalizeSymbol(typed);
+                  if (clean) {
+                    setSymbol(clean);
+                    setTyped(clean);
+                  }
+                }}
+              >
+                <InputGroup
+                  small
+                  leftIcon="search"
+                  placeholder="Symbol (e.g. SPUS, BTC/USD)"
+                  aria-label="Symbol"
+                  value={typed}
+                  onValueChange={setTyped}
+                  className="field-sm"
+                />
+              </form>
+              <Button small outlined icon="info-sign" onClick={() => openSymbol(symbol)}>
+                Inspect
+              </Button>
+              {!phone ? (
+                <>
+                  <Button small intent="success" onClick={() => ticket({ symbol, side: "buy" })}>
+                    Buy
+                  </Button>
+                  <Button small intent="danger" onClick={() => ticket({ symbol, side: "sell" })}>
+                    Sell
+                  </Button>
+                </>
+              ) : null}
+            </div>
+          }
+        >
           <div className="strip">
             <Figure lead label={symbol} value={money(last)} />
             <Figure
@@ -450,19 +733,31 @@ export function Markets() {
               }
             />
           ) : null}
-        </section>
+        </ChartCard>
       </div>
-      <VolatilitySurface symbol={symbol} spot={last} dark={dark} />
+
+      <RegimeAndTailRiskPanel symbol={symbol} />
       <CrossMarketAndEventsPanel activeSymbol={symbol} />
       <SymbolNews symbol={symbol} />
-      <section className="panel stack">
-        <div className="row">
-          <h2 className="panel-title grow">
-            {scan.data?.session
-              ? `Scanner, ${scan.data.session}${scan.data.variant ? ` · ${scan.data.variant}` : ""}`
-              : "Scanner"}
-          </h2>
-        </div>
+
+      <SectionCard
+        id="markets-scanner"
+        title={
+          scan.data?.session
+            ? `Scanner · ${scan.data.session}${scan.data.variant ? ` (${scan.data.variant})` : ""}`
+            : "Scanner"
+        }
+        badge={
+          review.data ? (
+            <StatusBadge
+              kind="risk"
+              value={review.data.cancelled.length > 0 ? "warn" : "normal"}
+              label={`Pre-open review: ${review.data.checked} checked · ${review.data.cancelled.length} cancelled`}
+              compact
+            />
+          ) : null
+        }
+      >
         {funnel ? (
           <div className="strip">
             <Figure label="Liquid" value={funnel.liquid} />
@@ -486,13 +781,15 @@ export function Markets() {
             height={360}
             empty="No scan yet"
             dark={dark}
+            ariaLabel="Shariah equity scanner candidates"
           />
         </Loadable>
-      </section>
-      <section className="panel stack">
-        <h2 className="panel-title">
-          {coins.data?.as_of ? `Crypto, ${coins.data.as_of}` : "Crypto"}
-        </h2>
+      </SectionCard>
+
+      <SectionCard
+        id="markets-crypto"
+        title={coins.data?.as_of ? `Crypto · ${coins.data.as_of}` : "Crypto"}
+      >
         <Loadable
           query={coins}
           isEmpty={(coins.data?.rows ?? []).length === 0}
@@ -506,9 +803,10 @@ export function Markets() {
             onRow={(row) => pick(`${row.coin}/USD`)}
             empty="No crypto scan"
             dark={dark}
+            ariaLabel="Crypto trend scanner"
           />
         </Loadable>
-      </section>
+      </SectionCard>
     </div>
   );
 }

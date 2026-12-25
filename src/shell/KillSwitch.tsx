@@ -52,9 +52,11 @@ export function KillSwitch() {
     return (
       <Button
         className="kill-btn"
+        style={{ minWidth: 44, minHeight: 44 }}
         intent="warning"
         icon="play"
         aria-label="Resume autopilot"
+        title="Autopilot halted — resume trading"
         loading={resume.isPending}
         onClick={() => resume.mutate({})}
       >
@@ -62,14 +64,17 @@ export function KillSwitch() {
       </Button>
     );
   }
+  const killState = automation.data?.kill_state ?? "normal";
   return (
     <>
       <HotkeyTip combo="esc esc">
         <Button
           className="kill-btn"
+          style={{ minWidth: 44, minHeight: 44 }}
           intent="danger"
           icon="stop"
           aria-label="Kill switch"
+          title={`Kill switch (state: ${killState})`}
           onClick={() => setStep(1)}
         >
           Kill switch
@@ -81,6 +86,9 @@ export function KillSwitch() {
         onClose={close}
         title="Kill switch"
         icon="stop"
+        autoFocus
+        enforceFocus
+        shouldReturnFocusOnClose
       >
         <DialogBody>
           {step === 1 ? (

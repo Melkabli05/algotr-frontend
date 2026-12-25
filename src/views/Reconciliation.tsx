@@ -1,23 +1,26 @@
-import { Alert, Button, Callout, HTMLTable, Tag } from "@blueprintjs/core";
+import { Alert, Button, Callout, HTMLSelect } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import type { ColDef } from "ag-grid-community";
+import { useMemo, useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateLedger } from "../api/invalidation";
-import { Explained, Th } from "../components/Explained";
+import { useLedgerPositionsQuery } from "../api/queries";
+import type { components } from "../api/schema";
+import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
-import { money, quantity, signedMoney, time } from "../format";
-import { page } from "../glossary";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
+import { money, percent, quantity, signedMoney, signedPercent, time } from "../format";
+import { usePhone } from "../shell/mobile";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
+import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
-const STATE = {
-  match: { intent: "success", label: "in sync" },
-  pending: { intent: "warning", label: "fee pending" },
-  cost: { intent: "warning", label: "cost differs" },
-  quantity: { intent: "danger", label: "quantity differs" },
-  orphan: { intent: "danger", label: "orphan: only in the ledger" },
-  zombie: { intent: "danger", label: "zombie: only at Alpaca" },
-} as const;
+type Compared = components["schemas"]["Compared"];
+type LedgerHolding = components["schemas"]["app__features__ledger__schemas__Holding"];
+type CostMethod = "fifo" | "average" | "specific";
 
 const TRIGGER = {
   scheduled: "on the 10-minute schedule",
@@ -25,10 +28,104 @@ const TRIGGER = {
   manual: "by hand",
 } as const;
 
+function comparisonBadge(state: Compared["state"]) {
+  switch (state) {
+    case "match":
+      return <StatusBadge kind="connectivity" value="connected" label="In sync" compact />;
+    case "pending":
+      return <StatusBadge kind="risk" value="warn" label="Fee pending" compact />;
+    case "cost":
+      return <StatusBadge kind="risk" value="warn" label="Cost differs" compact />;
+    case "quantity":
+      return <StatusBadge kind="risk" value="critical" label="Qty differs" compact />;
+    case "orphan":
+      return <StatusBadge kind="risk" value="critical" label="Orphan (ledger)" compact />;
+    case "zombie":
+      return <StatusBadge kind="risk" value="critical" label="Zombie (Alpaca)" compact />;
+  }
+}
+
+const LEDGER_POSITION_COLUMNS: ColDef<LedgerHolding>[] = [
+  { field: "symbol", headerName: "Symbol", width: 105, filter: true },
+  {
+    field: "qty",
+    headerName: "Qty",
+    width: 95,
+    type: "rightAligned",
+    valueFormatter: (p) => quantity(p.value),
+    cellClass: "num",
+  },
+  {
+    field: "average_cost",
+    headerName: "Avg cost",
+    width: 110,
+    type: "rightAligned",
+    valueFormatter: (p) => money(p.value),
+    cellClass: "num",
+  },
+  {
+    field: "basis",
+    headerName: "Cost basis",
+    width: 120,
+    type: "rightAligned",
+    valueFormatter: (p) => money(p.value),
+    cellClass: "num",
+  },
+  {
+    field: "price",
+    headerName: "Mark",
+    width: 105,
+    type: "rightAligned",
+    valueFormatter: (p) => (p.value == null ? "—" : money(p.value)),
+    cellClass: "num",
+  },
+  {
+    field: "value",
+    headerName: "Market value",
+    width: 125,
+    type: "rightAligned",
+    valueFormatter: (p) => (p.value == null ? "—" : money(p.value)),
+    cellClass: "num",
+  },
+  {
+    field: "unrealized",
+    headerName: "Unrealized",
+    width: 120,
+    type: "rightAligned",
+    valueFormatter: (p) => (p.value == null ? "—" : signedMoney(p.value)),
+    cellClass: (p) =>
+      typeof p.value === "number" ? `num ${p.value >= 0 ? "gain" : "loss"}` : "num muted",
+  },
+  {
+    field: "unrealized_pct",
+    headerName: "Unrealized %",
+    width: 115,
+    type: "rightAligned",
+    valueFormatter: (p) => (p.value == null ? "—" : signedPercent(p.value)),
+    cellClass: (p) =>
+      typeof p.value === "number" ? `num ${p.value >= 0 ? "gain" : "loss"}` : "num muted",
+  },
+  {
+    field: "realized",
+    headerName: "Realized",
+    width: 115,
+    type: "rightAligned",
+    valueFormatter: (p) => signedMoney(p.value),
+    cellClass: "num",
+  },
+  { field: "lots", headerName: "Lots", width: 80, type: "rightAligned", cellClass: "num" },
+];
+
 export function Reconciliation() {
+  const dark = useDark();
+  const phone = usePhone();
   const client = useQueryClient();
   const openSymbol = useSymbolDrawer();
+  const [method, setMethod] = useState<CostMethod>("fifo");
+
   const found = api.useQuery("get", "/ledger/comparison", undefined, { refetchInterval: 30_000 });
+  const ledgerPositions = useLedgerPositionsQuery(method);
+
   const sync = api.useMutation("post", "/ledger/sync", {
     onSuccess: () => {
       void invalidateLedger(client);
@@ -69,16 +166,143 @@ export function Reconciliation() {
         ? `Drift detected, settling by itself: ${healing.map((row) => row.symbol).join(", ")}`
         : "In sync";
   const check = data?.reconciliation;
+
+  const comparisonColumns = useMemo<ColDef<Compared>[]>(
+    () => [
+      { field: "symbol", headerName: "Symbol", width: 100, filter: true },
+      {
+        field: "state",
+        headerName: "State",
+        width: 155,
+        filter: true,
+        tooltipField: "note",
+        cellRenderer: (p: { data?: Compared }) => (p.data ? comparisonBadge(p.data.state) : null),
+      },
+      {
+        field: "ledger_qty",
+        headerName: "Ledger qty",
+        width: 110,
+        type: "rightAligned",
+        valueFormatter: (p) => quantity(p.value),
+        cellClass: "num",
+      },
+      {
+        field: "broker_qty",
+        headerName: "Alpaca qty",
+        width: 110,
+        type: "rightAligned",
+        valueFormatter: (p) => quantity(p.value),
+        cellClass: "num",
+      },
+      {
+        field: "delta",
+        headerName: "Delta",
+        width: 100,
+        type: "rightAligned",
+        valueFormatter: (p) => quantity(p.value),
+        cellClass: (p) => (p.value ? "num loss" : "num muted"),
+      },
+      {
+        field: "ledger_cost",
+        headerName: "Ledger cost",
+        width: 115,
+        type: "rightAligned",
+        valueFormatter: (p) => money(p.value),
+        cellClass: "num",
+      },
+      {
+        field: "broker_cost",
+        headerName: "Alpaca cost",
+        width: 115,
+        type: "rightAligned",
+        valueFormatter: (p) => money(p.value),
+        cellClass: "num",
+      },
+      {
+        field: "ledger_pnl",
+        headerName: "Ledger P&L",
+        width: 115,
+        type: "rightAligned",
+        valueFormatter: (p) => signedMoney(p.value),
+        cellClass: "num",
+      },
+      {
+        field: "broker_pnl",
+        headerName: "Alpaca P&L",
+        width: 115,
+        type: "rightAligned",
+        valueFormatter: (p) => signedMoney(p.value),
+        cellClass: "num",
+      },
+      {
+        headerName: "Action",
+        width: 130,
+        sortable: false,
+        cellRenderer: (p: { data?: Compared }) => {
+          const row = p.data;
+          if (!row || !["quantity", "orphan", "zombie"].includes(row.state)) return null;
+          if (phone) {
+            return <span className="muted caption">Desktop required</span>;
+          }
+          return (
+            <Button
+              small
+              intent="primary"
+              loading={adoptingSymbol === row.symbol}
+              onClick={(event) => {
+                event.stopPropagation();
+                setPendingAdopt({
+                  symbol: row.symbol,
+                  ledger_qty: row.ledger_qty,
+                  broker_qty: row.broker_qty,
+                });
+              }}
+            >
+              Correct now
+            </Button>
+          );
+        },
+      },
+    ],
+    [adoptingSymbol, phone],
+  );
+
+  const badgeStatus = found.isError
+    ? { kind: "connectivity" as const, value: "offline", label: "Offline" }
+    : broken.length > 0
+      ? { kind: "risk" as const, value: "critical", label: `${broken.length} mismatch` }
+      : healing.length > 0
+        ? { kind: "risk" as const, value: "warn", label: `${healing.length} settling` }
+        : { kind: "connectivity" as const, value: "connected", label: "In sync" };
+
   return (
     <div className="stack">
-      <div className="row">
-        <h1 className="panel-title grow">
-          <Explained text={page("Reconciliation")}>Reconciliation</Explained>
-        </h1>
-        <Button small icon="refresh" loading={sync.isPending} onClick={() => sync.mutate({})}>
-          Reconcile now
-        </Button>
-      </div>
+      <PageHeader
+        title="Reconciliation"
+        glossaryKey="Reconciliation"
+        subtitle="Broker vs internal lot ledger comparison and cost-basis holdings."
+        breadcrumbs={breadcrumbsForPath("/reconciliation")}
+        badges={
+          <StatusBadge
+            kind={badgeStatus.kind}
+            value={badgeStatus.value}
+            label={badgeStatus.label}
+            compact
+          />
+        }
+        actions={
+          !phone ? (
+            <Button small icon="refresh" loading={sync.isPending} onClick={() => sync.mutate({})}>
+              Reconcile now
+            </Button>
+          ) : undefined
+        }
+      />
+      {phone ? (
+        <Callout intent="warning" compact icon="mobile-phone">
+          Desktop required to trigger manual ledger reconciliation or position adoption.
+        </Callout>
+      ) : null}
       <Callout intent={status} title={headline}>
         {check ? (
           <span className="num">
@@ -100,82 +324,72 @@ export function Reconciliation() {
         ) : null}
         {data?.error ? <div>Last sync failed: {data.error}</div> : null}
       </Callout>
-      <section className="panel">
-        <Loadable query={found} rows={5}>
-          <HTMLTable compact striped className="table-full">
-            <thead>
-              <tr>
-                <Th>Symbol</Th>
-                <Th>State</Th>
-                <Th className="right">Ledger qty</Th>
-                <Th className="right">Alpaca qty</Th>
-                <Th className="right">Delta</Th>
-                <Th className="right">Ledger cost</Th>
-                <Th className="right">Alpaca cost</Th>
-                <Th className="right">Ledger P&amp;L</Th>
-                <Th className="right">Alpaca P&amp;L</Th>
-                <th />
-              </tr>
-            </thead>
-            <tbody className="num">
-              {rows.map((row) => (
-                <tr key={row.symbol} className={row.state === "match" ? undefined : "flag-row"}>
-                  <td>
-                    <button
-                      type="button"
-                      className="desk-journal-symbol"
-                      onClick={() => openSymbol(row.symbol)}
-                    >
-                      {row.symbol}
-                    </button>
-                  </td>
-                  <td>
-                    <Tag minimal intent={STATE[row.state].intent} title={row.note || undefined}>
-                      {STATE[row.state].label}
-                    </Tag>
-                  </td>
-                  <td className="right">{quantity(row.ledger_qty)}</td>
-                  <td className="right">{quantity(row.broker_qty)}</td>
-                  <td className={`right ${row.delta ? "loss" : "muted"}`}>{quantity(row.delta)}</td>
-                  <td className="right">{money(row.ledger_cost)}</td>
-                  <td className="right">{money(row.broker_cost)}</td>
-                  <td className="right">{signedMoney(row.ledger_pnl)}</td>
-                  <td className="right">{signedMoney(row.broker_pnl)}</td>
-                  <td>
-                    {["quantity", "orphan", "zombie"].includes(row.state) ? (
-                      <Button
-                        small
-                        intent="primary"
-                        loading={adoptingSymbol === row.symbol}
-                        onClick={() =>
-                          setPendingAdopt({
-                            symbol: row.symbol,
-                            ledger_qty: row.ledger_qty,
-                            broker_qty: row.broker_qty,
-                          })
-                        }
-                      >
-                        Correct now
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="muted">
-                    Nothing held in the ledger or at Alpaca
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </HTMLTable>
+      <SectionCard
+        id="reconciliation-comparison"
+        title="Broker vs internal ledger comparison"
+        subtitle="Select any row to inspect symbol details. Automatic checks run every 10 minutes and after each fill."
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      >
+        <Loadable
+          query={found}
+          rows={5}
+          isEmpty={rows.length === 0}
+          empty="Nothing held in the ledger or at Alpaca"
+          emptyIcon="comparison"
+        >
+          <Grid
+            rows={rows}
+            columns={comparisonColumns}
+            rowId={(row) => row.symbol}
+            onRow={(row) => openSymbol(row.symbol)}
+            height="auto"
+            dark={dark}
+            ariaLabel="Broker vs internal ledger comparison"
+          />
         </Loadable>
-        <p className="muted">
+        <p className="muted m-0">
           Correct now aligns the ledger to Alpaca with an adjusting lot or write-off recorded in the
-          audit log. Automatic checks run every 10 minutes and after each fill.
+          audit log.
         </p>
-      </section>
+      </SectionCard>
+
+      <SectionCard
+        id="ledger-positions"
+        title="Internal ledger positions"
+        subtitle="Lot-level open positions with cost basis, unrealized P&L, and realized P&L from GET /ledger/positions."
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        actions={
+          <HTMLSelect
+            value={method}
+            onChange={(e) => setMethod(e.currentTarget.value as CostMethod)}
+            options={[
+              { value: "fifo", label: "FIFO" },
+              { value: "average", label: "Average cost" },
+              { value: "specific", label: "Specific ID" },
+            ]}
+            aria-label="Cost basis accounting method"
+          />
+        }
+      >
+        <Loadable
+          query={ledgerPositions}
+          rows={4}
+          isEmpty={(ledgerPositions.data ?? []).length === 0}
+          empty="No open positions recorded in the internal ledger."
+          emptyIcon="th-list"
+        >
+          <Grid
+            rows={ledgerPositions.data ?? []}
+            columns={LEDGER_POSITION_COLUMNS}
+            rowId={(row) => row.symbol}
+            onRow={(row) => openSymbol(row.symbol)}
+            height="auto"
+            dark={dark}
+            ariaLabel="Internal ledger positions"
+          />
+        </Loadable>
+      </SectionCard>
+
       {orphans.length > 0 || zombies.length > 0 ? (
         <div className="settings-grid">
           {[
@@ -196,22 +410,25 @@ export function Reconciliation() {
                       >
                         {row.symbol}
                       </button>{" "}
-                      · ledger {quantity(row.ledger_qty)} · Alpaca {quantity(row.broker_qty)}
+                      · ledger {quantity(row.ledger_qty)} · Alpaca {quantity(row.broker_qty)} ·{" "}
+                      {percent(row.broker_qty ? row.delta / row.broker_qty : 0, 1)}
                     </span>
-                    <Button
-                      small
-                      intent="primary"
-                      loading={adoptingSymbol === row.symbol}
-                      onClick={() =>
-                        setPendingAdopt({
-                          symbol: row.symbol,
-                          ledger_qty: row.ledger_qty,
-                          broker_qty: row.broker_qty,
-                        })
-                      }
-                    >
-                      Correct now
-                    </Button>
+                    {!phone ? (
+                      <Button
+                        small
+                        intent="primary"
+                        loading={adoptingSymbol === row.symbol}
+                        onClick={() =>
+                          setPendingAdopt({
+                            symbol: row.symbol,
+                            ledger_qty: row.ledger_qty,
+                            broker_qty: row.broker_qty,
+                          })
+                        }
+                      >
+                        Correct now
+                      </Button>
+                    ) : null}
                   </div>
                 ))}
               </section>

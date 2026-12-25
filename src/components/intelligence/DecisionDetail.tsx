@@ -15,29 +15,49 @@ import {
   Tag,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, detail } from "../../api/client";
 import { invalidateIntelligence } from "../../api/invalidation";
-import { useStrategyCatalogQuery } from "../../api/queries";
+import {
+  useAccountQuery,
+  useOpenOrdersQuery,
+  usePortfoliosQuery,
+  usePositionsQuery,
+  useStrategyCatalogQuery,
+} from "../../api/queries";
 import type { components } from "../../api/schema";
-import { percent, signedPercent } from "../../format";
+import { money, percent, signedPercent, time } from "../../format";
 import { normalizeSymbol } from "../../forms/validation";
 import { usePhone } from "../../shell/mobile";
 import { useTicket } from "../../shell/ticket";
 import { notifySuccess } from "../../toaster";
 import { Th } from "../Explained";
 import { Figure } from "../Figure";
+import { StatusBadge } from "../StatusBadge";
 
 export type TradeDecision = components["schemas"]["TradeDecision"];
 export type RegimeSnapshot = components["schemas"]["RegimeSnapshot"];
 export type ShariahStandard = components["schemas"]["DecisionRequest"]["standard"];
+export type PortfolioPolicyCheck = components["schemas"]["PortfolioPolicyCheck"];
+export type Order = components["schemas"]["Order"];
 
-const SHARIAH_STANDARDS: { value: ShariahStandard; label: string }[] = [
-  { value: "AAOIFI_21", label: "AAOIFI Standard 21" },
-  { value: "DJIM", label: "Dow Jones Islamic" },
-  { value: "SP_SHARIAH", label: "S&P Shariah" },
-  { value: "MSCI_ISLAMIC", label: "MSCI Islamic" },
-];
+export type DecisionLifecycleState = "proposed" | "evaluated" | "authorized" | "rejected";
+
+export function decisionLifecycleState(
+  decision: TradeDecision,
+  options?: { isPreview?: boolean },
+): DecisionLifecycleState {
+  if (options?.isPreview || decision.action === "do_nothing") {
+    return "evaluated";
+  }
+  if (decision.action === "authorize" && decision.authorized) {
+    return "authorized";
+  }
+  if (decision.action === "reject") {
+    return "rejected";
+  }
+  return "proposed";
+}
 
 export function decisionActionMeta(action: TradeDecision["action"]): {
   label: string;
@@ -51,6 +71,31 @@ export function decisionActionMeta(action: TradeDecision["action"]): {
     return { label: "Hold / Do nothing", intent: "warning", icon: "pause" };
   }
   return { label: "Rejected", intent: "danger", icon: "ban-circle" };
+}
+
+const SHARIAH_STANDARDS: { value: ShariahStandard; label: string }[] = [
+  { value: "AAOIFI_21", label: "AAOIFI Standard 21" },
+  { value: "DJIM", label: "Dow Jones Islamic" },
+  { value: "SP_SHARIAH", label: "S&P Shariah" },
+  { value: "MSCI_ISLAMIC", label: "MSCI Islamic" },
+];
+
+const WORKING_ORDER_STATUSES = new Set([
+  "new",
+  "accepted",
+  "pending_new",
+  "partially_filled",
+  "held",
+  "pending_replace",
+]);
+
+function orderLifecycleValue(status: string): string {
+  const norm = status.toLowerCase();
+  if (norm === "filled") return "filled";
+  if (norm === "partially_filled") return "partially_filled";
+  if (WORKING_ORDER_STATUSES.has(norm)) return "submitted";
+  if (norm === "rejected" || norm === "canceled" || norm === "expired") return "rejected";
+  return norm;
 }
 
 export function RegimeProbBar({ regime }: { regime: RegimeSnapshot }) {
@@ -88,20 +133,30 @@ export function RegimeProbBar({ regime }: { regime: RegimeSnapshot }) {
 
 /**
  * Reusable inspector for any persisted or on-demand `TradeDecision` record.
- * Surfaces regime, outcome distribution, marginal portfolio impact, independent
- * risk supervisor verdict, point-in-time Shariah verdict, and evidence citations.
+ * Surfaces lifecycle state, mandate context, regime, supporting signals, outcome distribution,
+ * marginal portfolio impact, independent risk supervisor verdict, point-in-time Shariah verdict,
+ * evidence citations, and unlinked symbol-matched broker orders.
  */
 export function DecisionDetail({
   decision,
   showTicketAction = true,
   onAfterTicket,
+  isPreview = false,
+  mandateName = null,
 }: {
   decision: TradeDecision;
   showTicketAction?: boolean;
   onAfterTicket?: () => void;
+  isPreview?: boolean;
+  mandateName?: string | null;
 }) {
   const openTicket = useTicket();
+  const phone = usePhone();
+  const account = useAccountQuery();
+  const orders = useOpenOrdersQuery();
+
   const meta = decisionActionMeta(decision.action);
+  const lifecycle = decisionLifecycleState(decision, { isPreview });
   const dist = decision.expected_distribution;
   const impact = decision.portfolio_impact;
   const risk = decision.risk_assessment;
@@ -109,6 +164,20 @@ export function DecisionDetail({
   const rel = decision.data_reliability;
   const singleBreaches = Object.entries(impact.single_name_breaches);
   const sectorBreaches = Object.entries(impact.sector_breaches);
+
+  const accountEquity = account.data?.equity;
+  const estimatedSizeUsd =
+    accountEquity != null && Number.isFinite(accountEquity) && accountEquity > 0
+      ? accountEquity * decision.proposed_weight
+      : null;
+
+  const matchedOrders = useMemo(
+    () =>
+      (orders.data ?? [])
+        .filter((order) => order.symbol.toUpperCase() === decision.instrument.toUpperCase())
+        .slice(0, 6),
+    [orders.data, decision.instrument],
+  );
 
   return (
     <div className="stack">
@@ -118,6 +187,8 @@ export function DecisionDetail({
             <strong>
               {meta.label}: {decision.instrument}
             </strong>
+            <StatusBadge kind="decision" value={lifecycle} compact />
+            {isPreview ? <StatusBadge kind="dataNature" value="hypothetical" compact /> : null}
             <Tag minimal round>
               {decision.strategy}
             </Tag>
@@ -125,11 +196,12 @@ export function DecisionDetail({
               {decision.as_of}
             </Tag>
           </div>
-          {showTicketAction && decision.authorized && decision.proposed_weight > 0 ? (
+          {!phone && showTicketAction && decision.authorized && decision.proposed_weight > 0 ? (
             <Button
               small
               outlined
               icon="exchange"
+              title="Opens the manual Order Ticket for review; does not auto-submit."
               onClick={() => {
                 onAfterTicket?.();
                 openTicket({ symbol: decision.instrument, side: "buy" });
@@ -140,22 +212,49 @@ export function DecisionDetail({
           ) : null}
         </div>
         <p className="m-0 mt-1">{decision.explanation}</p>
+        {phone && showTicketAction && decision.authorized && decision.proposed_weight > 0 ? (
+          <p className="muted caption m-0 mt-1">
+            Order ticket handoff is restricted to desktop viewports.
+          </p>
+        ) : null}
       </Callout>
 
-      <section className="m3-sub-card strip" aria-label="Decision summary">
-        <Figure label="Proposed weight" value={percent(decision.proposed_weight, 1)} />
-        <Figure label="Confidence" value={percent(decision.confidence, 0)} />
-        <Figure label="Uncertainty" value={percent(decision.uncertainty, 0)} />
-        <Figure label="Est. cost" value={`${decision.transaction_cost_bps.toFixed(1)} bps`} />
-        <Figure label="Cost drag" value={percent(decision.transaction_cost_drag, 3)} />
-        {rel ? (
+      <section className="m3-sub-card stack-xs" aria-label="Context and sizing summary">
+        <div className="panel-head">
+          <h3 className="panel-title m-0">Decision context &amp; sizing</h3>
+          <span className="muted caption">
+            Mandate:{" "}
+            {mandateName ? (
+              <strong>{mandateName}</strong>
+            ) : (
+              "Default platform limits (mandate not stored in decision record)"
+            )}
+          </span>
+        </div>
+        <div className="strip">
+          <Figure label="Proposed weight" value={percent(decision.proposed_weight, 1)} />
           <Figure
-            label="Data reliability"
-            value={`${rel.score.toFixed(0)}/100`}
-            tone={rel.tradable ? "gain" : "loss"}
-            note={rel.tradable ? "tradable" : "below threshold"}
+            label="Estimated size ($)"
+            value={estimatedSizeUsd != null ? money(estimatedSizeUsd) : "—"}
+            note={
+              estimatedSizeUsd != null
+                ? "Estimated from current equity"
+                : "Account equity unavailable"
+            }
           />
-        ) : null}
+          <Figure label="Confidence" value={percent(decision.confidence, 0)} />
+          <Figure label="Uncertainty" value={percent(decision.uncertainty, 0)} />
+          <Figure label="Est. cost" value={`${decision.transaction_cost_bps.toFixed(1)} bps`} />
+          <Figure label="Cost drag" value={percent(decision.transaction_cost_drag, 3)} />
+          {rel ? (
+            <Figure
+              label="Data reliability"
+              value={`${rel.score.toFixed(0)}/100`}
+              tone={rel.tradable ? "gain" : "loss"}
+              note={rel.tradable ? "tradable" : "below threshold"}
+            />
+          ) : null}
+        </div>
       </section>
 
       <section className="m3-sub-card stack-xs" aria-label="Market regime context">
@@ -165,19 +264,18 @@ export function DecisionDetail({
             <Tag minimal round>
               {decision.market_regime.dominant_regime}
             </Tag>
-            <Tag
-              minimal
-              round
-              intent={
+            <StatusBadge
+              kind="risk"
+              value={
                 decision.market_regime.volatility_state === "stressed"
-                  ? "danger"
+                  ? "critical"
                   : decision.market_regime.volatility_state === "normal"
-                    ? "none"
-                    : "success"
+                    ? "normal"
+                    : "elevated"
               }
-            >
-              vol: {decision.market_regime.volatility_state}
-            </Tag>
+              label={`Vol: ${decision.market_regime.volatility_state}`}
+              compact
+            />
           </div>
         </div>
         <div className="strip">
@@ -199,14 +297,12 @@ export function DecisionDetail({
         <section className="m3-sub-card stack-xs" aria-label="Risk supervisor assessment">
           <div className="panel-head">
             <h3 className="panel-title m-0">Risk supervisor</h3>
-            <Tag
-              minimal
-              round
-              intent={risk.approved ? "success" : "danger"}
-              icon={risk.approved ? "tick" : "cross"}
-            >
-              {risk.approved ? "Approved" : "Blocked"}
-            </Tag>
+            <StatusBadge
+              kind="risk"
+              value={risk.approved ? "approved" : "critical"}
+              label={risk.approved ? "Approved" : "Blocked"}
+              compact
+            />
           </div>
           <div className="strip">
             <Figure
@@ -240,14 +336,12 @@ export function DecisionDetail({
         <section className="m3-sub-card stack-xs" aria-label="Shariah compliance assessment">
           <div className="panel-head">
             <h3 className="panel-title m-0">Shariah governance</h3>
-            <Tag
-              minimal
-              round
-              intent={shariah.allowed ? "success" : "danger"}
-              icon={shariah.allowed ? "endorsed" : "warning-sign"}
-            >
-              {shariah.allowed ? "Allowed" : "Blocked"}
-            </Tag>
+            <StatusBadge
+              kind="shariah"
+              value={shariah.status || (shariah.allowed ? "compliant" : "non_compliant")}
+              label={shariah.allowed ? "Allowed" : "Blocked"}
+              compact
+            />
           </div>
           <div className="strip">
             <Figure label="Standard" value={shariah.standard} />
@@ -263,9 +357,12 @@ export function DecisionDetail({
 
       <section className="m3-sub-card stack-xs" aria-label="Expected return distribution">
         <div className="panel-head">
-          <h3 className="panel-title m-0">
-            Outcome distribution ({dist.horizon_days}d · {dist.paths.toLocaleString()} paths)
-          </h3>
+          <div className="row">
+            <h3 className="panel-title m-0">
+              Outcome distribution ({dist.horizon_days}d · {dist.paths.toLocaleString()} paths)
+            </h3>
+            <StatusBadge kind="dataNature" value="simulated" compact />
+          </div>
           <span className="muted num">P(return &gt; 0) = {percent(dist.prob_positive, 0)}</span>
         </div>
         <div className="m3-stat-grid">
@@ -326,9 +423,14 @@ export function DecisionDetail({
         ) : null}
       </section>
 
-      {decision.supporting_signals.length > 0 ? (
-        <section className="m3-sub-card stack-xs" aria-label="Supporting signals">
+      <section className="m3-sub-card stack-xs" aria-label="Supporting signals and strategy">
+        <div className="panel-head">
           <h3 className="panel-title m-0">Supporting signals</h3>
+          <span className="muted caption">
+            Selected strategy: <strong>{decision.strategy}</strong>
+          </span>
+        </div>
+        {decision.supporting_signals.length > 0 ? (
           <HTMLTable compact striped className="table-full num">
             <thead>
               <tr>
@@ -351,21 +453,83 @@ export function DecisionDetail({
               ))}
             </tbody>
           </HTMLTable>
-        </section>
-      ) : null}
+        ) : (
+          <p className="muted m-0">
+            No individual supporting signals attached to this decision record.
+          </p>
+        )}
+      </section>
 
-      {decision.evidence_refs.length > 0 ? (
-        <section className="stack-xs" aria-label="Evidence references">
-          <span className="figure-label">Evidence references</span>
-          <ul className="m3-citation-list">
-            {decision.evidence_refs.map((ref) => (
-              <li key={ref} className="m3-citation-chip">
-                {ref}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <section className="m3-sub-card stack-xs" aria-label="Evidence and symbol-matched orders">
+        {decision.evidence_refs.length > 0 ? (
+          <div className="stack-xs">
+            <span className="figure-label">Evidence references</span>
+            <ul className="m3-citation-list">
+              {decision.evidence_refs.map((ref) => (
+                <li key={ref} className="m3-citation-chip">
+                  {ref}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="m3-rail-divider stack-xs">
+          <div className="panel-head">
+            <h3 className="panel-title m-0">
+              Recent Broker Orders on {decision.instrument} (symbol-matched; backend does not link
+              order IDs to decision IDs)
+            </h3>
+          </div>
+          {orders.isLoading ? (
+            <p className="muted caption m-0">Loading broker orders for {decision.instrument}…</p>
+          ) : orders.isError ? (
+            <p className="muted caption m-0">
+              Broker order cross-reference unavailable while offline.
+            </p>
+          ) : matchedOrders.length === 0 ? (
+            <p className="muted caption m-0">
+              No recent broker orders matched {decision.instrument}. Decision evaluation never
+              submits orders automatically.
+            </p>
+          ) : (
+            <HTMLTable compact striped className="table-full num">
+              <thead>
+                <tr>
+                  <Th>Time</Th>
+                  <Th>Side</Th>
+                  <Th>Type</Th>
+                  <Th>Status</Th>
+                  <Th className="right">Qty</Th>
+                  <Th className="right">Filled</Th>
+                  <Th className="right">Avg price</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {matchedOrders.map((order) => (
+                  <tr key={order.id}>
+                    <td>{order.submitted_at ? time(order.submitted_at) : "—"}</td>
+                    <td>{order.side.toUpperCase()}</td>
+                    <td>{order.type}</td>
+                    <td>
+                      <StatusBadge
+                        kind="decision"
+                        value={orderLifecycleValue(order.status)}
+                        compact
+                      />
+                    </td>
+                    <td className="right">{order.qty ?? "—"}</td>
+                    <td className="right">{order.filled_qty}</td>
+                    <td className="right">
+                      {order.filled_avg_price != null ? money(order.filled_avg_price) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </HTMLTable>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
@@ -399,6 +563,7 @@ export function DecisionDrawer({
 
 /**
  * Evaluates a candidate TradeDecision against the backend Intelligence Core.
+ * Optionally checks an isolated Portfolio Mandate profile via POST /intelligence/portfolios/{name}/check-policy.
  * Explicit boundary: evaluating a decision does NOT submit any broker order.
  */
 export function EvaluateDecisionDialog({
@@ -412,22 +577,47 @@ export function EvaluateDecisionDialog({
 }) {
   const client = useQueryClient();
   const catalog = useStrategyCatalogQuery(isOpen);
+  const portfolios = usePortfoliosQuery(isOpen);
+  const account = useAccountQuery(isOpen);
+  const positions = usePositionsQuery(isOpen);
+
   const [instrument, setInstrument] = useState(initialSymbol);
   const [strategy, setStrategy] = useState("halal-etf-trend");
+  const [mandateName, setMandateName] = useState("");
   const [weightPct, setWeightPct] = useState(10);
   const [standard, setStandard] = useState<ShariahStandard>("AAOIFI_21");
   const [maxUncertaintyPct, setMaxUncertaintyPct] = useState(85);
   const [persist, setPersist] = useState(true);
   const [result, setResult] = useState<TradeDecision | null>(null);
+  const [policyCheck, setPolicyCheck] = useState<PortfolioPolicyCheck | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setInstrument(initialSymbol || "SPUS");
       setResult(null);
+      setPolicyCheck(null);
     }
   }, [isOpen, initialSymbol]);
 
+  const currentGross = useMemo(() => {
+    const equity = account.data?.equity;
+    if (!equity || equity <= 0) return 0;
+    const invested = (positions.data ?? []).reduce(
+      (sum, pos) => sum + Math.abs(pos.market_value),
+      0,
+    );
+    return Number((invested / equity).toFixed(4));
+  }, [account.data?.equity, positions.data]);
+
   const strategies = (catalog.data ?? []).map((spec) => spec.name);
+  const mandates = (portfolios.data ?? []).filter((p) => p.active);
+
+  const checkPolicy = api.useMutation("post", "/intelligence/portfolios/{name}/check-policy", {
+    onSuccess: (data) => {
+      setPolicyCheck(data);
+    },
+  });
+
   const evaluate = api.useMutation("post", "/intelligence/evaluate-decision", {
     onSuccess: (data) => {
       setResult(data);
@@ -441,11 +631,26 @@ export function EvaluateDecisionDialog({
   const handleRun = () => {
     const clean = normalizeSymbol(instrument);
     if (!clean) return;
+    const chosenStrategy = strategy.trim() || "manual";
+    const proposedWeight = Math.max(0, Math.min(1, weightPct / 100));
+    setPolicyCheck(null);
+
+    if (mandateName) {
+      checkPolicy.mutate({
+        params: { path: { name: mandateName } },
+        body: {
+          strategy: chosenStrategy,
+          proposed_weight: proposedWeight,
+          current_gross: currentGross,
+        },
+      });
+    }
+
     evaluate.mutate({
       body: {
         instrument: clean,
-        strategy: strategy.trim() || "manual",
-        proposed_weight: Math.max(0, Math.min(1, weightPct / 100)),
+        strategy: chosenStrategy,
+        proposed_weight: proposedWeight,
         current_weights: {},
         cost_bps: 10,
         standard,
@@ -471,8 +676,18 @@ export function EvaluateDecisionDialog({
       <DialogBody>
         <div className="stack">
           <Callout intent="primary" compact icon="info-sign">
-            Evaluation runs fail-closed Shariah, risk, data-reliability, and uncertainty checks. It
-            does not submit a broker order.
+            <div className="panel-head">
+              <span>
+                Evaluation runs fail-closed Shariah, risk, data-reliability, and uncertainty checks.
+                It does not submit a broker order.
+              </span>
+              <StatusBadge
+                kind="dataNature"
+                value={persist ? "live" : "hypothetical"}
+                label={persist ? "Persisted audit" : "Preview only"}
+                compact
+              />
+            </div>
           </Callout>
           <div className="settings-fields">
             <FormGroup label="Instrument" labelFor="eval-instrument" className="m-0">
@@ -500,6 +715,28 @@ export function EvaluateDecisionDialog({
                         { value: "manual", label: "manual" },
                       ]
                 }
+              />
+            </FormGroup>
+            <FormGroup label="Portfolio mandate (optional)" labelFor="eval-mandate" className="m-0">
+              <HTMLSelect
+                id="eval-mandate"
+                fill
+                value={mandateName}
+                onChange={(e) => {
+                  const next = e.currentTarget.value;
+                  setMandateName(next);
+                  const found = mandates.find((m) => m.name === next);
+                  if (found) {
+                    setStandard(found.shariah_standard as ShariahStandard);
+                  }
+                }}
+                options={[
+                  { value: "", label: "Default platform limits" },
+                  ...mandates.map((m) => ({
+                    value: m.name,
+                    label: `${m.name} (${m.shariah_standard})`,
+                  })),
+                ]}
               />
             </FormGroup>
             <FormGroup label="Proposed weight (%)" labelFor="eval-weight" className="m-0">
@@ -535,14 +772,47 @@ export function EvaluateDecisionDialog({
           <Checkbox
             checked={persist}
             onChange={(e) => setPersist(e.currentTarget.checked)}
-            label="Persist decision record to platform audit history"
+            label="Persist decision record to platform audit history (uncheck for non-persisted preview)"
           />
           {evaluate.isError ? (
             <Callout intent="danger" compact>
               {detail(evaluate.error)}
             </Callout>
           ) : null}
-          {result ? <DecisionDetail decision={result} onAfterTicket={onClose} /> : null}
+          {checkPolicy.isError ? (
+            <Callout intent="warning" compact>
+              Mandate policy check error: {detail(checkPolicy.error)}
+            </Callout>
+          ) : null}
+          {policyCheck ? (
+            <Callout
+              intent={policyCheck.allowed ? "success" : "danger"}
+              icon={policyCheck.allowed ? "tick-circle" : "ban-circle"}
+              compact
+            >
+              <div className="panel-head">
+                <strong>
+                  Mandate policy ({policyCheck.portfolio}):{" "}
+                  {policyCheck.allowed ? "Compliant" : "Blocked"}
+                </strong>
+                <span className="num caption">
+                  Projected gross {percent(policyCheck.projected_gross, 1)} / cap{" "}
+                  {percent(policyCheck.effective_gross_cap, 1)}
+                </span>
+              </div>
+              {policyCheck.reasons.length > 0 ? (
+                <p className="m-0 mt-1">{policyCheck.reasons.join(" · ")}</p>
+              ) : null}
+            </Callout>
+          ) : null}
+          {result ? (
+            <DecisionDetail
+              decision={result}
+              isPreview={!persist}
+              mandateName={mandateName || null}
+              onAfterTicket={onClose}
+            />
+          ) : null}
         </div>
       </DialogBody>
       <DialogFooter
@@ -552,7 +822,7 @@ export function EvaluateDecisionDialog({
             <Button
               intent="primary"
               icon="play"
-              loading={evaluate.isPending}
+              loading={evaluate.isPending || checkPolicy.isPending}
               disabled={!normalizeSymbol(instrument)}
               onClick={handleRun}
             >

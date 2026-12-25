@@ -1,15 +1,30 @@
 import { Button, Callout, HTMLTable, InputGroup, Tag } from "@blueprintjs/core";
+import type { ColDef } from "ag-grid-community";
 import { useState } from "react";
 import { api } from "../api/client";
-import { useEvidenceQuery, useFreshnessQuery, useSystemStatusQuery } from "../api/queries";
-import { Explained, PanelTitle, Th } from "../components/Explained";
+import {
+  useEvidenceQuery,
+  useFreshnessQuery,
+  useMarketFeedQuery,
+  useModelsHealthQuery,
+  useSystemConnectionQuery,
+  useSystemStatusQuery,
+} from "../api/queries";
+import type { components } from "../api/schema";
+import { PanelTitle, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
+import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
 import { day, percent, time } from "../format";
 import { normalizeSymbol } from "../forms/validation";
-import { page } from "../glossary";
+import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
+import { useStream } from "../stream/store";
 
-const LEVEL = { ok: "success", warn: "warning", error: "danger", idle: "none" } as const;
+type StrategyHealth = components["schemas"]["StrategyHealth"];
 
 const bytes = (value: number | null | undefined) =>
   value == null
@@ -22,16 +37,57 @@ const bytes = (value: number | null | undefined) =>
 
 const ms = (value: number | null | undefined) => (value == null ? "—" : `${value.toFixed(0)} ms`);
 
+const MODEL_HEALTH_COLUMNS: ColDef<StrategyHealth>[] = [
+  { field: "subject", headerName: "Strategy / Model", flex: 1.2, filter: true },
+  {
+    field: "failure_type",
+    headerName: "Health status",
+    width: 145,
+    filter: true,
+    cellRenderer: (p: { data?: StrategyHealth }) => {
+      if (!p.data) return null;
+      if (p.data.failure_type === "technical") {
+        return <StatusBadge kind="risk" value="critical" label="Technical block" compact />;
+      }
+      if (p.data.failure_type === "statistical") {
+        return <StatusBadge kind="risk" value="warn" label="Statistical degrade" compact />;
+      }
+      return <StatusBadge kind="risk" value="normal" label="Healthy" compact />;
+    },
+  },
+  {
+    field: "factor",
+    headerName: "Weight factor",
+    width: 120,
+    type: "rightAligned",
+    valueFormatter: (p) => percent(p.value, 0),
+    cellClass: "num",
+  },
+  { field: "reason", headerName: "Reason", flex: 2, cellClass: "muted" },
+  {
+    field: "since",
+    headerName: "Since",
+    width: 140,
+    valueFormatter: (p) => time(p.value),
+    cellClass: "num muted",
+  },
+  {
+    field: "updated",
+    headerName: "Updated",
+    width: 140,
+    valueFormatter: (p) => time(p.value),
+    cellClass: "num muted",
+  },
+];
+
 function Components() {
   const health = api.useQuery("get", "/system/health", undefined, {
     staleTime: 20_000,
     refetchInterval: 30_000,
   });
   const freshness = useFreshnessQuery();
-  const connection = api.useQuery("get", "/system/connection", undefined, {
-    staleTime: 15_000,
-    refetchInterval: 20_000,
-  });
+  const connection = useSystemConnectionQuery();
+  const marketFeed = useMarketFeedQuery();
   const data = health.data;
   if (health.isLoading || health.isError)
     return (
@@ -61,7 +117,9 @@ function Components() {
         <Figure label="Alpaca error rate" value={percent(data?.broker.error_rate, 0)} />
       </section>
       {data?.broker.last_error ? (
-        <p className="loss">Last Alpaca error: {data.broker.last_error}</p>
+        <Callout intent="danger" compact>
+          Last Alpaca error: {data.broker.last_error}
+        </Callout>
       ) : null}
       <div className="settings-grid">
         <section className="panel">
@@ -106,7 +164,7 @@ function Components() {
           </p>
         </section>
         <section className="panel">
-          <PanelTitle>Streams</PanelTitle>
+          <PanelTitle>Streams &amp; trading node</PanelTitle>
           <Loadable
             query={connection}
             isEmpty={(connection.data?.streams ?? []).length === 0}
@@ -118,23 +176,63 @@ function Components() {
                   <tr key={item.name}>
                     <td>Alpaca {item.name}</td>
                     <td>
-                      <Tag
-                        minimal
-                        intent={connection.data?.connected[item.name] ? "success" : "danger"}
-                      >
-                        {connection.data?.connected[item.name] ? "connected" : "down"}
-                      </Tag>
+                      <StatusBadge
+                        kind="connectivity"
+                        value={connection.data?.connected[item.name] ? "connected" : "offline"}
+                        compact
+                      />
                     </td>
                     <td className="right">{item.reconnects} reconnects</td>
                     <td className="right">{item.errors} errors</td>
                   </tr>
                 ))}
+                <tr>
+                  <td>Trading-node heartbeat</td>
+                  <td>
+                    <StatusBadge
+                      kind="connectivity"
+                      value="unavailable"
+                      label="Heartbeat unavailable"
+                      compact
+                    />
+                  </td>
+                  <td colSpan={2} className="muted">
+                    No GET /system/node REST endpoint exposed by backend
+                  </td>
+                </tr>
               </tbody>
             </HTMLTable>
           </Loadable>
         </section>
-        <section className="panel">
-          <PanelTitle>Data feeds</PanelTitle>
+        <section className="panel stack-sm">
+          <div className="panel-head">
+            <PanelTitle>Data feeds &amp; market source</PanelTitle>
+            {marketFeed.data ? (
+              <Tag minimal round className="num">
+                Feed: {marketFeed.data.feed.toUpperCase()}
+              </Tag>
+            ) : null}
+          </div>
+          <Loadable query={marketFeed} rows={1}>
+            {marketFeed.data ? (
+              <div className="m3-sub-card stack-xs">
+                <div className="panel-head">
+                  <strong style={{ fontSize: 12.5 }}>Market feed diagnostics</strong>
+                  <StatusBadge
+                    kind="connectivity"
+                    value="connected"
+                    label={marketFeed.data.feed.toUpperCase()}
+                    compact
+                  />
+                </div>
+                <span className="muted caption">
+                  {marketFeed.data.feed === "sip"
+                    ? "Consolidated US SIP tape backing live quotes, charts, and market-buy price guards."
+                    : "IEX exchange feed backing live quotes, charts, and market-buy price guards."}
+                </span>
+              </div>
+            ) : null}
+          </Loadable>
           <Loadable
             query={freshness}
             isEmpty={(freshness.data?.feeds ?? []).length === 0}
@@ -146,9 +244,19 @@ function Components() {
                   <tr key={feed.name}>
                     <td>{feed.name}</td>
                     <td>
-                      <Tag minimal intent={LEVEL[feed.level]}>
-                        {feed.level}
-                      </Tag>
+                      <StatusBadge
+                        kind="connectivity"
+                        value={
+                          feed.level === "ok"
+                            ? "fresh"
+                            : feed.level === "warn"
+                              ? "stale"
+                              : feed.level === "error"
+                                ? "offline"
+                                : "unavailable"
+                        }
+                        compact
+                      />
                     </td>
                     <td className="num">{feed.detail}</td>
                   </tr>
@@ -189,17 +297,13 @@ function Components() {
   );
 }
 
-const INTENTS = { ok: "success", warn: "warning", error: "danger" } as const;
-
 function OperationalReadiness() {
   const status = useSystemStatusQuery();
   const freshness = useFreshnessQuery();
-  const connection = api.useQuery("get", "/system/connection", undefined, {
-    staleTime: 15_000,
-    refetchInterval: 20_000,
-  });
+  const connection = useSystemConnectionQuery();
   const drift = api.useQuery("get", "/drift/status", undefined, { refetchInterval: 60_000 });
   const evidence = useEvidenceQuery(10);
+  const modelsHealth = useModelsHealthQuery();
   const dq = api.useQuery("get", "/data-quality", { params: { query: { limit: 50 } } });
   const [probeSym, setProbeSym] = useState("SPUS");
   const cleanProbe = normalizeSymbol(probeSym) || "SPUS";
@@ -213,62 +317,93 @@ function OperationalReadiness() {
   const staleFeeds = (freshness.data?.feeds ?? []).filter((f) => f.level !== "ok").length;
   const brokerDown = Object.values(connection.data?.connected ?? {}).some((v) => !v);
   const driftCut = (drift.data?.streams ?? []).filter((s) => Boolean(s.until)).length;
+  const modelTechnical = (modelsHealth.data ?? []).filter(
+    (m) => m.failure_type === "technical",
+  ).length;
+  const modelStatistical = (modelsHealth.data ?? []).filter(
+    (m) => m.failure_type === "statistical",
+  ).length;
   const breakersOpen = evidence.data?.active_breakers.length ?? 0;
   const halted = Boolean(evidence.data?.halted);
   const backendErrors = (status.data?.checks ?? []).filter((c) => c.level === "error").length;
   const dqIntact = dq.data?.verified ?? true;
 
-  const safe = !halted && breakersOpen === 0 && !brokerDown && backendErrors === 0 && dqIntact;
-  const domains: { label: string; state: "OK" | "Degraded" | "Down"; detail: string }[] = [
+  const safe =
+    !halted &&
+    breakersOpen === 0 &&
+    !brokerDown &&
+    backendErrors === 0 &&
+    dqIntact &&
+    modelTechnical === 0;
+  const domains: {
+    label: string;
+    badgeKind: "risk" | "connectivity";
+    badgeValue: string;
+    badgeLabel: string;
+    detail: string;
+  }[] = [
     {
       label: "Data provider",
-      state: !dqIntact ? "Down" : staleFeeds > 0 ? "Degraded" : "OK",
+      badgeKind: "connectivity",
+      badgeValue: !dqIntact ? "offline" : staleFeeds > 0 ? "stale" : "connected",
+      badgeLabel: !dqIntact ? "Down" : staleFeeds > 0 ? "Degraded" : "OK",
       detail:
         staleFeeds > 0 ? `${staleFeeds} stale feeds` : dqIntact ? "Hash chain OK" : "Chain broken",
     },
     {
       label: "Models & drift",
-      state: driftCut > 0 ? "Degraded" : "OK",
-      detail: driftCut > 0 ? `${driftCut} cut for drift` : "No cut streams",
+      badgeKind: "risk",
+      badgeValue:
+        modelTechnical > 0 ? "critical" : driftCut > 0 || modelStatistical > 0 ? "warn" : "normal",
+      badgeLabel:
+        modelTechnical > 0 ? "Blocked" : driftCut > 0 || modelStatistical > 0 ? "Degraded" : "OK",
+      detail: `${driftCut} drift cut · ${modelTechnical} tech · ${modelStatistical} stat`,
     },
     {
       label: "Broker",
-      state: brokerDown ? "Down" : "OK",
+      badgeKind: "connectivity",
+      badgeValue: brokerDown ? "offline" : "connected",
+      badgeLabel: brokerDown ? "Down" : "Connected",
       detail: brokerDown ? "Stream disconnected" : "Connected",
     },
     {
       label: "Backend & breakers",
-      state: halted || breakersOpen > 0 || backendErrors > 0 ? "Down" : "OK",
+      badgeKind: "risk",
+      badgeValue: halted || breakersOpen > 0 || backendErrors > 0 ? "critical" : "normal",
+      badgeLabel: halted || breakersOpen > 0 || backendErrors > 0 ? "Attention" : "OK",
       detail: halted ? "Halted" : `${breakersOpen} breakers · ${backendErrors} errors`,
+    },
+    {
+      label: "Trading-node heartbeat",
+      badgeKind: "connectivity",
+      badgeValue: "unavailable",
+      badgeLabel: "Unavailable",
+      detail: "GET /system/node endpoint not exposed",
     },
   ];
 
   return (
     <div className="stack">
-      <section className={`panel stack-sm${safe ? "" : " panel-warn"}`}>
-        <div className="panel-head">
-          <div className="row">
-            <h2 className="panel-title m-0">Operational readiness</h2>
-            <Tag minimal round intent={safe ? "success" : "danger"}>
-              {safe ? "Safe & operational" : "Attention required"}
-            </Tag>
-          </div>
-          <span className="muted">Is the autonomous system safe to run right now?</span>
-        </div>
+      <SectionCard
+        id="system-readiness"
+        title="Operational readiness"
+        subtitle="Is the autonomous system safe to run right now?"
+        tone={safe ? "default" : "warn"}
+        badge={
+          <StatusBadge
+            kind="risk"
+            value={safe ? "normal" : "critical"}
+            label={safe ? "Safe & operational" : "Attention required"}
+            compact
+          />
+        }
+      >
         <div className="m3-stat-grid">
           {domains.map((d) => (
             <div key={d.label} className="m3-sub-card stack-xs">
               <div className="panel-head">
                 <strong style={{ fontSize: 12.5 }}>{d.label}</strong>
-                <Tag
-                  minimal
-                  round
-                  intent={
-                    d.state === "OK" ? "success" : d.state === "Degraded" ? "warning" : "danger"
-                  }
-                >
-                  {d.state}
-                </Tag>
+                <StatusBadge kind={d.badgeKind} value={d.badgeValue} label={d.badgeLabel} compact />
               </div>
               <span className="muted" style={{ fontSize: 12 }}>
                 {d.detail}
@@ -276,12 +411,13 @@ function OperationalReadiness() {
             </div>
           ))}
         </div>
-      </section>
+      </SectionCard>
 
       <div className="grid-2">
-        <section className="panel stack-sm">
-          <div className="panel-head">
-            <h2 className="panel-title m-0">Data reliability probe</h2>
+        <SectionCard
+          id="system-reliability-probe"
+          title="Data reliability probe"
+          actions={
             <div className="inline-actions">
               <InputGroup
                 small
@@ -295,7 +431,8 @@ function OperationalReadiness() {
                 Check
               </Button>
             </div>
-          </div>
+          }
+        >
           <Loadable query={reliability} rows={2}>
             {reliability.data ? (
               <div className="m3-stat-grid">
@@ -312,17 +449,22 @@ function OperationalReadiness() {
               </div>
             ) : null}
           </Loadable>
-        </section>
+        </SectionCard>
 
-        <section className="panel stack-sm">
-          <div className="panel-head">
-            <h2 className="panel-title m-0">Data quality findings</h2>
-            {dq.data ? (
-              <Tag minimal round intent={dq.data.verified ? "success" : "danger"}>
-                {dq.data.verified ? "Chain verified" : "Chain broken"}
-              </Tag>
-            ) : null}
-          </div>
+        <SectionCard
+          id="system-data-quality"
+          title="Data quality findings"
+          badge={
+            dq.data ? (
+              <StatusBadge
+                kind="risk"
+                value={dq.data.verified ? "normal" : "critical"}
+                label={dq.data.verified ? "Chain verified" : "Chain broken"}
+                compact
+              />
+            ) : null
+          }
+        >
           <Loadable
             query={dq}
             rows={2}
@@ -333,28 +475,95 @@ function OperationalReadiness() {
               {(dq.data?.findings ?? []).length} finding(s) recorded in tamper-evident chain.
             </Callout>
           </Loadable>
-        </section>
+        </SectionCard>
       </div>
     </div>
   );
 }
 
 export function System() {
+  const dark = useDark();
+  const stream = useStream();
   const status = useSystemStatusQuery();
+  const modelsHealth = useModelsHealthQuery();
   const jobs = api.useQuery("get", "/system/jobs", undefined, {
     staleTime: 20_000,
     refetchInterval: 30_000,
   });
+
+  const healthRows = modelsHealth.data ?? [];
+  const techFailures = healthRows.filter((m) => m.failure_type === "technical").length;
+  const statFailures = healthRows.filter((m) => m.failure_type === "statistical").length;
+
   return (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("System")}>System</Explained>
-      </h1>
+      <PageHeader
+        title="System"
+        glossaryKey="System"
+        subtitle="Operational readiness, market feed diagnostics, strategy & model health, API latency, and scheduled jobs."
+        breadcrumbs={breadcrumbsForPath("/system")}
+        badges={
+          <>
+            <StatusBadge
+              kind="connectivity"
+              value={stream.connected ? "connected" : "offline"}
+              label={stream.connected ? "Stream connected" : "Stream offline"}
+              compact
+            />
+            <StatusBadge
+              kind="connectivity"
+              value="unavailable"
+              label="Node heartbeat unavailable"
+              compact
+            />
+          </>
+        }
+      />
       <OperationalReadiness />
+      <SectionCard
+        id="system-models-health"
+        title="Strategy & model health readiness"
+        subtitle="Nightly failure taxonomy from GET /models/health: technical failures are blocked, statistical degradations trade at their factor."
+        badge={
+          <div className="m3-badge-row">
+            <StatusBadge kind="dataNature" value="historical" compact />
+            {modelsHealth.data ? (
+              <StatusBadge
+                kind="risk"
+                value={techFailures > 0 ? "critical" : statFailures > 0 ? "warn" : "normal"}
+                label={
+                  techFailures > 0
+                    ? `${techFailures} blocked`
+                    : statFailures > 0
+                      ? `${statFailures} degraded`
+                      : `${healthRows.length} healthy`
+                }
+                compact
+              />
+            ) : null}
+          </div>
+        }
+      >
+        <Loadable
+          query={modelsHealth}
+          rows={4}
+          isEmpty={healthRows.length === 0}
+          empty="No nightly strategy/model health failures or checks recorded yet."
+          emptyIcon="pulse"
+        >
+          <Grid
+            rows={healthRows}
+            columns={MODEL_HEALTH_COLUMNS}
+            rowId={(row) => row.subject}
+            height="auto"
+            dark={dark}
+            ariaLabel="Strategy and model health readiness"
+          />
+        </Loadable>
+      </SectionCard>
       <Components />
       <div className="settings-grid">
-        <section className="panel stack">
-          <PanelTitle>Checks</PanelTitle>
+        <SectionCard id="system-checks" title="Checks">
           <Loadable
             query={status}
             isEmpty={(status.data?.checks ?? []).length === 0}
@@ -366,9 +575,24 @@ export function System() {
                   <tr key={check.name}>
                     <td>{check.name}</td>
                     <td>
-                      <Tag minimal intent={INTENTS[check.level]}>
-                        {check.level}
-                      </Tag>
+                      <StatusBadge
+                        kind="risk"
+                        value={
+                          check.level === "error"
+                            ? "critical"
+                            : check.level === "warn"
+                              ? "warn"
+                              : "normal"
+                        }
+                        label={
+                          check.level === "error"
+                            ? "Error"
+                            : check.level === "warn"
+                              ? "Warning"
+                              : "OK"
+                        }
+                        compact
+                      />
                     </td>
                     <td>{check.detail}</td>
                   </tr>
@@ -376,9 +600,8 @@ export function System() {
               </tbody>
             </HTMLTable>
           </Loadable>
-        </section>
-        <section className="panel stack">
-          <PanelTitle>Scheduled jobs</PanelTitle>
+        </SectionCard>
+        <SectionCard id="system-jobs" title="Scheduled jobs">
           <Loadable query={jobs} isEmpty={(jobs.data ?? []).length === 0} empty="No scheduled jobs">
             <HTMLTable compact className="table-full">
               <thead>
@@ -399,7 +622,7 @@ export function System() {
               </tbody>
             </HTMLTable>
           </Loadable>
-        </section>
+        </SectionCard>
       </div>
     </div>
   );

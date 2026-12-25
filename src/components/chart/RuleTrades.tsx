@@ -43,8 +43,16 @@ export function RuleTrades({
             {[...trace.trades].reverse().map((trade, at) => (
               <tr
                 key={trade.entry}
+                tabIndex={0}
+                aria-label={`Inspect trade ${trace.trades.length - at}, entered ${trade.entry}`}
                 title={[trade.why_entry, trade.why_exit].filter(Boolean).join(". ")}
                 onClick={() => onPick(trade)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onPick(trade);
+                  }
+                }}
               >
                 <td>{trace.trades.length - at}</td>
                 <td>{trade.entry}</td>

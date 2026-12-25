@@ -1,4 +1,4 @@
-import type { Scale } from "./catalog";
+import { type Scale, SUPPORTED_INDICATOR_NAMES } from "./catalog";
 
 const LAYOUT_KEY = "algotr-chart";
 const DRAWINGS_KEY = "algotr-chart-drawings";
@@ -33,7 +33,18 @@ export const DEFAULT_LAYOUT: Layout = {
 export function loadLayout(): Layout {
   try {
     const raw = localStorage.getItem(LAYOUT_KEY);
-    return raw ? { ...DEFAULT_LAYOUT, ...JSON.parse(raw) } : DEFAULT_LAYOUT;
+    if (!raw) return DEFAULT_LAYOUT;
+    const parsed = JSON.parse(raw) as Partial<Layout>;
+    const indicators = Array.isArray(parsed.indicators)
+      ? parsed.indicators.filter(
+          (name): name is string => typeof name === "string" && SUPPORTED_INDICATOR_NAMES.has(name),
+        )
+      : DEFAULT_LAYOUT.indicators;
+    return {
+      ...DEFAULT_LAYOUT,
+      ...parsed,
+      indicators,
+    };
   } catch {
     return DEFAULT_LAYOUT;
   }
@@ -50,7 +61,14 @@ export function saveLayout(layout: Layout): void {
 export function loadDrawings(symbol: string): Drawing[] {
   try {
     const found = JSON.parse(localStorage.getItem(`${DRAWINGS_KEY}:${symbol}`) ?? "[]");
-    return Array.isArray(found) ? found.filter(isDrawing) : [];
+    if (!Array.isArray(found)) return [];
+    return found
+      .filter(isDrawing)
+      .filter((item) => item.name === "priceLine" || item.name === "horizontalStraightLine")
+      .map((item) => ({
+        ...item,
+        name: "priceLine",
+      }));
   } catch {
     return [];
   }
@@ -72,6 +90,7 @@ function isDrawing(value: unknown): value is Drawing {
   return (
     typeof found.name === "string" &&
     Array.isArray(found.points) &&
+    found.points.length > 0 &&
     found.points.every(
       (point) => Number.isFinite(point?.timestamp) && Number.isFinite(point?.value),
     )

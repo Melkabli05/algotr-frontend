@@ -23,6 +23,7 @@ export interface ActionInboxInput {
   activeBreakers?: number;
   recentRejections?: number;
   nonCompliantImpacts?: { symbol: string; action_required: string }[];
+  technicalModelFailures?: { subject: string; reason: string }[];
 }
 
 const SEVERITY_RANK: Record<ActionSeverity, number> = {
@@ -181,6 +182,17 @@ export function buildActionItems(input: ActionInboxInput): DeskActionItem[] {
       detail: "Inspect governance reasons in the Decision History or Audit Log.",
       actionLabel: "Open Audit",
       route: "/audit",
+    });
+  }
+
+  for (const model of input.technicalModelFailures ?? []) {
+    items.push({
+      id: `model-tech-fail-${model.subject}`,
+      severity: "warning",
+      title: `Model health blocked: ${model.subject}`,
+      detail: model.reason || "Nightly check reported a technical failure; trading blocked.",
+      actionLabel: "Review Automation",
+      route: "/automation",
     });
   }
 

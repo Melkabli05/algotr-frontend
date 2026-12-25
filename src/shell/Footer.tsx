@@ -1,4 +1,4 @@
-import { Button, Tooltip } from "@blueprintjs/core";
+import { Button, Icon, Tooltip } from "@blueprintjs/core";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useMarketClockQuery } from "../api/queries";
@@ -57,26 +57,30 @@ export function HealthStatus() {
   const stream = useStream();
   const clock = useMarketClockQuery();
   const healthy = latency != null && stream.connected;
-  const label = !stream.connected
-    ? "Stream offline"
-    : latency == null
-      ? "API offline"
-      : session(clock.data, new Date());
+  const offline = latency == null && !stream.connected;
+  const label =
+    latency == null
+      ? "API unavailable"
+      : !stream.connected
+        ? "Stream offline"
+        : session(clock.data, new Date());
   const detail = [
-    latency == null ? "API offline" : `API ${latency} ms`,
-    stream.connected ? "Stream live" : "Stream offline",
+    latency == null ? "API unavailable" : `API ${latency} ms`,
+    stream.connected ? "Stream connected" : "Stream offline",
     session(clock.data, new Date()),
   ].join(" · ");
+  const icon = healthy ? "tick-circle" : offline ? "offline" : "warning-sign";
   return (
     <Tooltip content={detail} compact>
       <Button
         minimal
         small
         className="m3-health-btn"
+        intent={healthy ? "success" : offline ? "danger" : "warning"}
         onClick={() => navigate("/system")}
         aria-label={`System status: ${label}`}
       >
-        <span className={`dot ${healthy ? "dot-ok" : "dot-warn"}`} aria-hidden="true" />
+        <Icon icon={icon} size={13} aria-hidden="true" />
         <span className="m3-health-label">{label}</span>
       </Button>
     </Tooltip>

@@ -4,8 +4,6 @@ import { ToolIcon } from "./icons";
 import { Tip } from "./Tip";
 import { useToolbar } from "./useToolbar";
 
-const GROUPS = ["lines", "channels", "fib", "free"] as const;
-
 export function DrawingBar({
   tool,
   magnet,
@@ -30,38 +28,36 @@ export function DrawingBar({
     <div
       className="chart-tools"
       role="toolbar"
-      aria-label="Drawing tools"
+      aria-label="Price line tools"
       aria-orientation="vertical"
       ref={bar.ref}
       onKeyDown={bar.onKeyDown}
       onFocus={bar.onFocus}
     >
-      {GROUPS.map((group) => (
-        <div className="chart-tools-group" key={group}>
-          {TOOLS.filter((item) => item.group === group).map((item) => (
-            <Tip
-              key={item.name}
-              label={item.label}
-              about={item.about}
-              combo={item.hotkey}
-              placement="right"
-            >
-              <Button
-                minimal
-                active={tool === item.name}
-                aria-label={item.label}
-                aria-pressed={tool === item.name}
-                icon={<ToolIcon name={item.name} />}
-                onClick={() => onTool(item.name)}
-              />
-            </Tip>
-          ))}
-        </div>
-      ))}
+      <div className="chart-tools-group">
+        {TOOLS.map((item) => (
+          <Tip
+            key={item.name}
+            label={item.label}
+            about={item.about}
+            combo={item.hotkey}
+            placement="right"
+          >
+            <Button
+              minimal
+              active={tool === item.name}
+              aria-label={item.label}
+              aria-pressed={tool === item.name}
+              icon={<ToolIcon name={item.name} />}
+              onClick={() => onTool(item.name)}
+            />
+          </Tip>
+        ))}
+      </div>
       <div className="chart-tools-group">
         <Tip
           label="Magnet"
-          about="Snaps drawing points to the nearest open, high, low or close."
+          about="Snaps horizontal price lines to the nearest bar open, high, low, or close."
           combo="alt+m"
           placement="right"
         >
@@ -75,14 +71,14 @@ export function DrawingBar({
           />
         </Tip>
         <Tip
-          label={hidden ? "Show drawings" : "Hide drawings"}
-          about="Hides every drawing on this chart without deleting them."
+          label={hidden ? "Show price lines" : "Hide price lines"}
+          about="Hides saved horizontal price lines on this chart without deleting them."
           placement="right"
         >
           <Button
             minimal
             active={hidden}
-            aria-label={hidden ? "Show drawings" : "Hide drawings"}
+            aria-label={hidden ? "Show price lines" : "Hide price lines"}
             aria-pressed={hidden}
             icon={hidden ? "eye-off" : "eye-open"}
             disabled={!count}
@@ -90,13 +86,13 @@ export function DrawingBar({
           />
         </Tip>
         <Tip
-          label="Remove drawings"
-          about="Deletes every drawing on this symbol. Right-click one drawing to delete just it."
+          label="Remove price lines"
+          about="Deletes all saved horizontal price lines on this symbol."
           placement="right"
         >
           <Button
             minimal
-            aria-label="Remove drawings"
+            aria-label="Remove price lines"
             icon="trash"
             disabled={!count}
             onClick={onClear}

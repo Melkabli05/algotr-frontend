@@ -13,7 +13,7 @@ import {
   Tag,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ColDef } from "ag-grid-community";
+import type { CellKeyDownEvent, ColDef } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "react-router";
@@ -21,33 +21,39 @@ import { api, detail, fetchClient } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
 import {
   useAccountQuery,
+  useAutomationQuery,
   useDecisionsQuery,
   useMarketClockQuery,
   usePositionsQuery,
 } from "../api/queries";
 import { numClass } from "../components/cells";
-import { Explained, Th } from "../components/Explained";
+import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { aligned, darkGrid, lightGrid } from "../components/Grid";
 import {
   DecisionDrawer,
-  decisionActionMeta,
   EvaluateDecisionDialog,
   type TradeDecision,
 } from "../components/intelligence/DecisionDetail";
 import { Loadable } from "../components/Loadable";
+import { PageHeader } from "../components/PageHeader";
 import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
 import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
+import { SectionCard } from "../components/SectionCard";
+import { StateView } from "../components/StateView";
+import { StatusBadge } from "../components/StatusBadge";
 import { money, quantity, signedMoney, time, tone } from "../format";
 import { matchesPhrase } from "../forms/validation";
-import { page } from "../glossary";
 import { focusSymbol, useCommand } from "../shell/commands";
+import { DENSITY_METRICS, useDensity } from "../shell/density";
 import { EnvChip } from "../shell/EnvChip";
 import { HotkeyTip } from "../shell/HotkeyTip";
 import { useJournalStore } from "../shell/journal";
+import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { quoteStale } from "../stream/fresh";
 import { useStream } from "../stream/store";
 import { notifySuccess } from "../toaster";
@@ -68,9 +74,17 @@ const COLUMNS: ColDef<Detailed>[] = [
   {
     field: "shariah",
     headerName: "Shariah",
-    cellRenderer: (params: { data?: Detailed }) =>
-      params.data?.allowed == null ? "—" : params.data.allowed ? "Compliant" : "Not compliant",
-    cellClass: (params) => (params.data?.allowed === false ? "loss" : ""),
+    minWidth: 130,
+    cellRenderer: (params: { data?: Detailed }) => {
+      if (!params.data) return null;
+      const value =
+        params.data.allowed == null
+          ? "unscreened"
+          : params.data.allowed
+            ? "compliant"
+            : "non_compliant";
+      return <StatusBadge kind="shariah" value={value} compact />;
+    },
     tooltipField: "shariah",
   },
   { field: "days", headerName: "Days held", cellClass: numClass, type: "rightAligned" },
@@ -186,6 +200,7 @@ function BulkClose({ symbols, onDone }: { symbols: string[]; onDone: () => void 
 }
 
 function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () => void }) {
+  const phone = usePhone();
   const [method, setMethod] = usePref<Method>("cost-basis-method", "fifo");
   const openSymbol = useSymbolDrawer();
   const { theses } = useJournalStore();
@@ -193,7 +208,7 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
   const [evalOpen, setEvalOpen] = useState(false);
   const symbol = row?.symbol ?? "";
   const enabled = { enabled: Boolean(row) };
-  const decisions = useDecisionsQuery(50, Boolean(row));
+  const decisions = useDecisionsQuery(100, Boolean(row));
   const matchingDecision = useMemo(() => {
     if (!symbol) return null;
     const clean = symbol.replace("/", "").toUpperCase();
@@ -202,7 +217,6 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
       null
     );
   }, [decisions.data, symbol]);
-  const decisionMeta = matchingDecision ? decisionActionMeta(matchingDecision.action) : null;
   const fills = api.useQuery(
     "get",
     "/ledger/fills",
@@ -249,7 +263,8 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
       className="m3-side-sheet"
       isOpen={Boolean(row)}
       onClose={onClose}
-      size={DrawerSize.LARGE}
+      size={phone ? "100%" : DrawerSize.LARGE}
+      enforceFocus={true}
       title={symbol}
       icon="th-list"
     >
@@ -259,10 +274,8 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
             <div className="panel-head">
               <div className="row">
                 <strong style={{ fontSize: 12.5 }}>Trade governance</strong>
-                {matchingDecision && decisionMeta ? (
-                  <Tag minimal round intent={decisionMeta.intent} icon={decisionMeta.icon}>
-                    {decisionMeta.label}
-                  </Tag>
+                {matchingDecision ? (
+                  <StatusBadge kind="decision" value={matchingDecision.action} compact />
                 ) : (
                   <Tag minimal round>
                     No persisted decision
@@ -280,27 +293,39 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
                     Inspect decision
                   </Button>
                 ) : null}
-                <Button small outlined icon="play" onClick={() => setEvalOpen(true)}>
-                  Evaluate decision
-                </Button>
+                {!phone ? (
+                  <Button small outlined icon="play" onClick={() => setEvalOpen(true)}>
+                    Evaluate decision
+                  </Button>
+                ) : null}
               </div>
             </div>
             {matchingDecision ? (
-              <div className="m3-badge-row num">
-                <span className="muted">{matchingDecision.strategy}</span>
-                <span className="muted">{matchingDecision.as_of}</span>
-                <Tag
-                  minimal
-                  intent={matchingDecision.risk_assessment.approved ? "success" : "danger"}
-                >
-                  Risk {matchingDecision.risk_assessment.approved ? "OK" : "Block"}
-                </Tag>
-                <Tag
-                  minimal
-                  intent={matchingDecision.shariah_assessment.allowed ? "success" : "danger"}
-                >
-                  Shariah {matchingDecision.shariah_assessment.allowed ? "OK" : "Block"}
-                </Tag>
+              <div className="stack-xs">
+                <div className="m3-badge-row num">
+                  <span className="muted">{matchingDecision.strategy}</span>
+                  <span className="muted">{matchingDecision.as_of}</span>
+                  <StatusBadge
+                    kind="risk"
+                    value={matchingDecision.risk_assessment.approved ? "approved" : "critical"}
+                    label={matchingDecision.risk_assessment.approved ? "Risk OK" : "Risk Block"}
+                    compact
+                  />
+                  <StatusBadge
+                    kind="shariah"
+                    value={
+                      matchingDecision.shariah_assessment.allowed ? "compliant" : "non_compliant"
+                    }
+                    label={
+                      matchingDecision.shariah_assessment.allowed ? "Shariah OK" : "Shariah Block"
+                    }
+                    compact
+                  />
+                </div>
+                <span className="muted caption">
+                  Matched by symbol from recent decisions (backend does not link positions to
+                  decision IDs).
+                </span>
               </div>
             ) : null}
           </section>
@@ -355,7 +380,17 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
             />
             <Figure
               label="Shariah"
-              value={screen.data ? (screen.data.allowed ? "Compliant" : "Not compliant") : "—"}
+              value={
+                screen.data ? (
+                  <StatusBadge
+                    kind="shariah"
+                    value={screen.data.allowed ? "compliant" : "non_compliant"}
+                    compact
+                  />
+                ) : (
+                  "—"
+                )
+              }
               note={screen.data?.reason}
             />
           </div>
@@ -516,8 +551,12 @@ const ALIGNED = aligned(COLUMNS);
 
 export function Positions() {
   const dark = useDark();
+  const phone = usePhone();
+  const [density] = useDensity();
+  const metrics = DENSITY_METRICS[density];
   const account = useAccountQuery();
   const positions = usePositionsQuery();
+  const automation = useAutomationQuery();
   const holdings = api.useQuery("get", "/compliance/holdings", undefined, { staleTime: 30_000 });
   const ledger = api.useQuery("get", "/ledger/lots", { params: { query: { method: "fifo" } } });
   const stream = useStream();
@@ -549,73 +588,154 @@ export function Positions() {
     });
   }, [pnlStream.rows, holdings.data, ledger.data]);
   const open = rows.find((row) => row.symbol === chosen) ?? null;
+  const mode = automation.data?.config.mode ?? "off";
+
   return (
     <div className="stack">
-      <div className="view-head">
-        <h1 className="panel-title m-0">
-          <Explained text={page("Positions")}>Positions</Explained>
-        </h1>
-        <BulkClose
-          symbols={selected.length ? selected : chosen ? [chosen] : []}
-          onDone={() => setSelected([])}
-        />
-      </div>
-      <PortfolioPnlChart
-        items={pnlStream.items}
-        summary={pnlStream.summary}
-        intradayPnl={pnlStream.intradayPnl}
-        dark={dark}
-        simulated={pnlStream.simulated}
-        paused={pnlStream.paused}
-        onTogglePause={pnlStream.togglePause}
-        selectedSymbol={chosen}
-        onSelectSymbol={(symbol) => {
-          setChosen(symbol);
-          focusSymbol(symbol);
-        }}
+      <PageHeader
+        title="Positions"
+        glossaryKey="Positions"
+        subtitle="Open holdings, live mark-to-market P&L, Shariah compliance posture, and lot-level cost basis."
+        breadcrumbs={breadcrumbsForPath("/positions")}
+        badges={
+          <>
+            <StatusBadge
+              kind="mode"
+              value={mode}
+              label={mode === "off" ? "Manual" : mode}
+              compact
+            />
+            <StatusBadge
+              kind="connectivity"
+              value={stream.connected ? "connected" : "offline"}
+              label={stream.connected ? "Stream live" : "Stream offline"}
+              compact
+            />
+            <Tag minimal round className="num">
+              {rows.length} held
+            </Tag>
+          </>
+        }
+        actions={
+          !phone ? (
+            <BulkClose
+              symbols={selected.length ? selected : chosen ? [chosen] : []}
+              onDone={() => setSelected([])}
+            />
+          ) : (
+            <StatusBadge kind="mode" value="manual" label="Monitoring only on mobile" compact />
+          )
+        }
       />
-      <div className="panel">
-        <AgGridReact<Detailed>
-          theme={dark ? darkGrid : lightGrid}
-          rowData={rows}
-          columnDefs={ALIGNED}
-          defaultColDef={{
-            sortable: true,
-            resizable: true,
-            minWidth: 70,
-            enableCellChangeFlash: true,
-          }}
-          domLayout="autoHeight"
-          getRowId={(params) => params.data.symbol}
-          rowSelection={{ mode: "multiRow" }}
-          onSelectionChanged={(event) =>
-            setSelected(event.api.getSelectedRows().map((row) => row.symbol))
-          }
-          onRowClicked={(event) => {
-            if (
-              event.data &&
-              !(event.event?.target as HTMLElement | null)?.closest(".ag-selection-checkbox")
-            )
-              setChosen(event.data.symbol);
-            if (event.data) focusSymbol(event.data.symbol);
-          }}
-          overlayNoRowsTemplate="No positions"
-          autoSizeStrategy={{ type: "fitGridWidth" }}
-          getRowClass={(params) => {
-            if (pnlStream.simulated) return undefined;
-            const symbol = params.data?.symbol ?? "";
-            const quote = stream.quotes[symbol] ?? stream.quotes[symbol.replace(/USD$/, "/USD")];
-            return quoteStale(symbol, quote?.time, clock.data?.is_open ?? false, Date.now())
-              ? "stale-row"
-              : undefined;
+
+      {phone ? (
+        <Callout intent="primary" icon="mobile-phone" compact>
+          Mobile view is monitoring-first. Bulk position closing and order entry are restricted to
+          desktop viewports.
+        </Callout>
+      ) : null}
+
+      {positions.isLoading && rows.length === 0 ? (
+        <StateView state="loading" rows={3} title="Loading positions" />
+      ) : positions.isError && rows.length === 0 ? (
+        <StateView
+          state="unavailable"
+          title="Positions unavailable"
+          message="Open positions cannot be loaded while the trading API or broker connection is offline."
+          onRetry={() => positions.refetch()}
+        />
+      ) : (
+        <PortfolioPnlChart
+          items={pnlStream.items}
+          summary={pnlStream.summary}
+          intradayPnl={pnlStream.intradayPnl}
+          dark={dark}
+          paused={pnlStream.paused}
+          onTogglePause={pnlStream.togglePause}
+          selectedSymbol={chosen}
+          onSelectSymbol={(symbol) => {
+            setChosen(symbol);
+            focusSymbol(symbol);
           }}
         />
-        <p className="muted mt-2 m-0">
-          {pnlStream.simulated
-            ? "Showing simulated live stream while the trading API is offline. Click any row or chart bar to inspect position details."
-            : "Faded rows have no quote for 30 seconds (coins) or a minute (stocks while the market is open): their prices are the last received."}
-        </p>
-      </div>
+      )}
+
+      <SectionCard
+        id="positions-table"
+        title="Open positions"
+        subtitle="Select a row (Enter/Space or click) to inspect tax lots, fills, Shariah verdict, and decision context."
+      >
+        {positions.isLoading && rows.length === 0 ? (
+          <StateView state="loading" rows={4} title="Loading holdings table" />
+        ) : positions.isError && rows.length === 0 ? (
+          <StateView
+            state="unavailable"
+            message="Holdings table unavailable while broker connection is offline."
+            onRetry={() => positions.refetch()}
+          />
+        ) : rows.length === 0 ? (
+          <StateView
+            state="empty"
+            icon="th-list"
+            message="No open positions held in this account."
+          />
+        ) : (
+          <>
+            <AgGridReact<Detailed>
+              theme={dark ? darkGrid : lightGrid}
+              rowData={rows}
+              columnDefs={ALIGNED}
+              defaultColDef={{
+                sortable: true,
+                resizable: true,
+                minWidth: 70,
+                enableCellChangeFlash: true,
+              }}
+              rowHeight={metrics.rowHeight}
+              headerHeight={metrics.headerHeight}
+              domLayout="autoHeight"
+              getRowId={(params) => params.data.symbol}
+              rowSelection={phone ? undefined : { mode: "multiRow" }}
+              onSelectionChanged={(event) =>
+                setSelected(event.api.getSelectedRows().map((row) => row.symbol))
+              }
+              onRowClicked={(event) => {
+                if (
+                  event.data &&
+                  !(event.event?.target as HTMLElement | null)?.closest(".ag-selection-checkbox")
+                ) {
+                  setChosen(event.data.symbol);
+                  focusSymbol(event.data.symbol);
+                }
+              }}
+              onCellKeyDown={(event: CellKeyDownEvent<Detailed>) => {
+                const rawEvent = event.event as KeyboardEvent | undefined;
+                if (!rawEvent || !event.data) return;
+                if (rawEvent.key === "Enter" || rawEvent.key === " ") {
+                  rawEvent.preventDefault();
+                  setChosen(event.data.symbol);
+                  focusSymbol(event.data.symbol);
+                }
+              }}
+              overlayNoRowsTemplate="No positions"
+              autoSizeStrategy={{ type: "fitGridWidth" }}
+              getRowClass={(params) => {
+                const symbol = params.data?.symbol ?? "";
+                const quote =
+                  stream.quotes[symbol] ?? stream.quotes[symbol.replace(/USD$/, "/USD")];
+                return quoteStale(symbol, quote?.time, clock.data?.is_open ?? false, Date.now())
+                  ? "stale-row"
+                  : undefined;
+              }}
+            />
+            <p className="muted mt-2 m-0">
+              Faded rows have no quote for 30 seconds (coins) or a minute (stocks while the market
+              is open): their prices are the last received.
+            </p>
+          </>
+        )}
+      </SectionCard>
+
       <Reconciliation />
       <PositionDrawer row={open} onClose={() => setChosen(null)} />
     </div>

@@ -1,16 +1,14 @@
+import { renderHook } from "@testing-library/react";
 import {
   appendIntradayPnlTick,
   appendLiveEquityTick,
   buildEquitySeries,
   buildPositionPnlData,
   computeLiveEquityFromStream,
-  createSimulatedPositions,
-  generateSimulatedEquitySeries,
-  generateSimulatedIntradayPnl,
-  stepSimulatedEquity,
   summarizeEquitySeries,
   summarizePortfolioPnl,
 } from "./portfolioMetrics";
+import { usePortfolioPnlStream } from "./usePortfolioPnlStream";
 
 describe("portfolioMetrics", () => {
   it("builds a deduplicated equity series with rebased benchmark, cumulative PnL, drawdown, and marks", () => {
@@ -47,6 +45,33 @@ describe("portfolioMetrics", () => {
     });
     expect(series[2]?.drawdownPct).toBeCloseTo(-0.1, 6);
     expect(series[2]?.benchmark).toBe(102_000);
+  });
+
+  it("handles empty equity and position inputs cleanly without generating fake points", () => {
+    expect(buildEquitySeries([], [], [], "1M")).toEqual([]);
+    expect(summarizeEquitySeries([])).toEqual({
+      current: 0,
+      start: 0,
+      pnl: 0,
+      pnlPct: 0,
+      maxDrawdownPct: 0,
+      high: 0,
+      low: 0,
+      benchmarkPnlPct: null,
+      alphaPct: null,
+    });
+    expect(summarizePortfolioPnl([], 0)).toEqual({
+      totalValue: 0,
+      totalCost: 0,
+      totalUnrealizedPl: 0,
+      totalReturnPct: 0,
+      investedWeight: 0,
+      winners: 0,
+      losers: 0,
+      flat: 0,
+      best: null,
+      worst: null,
+    });
   });
 
   it("appends live streaming ticks and tracks running peak drawdown and summary metrics", () => {
@@ -114,7 +139,6 @@ describe("portfolioMetrics", () => {
         "BTC/USD": { bid_price: 91_800, ask_price: 92_200 },
       },
     );
-    // SPUS delta: (44 - 42) * 100 = +200; BTC delta: (92000 - 90000) * 0.5 = +1000
     expect(liveEquity).toBe(51_200);
   });
 
@@ -160,31 +184,28 @@ describe("portfolioMetrics", () => {
     expect(summary.losers).toBe(1);
     expect(summary.best?.symbol).toBe("NVDA");
     expect(summary.worst?.symbol).toBe("AMZN");
+
+    const fixedNow = new Date("2026-12-23T15:00:00Z").getTime();
+    const ticks = appendIntradayPnlTick([], 300, 4000, fixedNow, 20);
+    expect(ticks).toHaveLength(1);
+    expect(ticks[0]?.pnl).toBe(300);
+    expect(ticks[0]?.pnlPct).toBeCloseTo(0.075, 5);
   });
 
-  it("generates deterministic simulated equity, intraday PnL, and position ticks", () => {
-    const fixedNow = new Date("2026-12-23T15:00:00Z").getTime();
-    const seriesA = generateSimulatedEquitySeries("1M", fixedNow);
-    const seriesB = generateSimulatedEquitySeries("1M", fixedNow);
-    expect(seriesA).toEqual(seriesB);
-    expect(seriesA.length).toBeGreaterThan(20);
+  it("never generates simulated positions or intraday ticks when API positions are empty", () => {
+    const { result } = renderHook(() =>
+      usePortfolioPnlStream({
+        apiPositions: undefined,
+        apiEquity: undefined,
+        quotes: {},
+        loading: false,
+      }),
+    );
 
-    const scaled = generateSimulatedEquitySeries("1M", fixedNow, 151_883.02);
-    expect(scaled[scaled.length - 1]?.equity).toBe(151_883.02);
-
-    const stepped = stepSimulatedEquity(120_000, 118_000, 3);
-    expect(stepped.equity).toBeGreaterThan(0);
-    expect(stepped.benchmark).toBeGreaterThan(0);
-
-    const simPositions0 = createSimulatedPositions(0);
-    const simPositions1 = createSimulatedPositions(1);
-    expect(simPositions0).toHaveLength(8);
-    expect(simPositions1[0]?.current_price).not.toBe(simPositions0[0]?.current_price);
-
-    const intraday = generateSimulatedIntradayPnl(4200, 110_000, fixedNow, 20);
-    expect(intraday).toHaveLength(20);
-    const withTick = appendIntradayPnlTick(intraday, 4350, 110_000, fixedNow + 2000, 20);
-    expect(withTick).toHaveLength(20);
-    expect(withTick[withTick.length - 1]?.pnl).toBe(4350);
+    expect(result.current.simulated).toBe(false);
+    expect(result.current.rows).toEqual([]);
+    expect(result.current.items).toEqual([]);
+    expect(result.current.intradayPnl).toEqual([]);
+    expect(result.current.effectiveEquity).toBe(0);
   });
 });

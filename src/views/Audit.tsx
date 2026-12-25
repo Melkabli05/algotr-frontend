@@ -1,31 +1,24 @@
-import {
-  Button,
-  Callout,
-  HTMLSelect,
-  HTMLTable,
-  InputGroup,
-  Tab,
-  Tabs,
-  Tag,
-} from "@blueprintjs/core";
+import { Button, Callout, HTMLSelect, InputGroup, Tab, Tabs, Tag } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import { useDecisionsQuery } from "../api/queries";
 import type { components } from "../api/schema";
-import { Explained, Th } from "../components/Explained";
 import { Grid } from "../components/Grid";
 import {
   DecisionDrawer,
-  decisionActionMeta,
+  decisionLifecycleState,
   type TradeDecision,
 } from "../components/intelligence/DecisionDetail";
 import { Loadable } from "../components/Loadable";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
 import { download } from "../csv";
 import { percent, time } from "../format";
-import { page } from "../glossary";
 import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 type Entry = components["schemas"]["Entry"];
@@ -42,6 +35,76 @@ const COLUMNS: ColDef<Entry>[] = [
     flex: 4,
     valueFormatter: (p) => summary(p.value),
     cellClass: "num muted",
+  },
+];
+
+const DECISION_COLUMNS: ColDef<TradeDecision>[] = [
+  { field: "as_of", headerName: "As of", width: 110, cellClass: "num" },
+  { field: "instrument", headerName: "Instrument", width: 110, filter: true },
+  { field: "strategy", headerName: "Strategy", flex: 1.2, filter: true },
+  {
+    field: "action",
+    headerName: "Lifecycle",
+    width: 150,
+    cellRenderer: (p: { data?: TradeDecision }) =>
+      p.data ? (
+        <StatusBadge kind="decision" value={decisionLifecycleState(p.data)} compact />
+      ) : null,
+  },
+  {
+    field: "proposed_weight",
+    headerName: "Weight",
+    width: 90,
+    type: "rightAligned",
+    valueFormatter: (p) => percent(p.value, 1),
+    cellClass: "num",
+  },
+  {
+    field: "confidence",
+    headerName: "Conf.",
+    width: 85,
+    type: "rightAligned",
+    valueFormatter: (p) => percent(p.value, 0),
+    cellClass: "num",
+  },
+  {
+    field: "uncertainty",
+    headerName: "Uncert.",
+    width: 85,
+    type: "rightAligned",
+    valueFormatter: (p) => percent(p.value, 0),
+    cellClass: "num",
+  },
+  {
+    headerName: "Risk gate",
+    width: 120,
+    valueGetter: (p) => (p.data?.risk_assessment.approved ? "approved" : "critical"),
+    cellRenderer: (p: { data?: TradeDecision }) =>
+      p.data ? (
+        <StatusBadge
+          kind="risk"
+          value={p.data.risk_assessment.approved ? "approved" : "critical"}
+          label={p.data.risk_assessment.approved ? "Approved" : "Blocked"}
+          compact
+        />
+      ) : null,
+  },
+  {
+    headerName: "Shariah gate",
+    width: 135,
+    valueGetter: (p) => (p.data?.shariah_assessment.allowed ? "compliant" : "non_compliant"),
+    cellRenderer: (p: { data?: TradeDecision }) =>
+      p.data ? (
+        <StatusBadge
+          kind="shariah"
+          value={
+            p.data.shariah_assessment.status ||
+            (p.data.shariah_assessment.allowed ? "compliant" : "non_compliant")
+          }
+          label={p.data.shariah_assessment.allowed ? "Allowed" : "Blocked"}
+          compact
+        />
+      ) : null,
   },
 ];
 
@@ -82,53 +145,58 @@ export function Audit() {
             : `Hash chain broken at #${check.broken_at}.`}
         </Callout>
       ) : null}
-      <section className="panel stack">
-        <div className="row">
-          <h2 className="panel-title grow">Entries</h2>
-          <InputGroup
-            leftIcon="search"
-            placeholder="Filter payload or kind…"
-            aria-label="Filter audit entries"
-            value={search}
-            onValueChange={setSearch}
-            className="field-md"
-            rightElement={
-              search ? (
-                <Button
-                  minimal
-                  small
-                  icon="cross"
-                  aria-label="Clear search"
-                  onClick={() => setSearch("")}
-                />
-              ) : undefined
-            }
-          />
-          <HTMLSelect
-            aria-label="Kind"
-            value={kind}
-            options={[{ value: "all", label: "All kinds" }, ...kinds]}
-            onChange={(event) => setKind(event.currentTarget.value)}
-          />
-          <Button
-            icon="download"
-            disabled={!rows.length}
-            onClick={() =>
-              download(
-                "audit.csv",
-                rows.map((entry) => ({
-                  seq: entry.seq,
-                  time: entry.time,
-                  kind: entry.kind,
-                  payload: JSON.stringify(entry.payload),
-                  hash: entry.hash,
-                })),
-              )
-            }
-          >
-            Export CSV
-          </Button>
-        </div>
+      <SectionCard
+        id="audit-entries"
+        title="Entries"
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        actions={
+          <div className="inline-actions">
+            <InputGroup
+              leftIcon="search"
+              placeholder="Filter payload or kind…"
+              aria-label="Filter audit entries"
+              value={search}
+              onValueChange={setSearch}
+              className="field-md"
+              rightElement={
+                search ? (
+                  <Button
+                    minimal
+                    small
+                    icon="cross"
+                    aria-label="Clear search"
+                    onClick={() => setSearch("")}
+                  />
+                ) : undefined
+              }
+            />
+            <HTMLSelect
+              aria-label="Kind"
+              value={kind}
+              options={[{ value: "all", label: "All kinds" }, ...kinds]}
+              onChange={(event) => setKind(event.currentTarget.value)}
+            />
+            <Button
+              icon="download"
+              disabled={!rows.length}
+              onClick={() =>
+                download(
+                  "audit.csv",
+                  rows.map((entry) => ({
+                    seq: entry.seq,
+                    time: entry.time,
+                    kind: entry.kind,
+                    payload: JSON.stringify(entry.payload),
+                    hash: entry.hash,
+                  })),
+                )
+              }
+            >
+              Export CSV
+            </Button>
+          </div>
+        }
+      >
         <Loadable
           query={trail}
           isEmpty={rows.length === 0}
@@ -143,9 +211,10 @@ export function Audit() {
             height={460}
             empty="No entries"
             dark={dark}
+            ariaLabel="Hash-chained audit entries"
           />
         </Loadable>
-      </section>
+      </SectionCard>
       {chosen ? (
         <section className="panel stack">
           <div className="row">
@@ -181,7 +250,12 @@ export function Audit() {
   );
 
   const decisionsPanel = (
-    <section className="panel stack-sm">
+    <SectionCard
+      id="audit-decisions"
+      title="Decision records"
+      subtitle="Select any decision row (click or Enter/Space) to open the Decision Intelligence inspector."
+      badge={<StatusBadge kind="dataNature" value="historical" compact />}
+    >
       <Loadable
         query={decisions}
         rows={5}
@@ -189,62 +263,45 @@ export function Audit() {
         empty="No persisted trade decisions yet."
         emptyIcon="shield"
       >
-        <HTMLTable compact striped interactive className="table-full num">
-          <thead>
-            <tr>
-              <Th>As of</Th>
-              <Th>Instrument</Th>
-              <Th>Strategy</Th>
-              <Th>Action</Th>
-              <Th className="right">Weight</Th>
-              <Th className="right">Conf.</Th>
-              <Th className="right">Uncert.</Th>
-              <Th>Governance</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {decisionRows.map((d) => {
-              const meta = decisionActionMeta(d.action);
-              return (
-                <tr key={d.id} onClick={() => setSelectedDecision(d)} style={{ cursor: "pointer" }}>
-                  <td>{d.as_of}</td>
-                  <td>
-                    <strong>{d.instrument}</strong>
-                  </td>
-                  <td>{d.strategy}</td>
-                  <td>
-                    <Tag minimal round intent={meta.intent} icon={meta.icon}>
-                      {meta.label}
-                    </Tag>
-                  </td>
-                  <td className="right">{percent(d.proposed_weight, 1)}</td>
-                  <td className="right">{percent(d.confidence, 0)}</td>
-                  <td className="right">{percent(d.uncertainty, 0)}</td>
-                  <td>
-                    <div className="m3-badge-row">
-                      <Tag minimal intent={d.risk_assessment.approved ? "success" : "danger"}>
-                        Risk {d.risk_assessment.approved ? "OK" : "Block"}
-                      </Tag>
-                      <Tag minimal intent={d.shariah_assessment.allowed ? "success" : "danger"}>
-                        Shariah {d.shariah_assessment.allowed ? "OK" : "Block"}
-                      </Tag>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </HTMLTable>
+        <Grid
+          rows={decisionRows}
+          columns={DECISION_COLUMNS}
+          rowId={(d) => d.id}
+          onRow={setSelectedDecision}
+          height={480}
+          dark={dark}
+          ariaLabel="Persisted decision records"
+        />
       </Loadable>
       <DecisionDrawer decision={selectedDecision} onClose={() => setSelectedDecision(null)} />
-    </section>
+    </SectionCard>
   );
 
   return (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("Audit log")}>Audit log</Explained>
-      </h1>
+      <PageHeader
+        title="Audit log"
+        glossaryKey="Audit log"
+        subtitle="Tamper-evident hash-chained operational events and persisted TradeDecision audit trail."
+        breadcrumbs={breadcrumbsForPath("/audit")}
+        badges={
+          check ? (
+            <StatusBadge
+              kind="risk"
+              value={check.valid ? "normal" : "critical"}
+              label={check.valid ? "Chain intact" : `Broken at #${check.broken_at}`}
+              compact
+            />
+          ) : (
+            <StatusBadge
+              kind="connectivity"
+              value={trail.isError ? "offline" : "unavailable"}
+              label={trail.isError ? "Offline" : "Verifying"}
+              compact
+            />
+          )
+        }
+      />
       <Tabs
         id="audit-tabs"
         selectedTabId={tab}

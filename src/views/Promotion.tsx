@@ -1,8 +1,15 @@
-import { Callout, HTMLTable, ProgressBar, Tag } from "@blueprintjs/core";
+import { Callout, ProgressBar } from "@blueprintjs/core";
+import type { ColDef } from "ag-grid-community";
+import { useMemo } from "react";
 import { api } from "../api/client";
+import { useSystematicOverviewQuery } from "../api/queries";
 import { Chart } from "../components/Chart";
-import { PanelTitle, Th } from "../components/Explained";
+import { ChartCard } from "../components/ChartCard";
+import { numClass } from "../components/cells";
+import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
 import { signedPercent } from "../format";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
@@ -26,144 +33,230 @@ export function stage(active: boolean, streak: number, mode: string): string {
   return "Research";
 }
 
+interface PromotionRow {
+  name: string;
+  active: boolean;
+  streak: number;
+  stageLabel: string;
+  checks: { name: string; passed: boolean }[];
+  daysInStage: number;
+  nextStep: string;
+}
+
+interface ExecutionSummaryRow {
+  asset: string;
+  orders: number;
+  cost_bps: number | null | undefined;
+  assumed_bps: number;
+  shortfall_bps: number | null | undefined;
+}
+
 export function Promotion() {
-  const overview = api.useQuery("get", "/systematic/overview", undefined, { staleTime: 60_000 });
+  const dark = useDark();
+  const overview = useSystematicOverviewQuery();
   const execution = api.useQuery("get", "/systematic/execution", undefined, { staleTime: 300_000 });
   const mode = overview.data?.status.config.mode ?? "off";
-  const rows = [
-    ...(overview.data?.strategies ?? []).map((item) => ({
-      name: item.spec.title,
-      active: item.active,
-      streak: item.streak,
-      checks: item.research?.checks ?? [],
-    })),
-    ...(overview.data
-      ? [
-          {
-            name: "Agent ensemble",
-            active: overview.data.ensemble_active,
-            streak: overview.data.ensemble_streak,
-            checks: [],
-          },
-        ]
-      : []),
-  ];
+
+  const rows: PromotionRow[] = useMemo(
+    () => [
+      ...(overview.data?.strategies ?? []).map((item) => {
+        const passing = Math.max(item.streak, 0);
+        const failing = Math.max(-item.streak, 0);
+        return {
+          name: item.spec.title,
+          active: item.active,
+          streak: item.streak,
+          stageLabel: stage(item.active, item.streak, mode),
+          checks: item.research?.checks ?? [],
+          daysInStage: Math.abs(item.streak),
+          nextStep: item.active
+            ? failing
+              ? `stops after ${DAYS - failing} more failing days`
+              : "holds while the gates pass"
+            : passing
+              ? `trades on ${nextPromotion(DAYS - passing)} if it keeps passing`
+              : "needs every gate to pass",
+        };
+      }),
+      ...(overview.data
+        ? [
+            {
+              name: "Agent ensemble",
+              active: overview.data.ensemble_active,
+              streak: overview.data.ensemble_streak,
+              stageLabel: stage(overview.data.ensemble_active, overview.data.ensemble_streak, mode),
+              checks: [],
+              daysInStage: Math.abs(overview.data.ensemble_streak),
+              nextStep: overview.data.ensemble_active
+                ? Math.max(-overview.data.ensemble_streak, 0)
+                  ? `stops after ${DAYS - Math.max(-overview.data.ensemble_streak, 0)} more failing days`
+                  : "holds while the gates pass"
+                : Math.max(overview.data.ensemble_streak, 0)
+                  ? `trades on ${nextPromotion(DAYS - Math.max(overview.data.ensemble_streak, 0))} if it keeps passing`
+                  : "needs every gate to pass",
+            },
+          ]
+        : []),
+    ],
+    [overview.data, mode],
+  );
+
+  const promotionCols = useMemo<ColDef<PromotionRow>[]>(
+    () => [
+      { field: "name", headerName: "Strategy", minWidth: 180 },
+      {
+        field: "stageLabel",
+        headerName: "Stage",
+        minWidth: 150,
+        cellRenderer: (p: { data?: PromotionRow }) => {
+          if (!p.data) return null;
+          const kind = p.data.active ? "mode" : "risk";
+          const val = p.data.active
+            ? mode === "paper"
+              ? "paper"
+              : mode === "dry-run"
+                ? "dry_run"
+                : "manual"
+            : p.data.streak > 0
+              ? "elevated"
+              : "normal";
+          return <StatusBadge kind={kind} value={val} label={p.data.stageLabel} compact />;
+        },
+      },
+      {
+        headerName: "Gates",
+        minWidth: 140,
+        valueGetter: (p) =>
+          p.data?.checks.length
+            ? `${p.data.checks.filter((c) => c.passed).length}/${p.data.checks.length}`
+            : "see Research",
+        cellRenderer: (p: { data?: PromotionRow }) => {
+          const row = p.data;
+          if (!row) return null;
+          if (!row.checks.length) return <span className="muted">see Research</span>;
+          const passed = row.checks.filter((c) => c.passed).length;
+          return (
+            <span
+              className="gate-row"
+              title={row.checks
+                .map((check) => `${check.passed ? "pass" : "fail"}: ${check.name}`)
+                .join("\n")}
+            >
+              {row.checks.map((check) => (
+                <span
+                  key={check.name}
+                  className={`gate ${check.passed ? "gate-pass" : "gate-fail"}`}
+                />
+              ))}
+              <span className="num muted">
+                {" "}
+                {passed}/{row.checks.length}
+              </span>
+            </span>
+          );
+        },
+      },
+      {
+        headerName: "Days in a row",
+        minWidth: 130,
+        sortable: false,
+        cellRenderer: (p: { data?: PromotionRow }) => {
+          const row = p.data;
+          if (!row) return null;
+          const passing = Math.max(row.streak, 0);
+          const failing = Math.max(-row.streak, 0);
+          return (
+            <div style={{ display: "flex", alignItems: "center", height: "100%" }}>
+              <ProgressBar
+                animate={false}
+                stripes={false}
+                intent={row.active ? (failing ? "danger" : "success") : "warning"}
+                value={row.active ? 1 - failing / DAYS : passing / DAYS}
+              />
+            </div>
+          );
+        },
+      },
+      {
+        field: "daysInStage",
+        headerName: "Days in stage",
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      { field: "nextStep", headerName: "Next step", flex: 1.5, cellClass: "muted" },
+    ],
+    [mode],
+  );
+
+  const executionCols = useMemo<ColDef<ExecutionSummaryRow>[]>(
+    () => [
+      { field: "asset", headerName: "Asset", minWidth: 110 },
+      { field: "orders", headerName: "Orders", cellClass: numClass, type: "rightAligned" },
+      {
+        field: "cost_bps",
+        headerName: "Paid, bps",
+        valueFormatter: (p) => (p.value == null ? "—" : Number(p.value).toFixed(1)),
+        cellClass: (p) =>
+          p.data && p.value != null && Number(p.value) > p.data.assumed_bps ? "num loss" : "num",
+        type: "rightAligned",
+      },
+      {
+        field: "assumed_bps",
+        headerName: "Backtest assumes, bps",
+        valueFormatter: (p) => Number(p.value).toFixed(1),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "shortfall_bps",
+        headerName: "Shortfall, bps",
+        valueFormatter: (p) => (p.value == null ? "—" : Number(p.value).toFixed(1)),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+    ],
+    [],
+  );
+
   return (
-    <section className="panel stack">
-      <PanelTitle>Promotion readiness</PanelTitle>
-      <Loadable query={overview}>
-        <HTMLTable compact striped className="table-full">
-          <thead>
-            <tr>
-              <Th>Strategy</Th>
-              <Th>Stage</Th>
-              <Th>Gates</Th>
-              <Th className="col-days">Days in a row</Th>
-              <Th>Days in stage</Th>
-              <Th>Next step</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const passing = Math.max(row.streak, 0);
-              const failing = Math.max(-row.streak, 0);
-              const passed = row.checks.filter((check) => check.passed).length;
-              return (
-                <tr key={row.name}>
-                  <td>{row.name}</td>
-                  <td>
-                    <Tag
-                      minimal
-                      intent={row.active ? "success" : row.streak > 0 ? "warning" : "none"}
-                    >
-                      {stage(row.active, row.streak, mode)}
-                    </Tag>
-                  </td>
-                  <td>
-                    {row.checks.length ? (
-                      <span
-                        className="gate-row"
-                        title={row.checks
-                          .map((check) => `${check.passed ? "pass" : "fail"}: ${check.name}`)
-                          .join("\n")}
-                      >
-                        {row.checks.map((check) => (
-                          <span
-                            key={check.name}
-                            className={`gate ${check.passed ? "gate-pass" : "gate-fail"}`}
-                          />
-                        ))}
-                        <span className="num muted">
-                          {" "}
-                          {passed}/{row.checks.length}
-                        </span>
-                      </span>
-                    ) : (
-                      "see Research"
-                    )}
-                  </td>
-                  <td>
-                    <ProgressBar
-                      animate={false}
-                      stripes={false}
-                      intent={row.active ? (failing ? "danger" : "success") : "warning"}
-                      value={row.active ? 1 - failing / DAYS : passing / DAYS}
-                    />
-                  </td>
-                  <td className="num">{Math.abs(row.streak)}</td>
-                  <td className="muted">
-                    {row.active
-                      ? failing
-                        ? `stops after ${DAYS - failing} more failing days`
-                        : "holds while the gates pass"
-                      : passing
-                        ? `trades on ${nextPromotion(DAYS - passing)} if it keeps passing`
-                        : "needs every gate to pass"}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </HTMLTable>
-      </Loadable>
-      <h3 className="panel-title">Paper fills against the backtest's cost</h3>
+    <SectionCard
+      title="Promotion readiness"
+      badge={<StatusBadge kind="dataNature" value="historical" compact />}
+    >
       <Loadable
-        query={execution}
-        isEmpty={(execution.data?.summaries ?? []).length === 0}
-        empty="No settled autopilot fills yet"
+        query={overview}
+        isEmpty={rows.length === 0}
+        empty="No promotion state recorded yet"
       >
-        <HTMLTable compact className="num table-full">
-          <thead>
-            <tr>
-              <Th>Asset</Th>
-              <Th className="right">Orders</Th>
-              <Th className="right">Paid, bps</Th>
-              <Th className="right">Backtest assumes, bps</Th>
-              <Th className="right">Shortfall, bps</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {(execution.data?.summaries ?? []).map((row) => (
-              <tr key={row.asset}>
-                <td>{row.asset}</td>
-                <td className="right">{row.orders}</td>
-                <td
-                  className={`right ${row.cost_bps != null && row.cost_bps > row.assumed_bps ? "loss" : ""}`}
-                >
-                  {row.cost_bps?.toFixed(1) ?? "—"}
-                </td>
-                <td className="right">{row.assumed_bps.toFixed(1)}</td>
-                <td className="right">{row.shortfall_bps?.toFixed(1) ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </HTMLTable>
-        <p className="muted">
-          Paid above what the backtest assumes means paper results will trail it. The fills shown
-          are this account's, paper or live.
-        </p>
+        <Grid
+          rows={rows}
+          columns={promotionCols}
+          rowId={(row) => row.name}
+          dark={dark}
+          ariaLabel="Promotion readiness"
+        />
       </Loadable>
-    </section>
+      <div className="stack-xs">
+        <h3 className="panel-title m-0">Paper fills against the backtest's cost</h3>
+        <Loadable
+          query={execution}
+          isEmpty={(execution.data?.summaries ?? []).length === 0}
+          empty="No settled autopilot fills yet"
+        >
+          <Grid
+            rows={execution.data?.summaries ?? []}
+            columns={executionCols}
+            rowId={(row) => row.asset}
+            dark={dark}
+            ariaLabel="Paper fills against backtest cost"
+          />
+          <p className="muted caption m-0">
+            Paid above what the backtest assumes means paper results will trail it. The fills shown
+            are this account's, paper or live.
+          </p>
+        </Loadable>
+      </div>
+    </SectionCard>
   );
 }
 
@@ -175,12 +268,16 @@ export function Tracking({ name }: { name: string }) {
   });
   const points = found.data?.points ?? [];
   const gap = found.data?.gap;
+  const lastDay = points.at(-1)?.day;
+
   return (
-    <section className="panel">
-      <h2 className="panel-title">
-        Paper against the backtest
-        {found.data?.gap != null ? `, gap ${signedPercent(found.data.gap)}` : ""}
-      </h2>
+    <ChartCard
+      title={`Paper against the backtest${found.data?.gap != null ? `, gap ${signedPercent(found.data.gap)}` : ""}`}
+      subtitle="Realized paper equity curve compared against the backtest model over matching trading sessions"
+      dataNature="historical"
+      asOf={lastDay}
+      footer={found.data?.note ? <span className="muted caption">{found.data.note}</span> : null}
+    >
       <Loadable query={found} isEmpty={points.length === 0} empty={found.data?.note}>
         {gap != null && Math.abs(gap) > 0.1 ? (
           <Callout intent="warning" compact>
@@ -197,7 +294,7 @@ export function Tracking({ name }: { name: string }) {
             grid: { top: 28 },
             xAxis: { type: "time" },
             yAxis: [
-              { type: "value", scale: true },
+              { type: "value", scale: true, name: "Value ($)" },
               {
                 type: "value",
                 show: false,
@@ -245,8 +342,7 @@ export function Tracking({ name }: { name: string }) {
             ],
           }}
         />
-        <p className="muted">{found.data?.note}</p>
       </Loadable>
-    </section>
+    </ChartCard>
   );
 }

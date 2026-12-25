@@ -21,21 +21,31 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateSettings } from "../api/invalidation";
+import { useAutomationQuery } from "../api/queries";
 import type { components } from "../api/schema";
-import { Explained, PanelTitle, Th } from "../components/Explained";
+import { PanelTitle, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
+import { PageHeader } from "../components/PageHeader";
+import { StatusBadge } from "../components/StatusBadge";
 import { money, saveZone, time, ZONES, type Zone } from "../format";
 import { normalizeSymbol, validateRangeNumber, validateWebhookUrl } from "../forms/validation";
-import { page } from "../glossary";
-import { type Density, useDensity } from "../shell/density";
+import { type Density, PRIMARY_DENSITIES, useDensity } from "../shell/density";
 import {
   exportJournalMarkdown,
   importJournalBackup,
   serializeJournalBackup,
   useJournalStore,
 } from "../shell/journal";
-import { usePref, useTimezone } from "../shell/prefs";
+import { usePhone } from "../shell/mobile";
+import {
+  prefersOsReducedMotion,
+  useEffectiveReducedMotion,
+  usePref,
+  useReducedMotion,
+  useTimezone,
+} from "../shell/prefs";
 import { type Theme, useThemeControl } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 import { notifyInfo, notifySuccess, scheduleUndoable } from "../toaster";
 
@@ -191,10 +201,12 @@ function Confirm({
 function NumberFields<T extends object>({
   fields,
   draft,
+  disabled = false,
   onChange,
 }: {
   fields: Field<T>[];
   draft: T;
+  disabled?: boolean;
   onChange: (next: T) => void;
 }) {
   return (
@@ -221,6 +233,7 @@ function NumberFields<T extends object>({
               id={field.key}
               small
               fill
+              disabled={disabled}
               min={field.min}
               max={field.max}
               minorStepSize={0.01}
@@ -246,6 +259,7 @@ function NumberFields<T extends object>({
 }
 
 function RiskLimits() {
+  const phone = usePhone();
   const client = useQueryClient();
   const limits = api.useQuery("get", "/settings/limits");
   const [draft, setDraft] = useState<Limits>();
@@ -269,12 +283,12 @@ function RiskLimits() {
   });
   const found = limits.data && draft ? changes(LIMITS, limits.data, draft) : [];
   const invalid = hasFieldErrors(LIMITS, draft);
-  useUnsavedWarning(found.length > 0);
+  useUnsavedWarning(!phone && found.length > 0);
   return (
     <section className="panel stack">
       <div className="panel-head">
         <h2 className="panel-title">Risk limits</h2>
-        {limits.data && draft ? (
+        {limits.data && draft && !phone ? (
           <div className="inline-actions">
             <Button small outlined onClick={() => setConfirmReset(true)}>
               Defaults
@@ -290,12 +304,17 @@ function RiskLimits() {
           </div>
         ) : null}
       </div>
+      {phone ? (
+        <Callout intent="warning" compact icon="mobile-phone">
+          Desktop required to edit or reset risk limits. Current thresholds are read-only on mobile.
+        </Callout>
+      ) : null}
       <Loadable query={limits} rows={4}>
         {draft ? (
           <>
-            <NumberFields fields={LIMITS} draft={draft} onChange={setDraft} />
+            <NumberFields fields={LIMITS} draft={draft} disabled={phone} onChange={setDraft} />
             <p className="muted m-0">Every manual and autopilot buy is checked against these.</p>
-            {confirming ? (
+            {confirming && !phone ? (
               <Confirm
                 title="Change risk limits"
                 found={found}
@@ -306,7 +325,7 @@ function RiskLimits() {
               />
             ) : null}
             <Dialog
-              isOpen={confirmReset}
+              isOpen={confirmReset && !phone}
               onClose={() => setConfirmReset(false)}
               title="Restore default risk limits"
             >
@@ -355,8 +374,9 @@ const FLAGS: { key: "automatic" | "crypto"; label: string }[] = [
 ];
 
 function Autopilot() {
+  const phone = usePhone();
   const client = useQueryClient();
-  const automation = api.useQuery("get", "/systematic/automation");
+  const automation = useAutomationQuery();
   const [draft, setDraft] = useState<Config>();
   const [confirming, setConfirming] = useState(false);
   useEffect(() => setDraft(automation.data?.config), [automation.data]);
@@ -389,8 +409,8 @@ function Autopilot() {
             : []),
           ...FLAGS.filter((flag) => saved[flag.key] !== draft[flag.key]).map((flag) => ({
             label: flag.label,
-            before: saved[flag.key] ? "Yes" : "No",
-            after: draft[flag.key] ? "Yes" : "No",
+            before: saved[flag.key] ? "Enabled" : "Disabled",
+            after: draft[flag.key] ? "Enabled" : "Disabled",
           })),
         ]
       : [];
@@ -403,12 +423,12 @@ function Autopilot() {
   const sleeveSharePct = shown("percent", sleeve.share ?? 0);
   const sleeveError = validateRangeNumber(sleeveSharePct, 0, 25, "%");
   const invalid = hasFieldErrors(AUTOPILOT, draft) || sleeveError !== null;
-  useUnsavedWarning(found.length > 0);
+  useUnsavedWarning(!phone && found.length > 0);
   return (
     <section className="panel stack">
       <div className="panel-head">
         <h2 className="panel-title">Autopilot</h2>
-        {saved && draft ? (
+        {saved && draft && !phone ? (
           <Button
             small
             intent="primary"
@@ -419,6 +439,11 @@ function Autopilot() {
           </Button>
         ) : null}
       </div>
+      {phone ? (
+        <Callout intent="warning" compact icon="mobile-phone">
+          Desktop required to change autopilot mode, engine, or allocation settings.
+        </Callout>
+      ) : null}
       <Loadable query={automation} rows={4}>
         {saved && draft ? (
           <>
@@ -427,6 +452,7 @@ function Autopilot() {
                 <HTMLSelect
                   id="mode"
                   fill
+                  disabled={phone}
                   value={draft.mode ?? "off"}
                   options={MODES}
                   onChange={(event) =>
@@ -438,6 +464,7 @@ function Autopilot() {
                 <HTMLSelect
                   id="engine"
                   fill
+                  disabled={phone}
                   value={draft.engine ?? "nautilus"}
                   options={[
                     { value: "nautilus", label: "Nautilus" },
@@ -449,10 +476,11 @@ function Autopilot() {
                 />
               </FormGroup>
             </div>
-            <NumberFields fields={AUTOPILOT} draft={draft} onChange={setDraft} />
+            <NumberFields fields={AUTOPILOT} draft={draft} disabled={phone} onChange={setDraft} />
             {FLAGS.map((flag) => (
               <Switch
                 key={flag.key}
+                disabled={phone}
                 label={flag.label}
                 checked={Boolean(draft[flag.key])}
                 onChange={() => setDraft({ ...draft, [flag.key]: !draft[flag.key] })}
@@ -463,6 +491,7 @@ function Autopilot() {
                 <HTMLSelect
                   id="sleeve"
                   fill
+                  disabled={phone}
                   value={sleeve.mode ?? "off"}
                   options={[
                     { value: "off", label: "Off" },
@@ -488,6 +517,7 @@ function Autopilot() {
                   id="share"
                   small
                   fill
+                  disabled={phone}
                   min={0}
                   max={25}
                   intent={sleeveError ? "danger" : "none"}
@@ -505,7 +535,7 @@ function Autopilot() {
             <p className="muted m-0">
               Live trading requires server-side live mode to be enabled by an administrator.
             </p>
-            {confirming ? (
+            {confirming && !phone ? (
               <Confirm
                 title="Change the autopilot"
                 found={found}
@@ -540,6 +570,7 @@ const TIER_INTENT: Record<string, "danger" | "warning" | "none"> = {
 };
 
 function PriceAlerts() {
+  const phone = usePhone();
   const client = useQueryClient();
   const settings = api.useQuery("get", "/alerts/settings");
   const symbolsQuery = api.useQuery("get", "/stream/symbols", undefined, { staleTime: 300_000 });
@@ -582,81 +613,91 @@ function PriceAlerts() {
   return (
     <section className="panel stack">
       <PanelTitle>Price alerts</PanelTitle>
-      <div className="m3-quick-grid">
-        <div className="m3-quick-field">
-          <label htmlFor="alert-symbol" className="m3-sublabel">
-            Symbol
-          </label>
-          <InputGroup
-            id="alert-symbol"
-            placeholder="e.g. BTC/USD"
-            value={symbol}
-            onValueChange={setSymbol}
-            onBlur={() => setSymbol((prev) => normalizeSymbol(prev))}
-            inputRef={(el) => {
-              if (el) el.setAttribute("list", "price-alert-symbols");
-            }}
-          />
-          <datalist id="price-alert-symbols">
-            {knownSymbols.map((item) => (
-              <option key={item} value={item} />
-            ))}
-          </datalist>
-        </div>
-        <div className="m3-quick-field m3-quick-side">
-          <label htmlFor="alert-direction" className="m3-sublabel">
-            Condition
-          </label>
-          <HTMLSelect
-            id="alert-direction"
-            fill
-            value={above ? "above" : "below"}
-            options={[
-              { value: "above", label: "Rises to" },
-              { value: "below", label: "Falls to" },
-            ]}
-            onChange={(event) => setAbove(event.currentTarget.value === "above")}
-          />
-        </div>
-        <div className="m3-quick-field">
-          <label htmlFor="alert-price" className="m3-sublabel">
-            Target price
-          </label>
-          <NumericInput
-            id="alert-price"
-            fill
-            placeholder={currentMid ? `Mid ${money(currentMid)}` : "Target price"}
-            min={0}
-            value={price ?? ""}
-            onValueChange={(value) => setPrice(Number.isFinite(value) && value > 0 ? value : null)}
-          />
-        </div>
-        <div className="m3-quick-submit">
-          <Button
-            intent="primary"
-            disabled={!price || !cleanSymbol}
-            loading={add.isPending}
-            onClick={() => price && add.mutate({ body: { symbol: cleanSymbol, above, price } })}
-          >
-            Add
-          </Button>
-        </div>
-      </div>
-      {currentMid ? (
-        <div className="inline-actions">
-          <span className="muted">
-            Current mid for {cleanSymbol}: {money(currentMid)}
-          </span>
-          <Button small minimal intent="primary" onClick={() => setPrice(currentMid)}>
-            Use mid
-          </Button>
-        </div>
-      ) : null}
-      {add.error ? (
-        <Callout intent="danger" compact>
-          {detail(add.error)}
+      {phone ? (
+        <Callout intent="warning" compact icon="mobile-phone">
+          Desktop required to add or remove server-side price alerts.
         </Callout>
-      ) : null}
+      ) : (
+        <>
+          <div className="m3-quick-grid">
+            <div className="m3-quick-field">
+              <label htmlFor="alert-symbol" className="m3-sublabel">
+                Symbol
+              </label>
+              <InputGroup
+                id="alert-symbol"
+                placeholder="e.g. BTC/USD"
+                value={symbol}
+                onValueChange={setSymbol}
+                onBlur={() => setSymbol((prev) => normalizeSymbol(prev))}
+                inputRef={(el) => {
+                  if (el) el.setAttribute("list", "price-alert-symbols");
+                }}
+              />
+              <datalist id="price-alert-symbols">
+                {knownSymbols.map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
+            </div>
+            <div className="m3-quick-field m3-quick-side">
+              <label htmlFor="alert-direction" className="m3-sublabel">
+                Condition
+              </label>
+              <HTMLSelect
+                id="alert-direction"
+                fill
+                value={above ? "above" : "below"}
+                options={[
+                  { value: "above", label: "Rises to" },
+                  { value: "below", label: "Falls to" },
+                ]}
+                onChange={(event) => setAbove(event.currentTarget.value === "above")}
+              />
+            </div>
+            <div className="m3-quick-field">
+              <label htmlFor="alert-price" className="m3-sublabel">
+                Target price
+              </label>
+              <NumericInput
+                id="alert-price"
+                fill
+                placeholder={currentMid ? `Mid ${money(currentMid)}` : "Target price"}
+                min={0}
+                value={price ?? ""}
+                onValueChange={(value) =>
+                  setPrice(Number.isFinite(value) && value > 0 ? value : null)
+                }
+              />
+            </div>
+            <div className="m3-quick-submit">
+              <Button
+                intent="primary"
+                disabled={!price || !cleanSymbol}
+                loading={add.isPending}
+                onClick={() => price && add.mutate({ body: { symbol: cleanSymbol, above, price } })}
+              >
+                Add
+              </Button>
+            </div>
+          </div>
+          {currentMid ? (
+            <div className="inline-actions">
+              <span className="muted">
+                Current mid for {cleanSymbol}: {money(currentMid)}
+              </span>
+              <Button small minimal intent="primary" onClick={() => setPrice(currentMid)}>
+                Use mid
+              </Button>
+            </div>
+          ) : null}
+          {add.error ? (
+            <Callout intent="danger" compact>
+              {detail(add.error)}
+            </Callout>
+          ) : null}
+        </>
+      )}
       <Loadable query={settings} rows={2}>
         <HTMLTable compact className="num table-full">
           <tbody>
@@ -666,25 +707,27 @@ function PriceAlerts() {
                 <td>{item.above ? "rises to" : "falls to"}</td>
                 <td>{item.price}</td>
                 <td>
-                  <Button
-                    small
-                    minimal
-                    icon="cross"
-                    aria-label={`Remove the ${item.symbol} alert`}
-                    onClick={() => {
-                      setHiddenIds((ids) => [...ids, item.id]);
-                      scheduleUndoable({
-                        message: `Removed ${item.symbol} price alert`,
-                        onCommit: () => {
-                          remove.mutate({ params: { path: { alert_id: item.id } } });
-                        },
-                        onUndo: () => {
-                          setHiddenIds((ids) => ids.filter((id) => id !== item.id));
-                          void notifyInfo(`Restored ${item.symbol} alert`);
-                        },
-                      });
-                    }}
-                  />
+                  {!phone ? (
+                    <Button
+                      small
+                      minimal
+                      icon="cross"
+                      aria-label={`Remove the ${item.symbol} alert`}
+                      onClick={() => {
+                        setHiddenIds((ids) => [...ids, item.id]);
+                        scheduleUndoable({
+                          message: `Removed ${item.symbol} price alert`,
+                          onCommit: () => {
+                            remove.mutate({ params: { path: { alert_id: item.id } } });
+                          },
+                          onUndo: () => {
+                            setHiddenIds((ids) => ids.filter((id) => id !== item.id));
+                            void notifyInfo(`Restored ${item.symbol} alert`);
+                          },
+                        });
+                      }}
+                    />
+                  ) : null}
                 </td>
               </tr>
             ))}
@@ -712,6 +755,7 @@ function PriceAlerts() {
 }
 
 function AlertRules() {
+  const phone = usePhone();
   const client = useQueryClient();
   const settings = api.useQuery("get", "/alerts/settings");
   const [draft, setDraft] = useState<AlertSettings>();
@@ -731,18 +775,18 @@ function AlertRules() {
   const view = settings.data;
   const rules = draft?.rules ?? {};
   const toggle = (kind: string, channel: Channel) => {
-    if (!draft) return;
+    if (!draft || phone) return;
     const rule = { in_app: true, email: false, webhook: false, ...rules[kind as never] };
     setDraft({ ...draft, rules: { ...rules, [kind]: { ...rule, [channel]: !rule[channel] } } });
   };
   const webhookError = validateWebhookUrl(draft?.webhook_url ?? "");
   const dirty = Boolean(view && draft && JSON.stringify(draft) !== JSON.stringify(view.settings));
-  useUnsavedWarning(dirty);
+  useUnsavedWarning(!phone && dirty);
   return (
     <section className="panel stack">
       <div className="panel-head">
         <h2 className="panel-title">Alert channels</h2>
-        {view && draft ? (
+        {view && draft && !phone ? (
           <div className="inline-actions">
             <Button small loading={test.isPending} onClick={() => test.mutate({})}>
               Send test
@@ -759,6 +803,11 @@ function AlertRules() {
           </div>
         ) : null}
       </div>
+      {phone ? (
+        <Callout intent="warning" compact icon="mobile-phone">
+          Desktop required to modify alert channel routing or webhook endpoints.
+        </Callout>
+      ) : null}
       <Loadable query={settings} rows={4}>
         {view && draft ? (
           <>
@@ -796,7 +845,7 @@ function AlertRules() {
                           <Checkbox
                             aria-label={`${title}, ${channel.label}`}
                             className="m-0"
-                            disabled={fixed}
+                            disabled={fixed || phone}
                             checked={
                               fixed || Boolean(rule?.[channel.key] ?? channel.key === "in_app")
                             }
@@ -825,6 +874,7 @@ function AlertRules() {
               <InputGroup
                 id="webhook"
                 small
+                disabled={phone}
                 intent={webhookError ? "danger" : "none"}
                 value={draft.webhook_url ?? ""}
                 placeholder="https://hooks.slack.com/services/…"
@@ -902,6 +952,18 @@ function Display() {
   const zone = useTimezone();
   const [theme, setTheme] = useThemeControl();
   const [density, setDensity] = useDensity();
+  const [reducedMotion, setReducedMotion] = useReducedMotion();
+  const effectiveReducedMotion = useEffectiveReducedMotion();
+  const osReduced = prefersOsReducedMotion();
+
+  const densityOptions = useMemo(() => {
+    const base = PRIMARY_DENSITIES.map((d) => ({ value: d.id, label: d.label }));
+    if (density === "expanded") {
+      return [...base, { value: "expanded" as Density, label: "Expanded (legacy)" }];
+    }
+    return base;
+  }, [density]);
+
   return (
     <section className="panel stack">
       <PanelTitle>Display</PanelTitle>
@@ -911,21 +973,40 @@ function Display() {
           value={theme}
           onValueChange={(value) => setTheme(value as Theme)}
           options={[
-            { value: "dark", label: "Dark" },
             { value: "light", label: "Light" },
+            { value: "dark", label: "Dark" },
           ]}
         />
       </FormGroup>
-      <FormGroup label="Information density" inline>
+      <FormGroup
+        label="Information density"
+        helperText={
+          PRIMARY_DENSITIES.find((d) => d.id === density)?.description ??
+          "Choose Comfortable or Compact layout spacing and AG Grid row height."
+        }
+        inline
+      >
         <SegmentedControl
           small
           value={density}
           onValueChange={(value) => setDensity(value as Density)}
-          options={[
-            { value: "compact", label: "Compact" },
-            { value: "comfortable", label: "Comfortable" },
-            { value: "expanded", label: "Expanded" },
-          ]}
+          options={densityOptions}
+        />
+      </FormGroup>
+      <FormGroup
+        label="Motion"
+        helperText={
+          osReduced
+            ? "Operating system prefers-reduced-motion is enabled; animations remain minimized."
+            : effectiveReducedMotion
+              ? "Reduced motion active: transitions, pulse indicators, and chart animations minimized."
+              : "Restrained Material motion communicates active intelligence evaluation."
+        }
+      >
+        <Switch
+          checked={reducedMotion}
+          label="Reduced motion"
+          onChange={(event) => setReducedMotion(event.currentTarget.checked)}
         />
       </FormGroup>
       <FormGroup label="Times shown in" labelFor="zone" inline>
@@ -1076,6 +1157,8 @@ function DeskPlaybook() {
 const SETTINGS_TABS = new Set<SettingsTab>(["trading", "alerts", "general"]);
 
 export function Settings() {
+  const phone = usePhone();
+  const automation = useAutomationQuery();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = usePref<SettingsTab>("settings-tab", "trading");
   const requested = searchParams.get("tab") as SettingsTab | null;
@@ -1085,11 +1168,29 @@ export function Settings() {
     }
   }, [requested, tab, setTab]);
   const activeTab = requested && SETTINGS_TABS.has(requested) ? requested : tab;
+  const mode = automation.data?.config.mode ?? "off";
+
   return (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("Settings")}>Settings</Explained>
-      </h1>
+      <PageHeader
+        title="Settings"
+        glossaryKey="Settings"
+        subtitle="Risk guardrails, autopilot configuration, alert channels, display density, reduced motion, and desk playbook."
+        breadcrumbs={breadcrumbsForPath("/settings")}
+        badges={
+          <>
+            <StatusBadge
+              kind="mode"
+              value={mode}
+              label={mode === "off" ? "Manual" : mode}
+              compact
+            />
+            {phone ? (
+              <StatusBadge kind="risk" value="warn" label="Mobile read-only" compact />
+            ) : null}
+          </>
+        }
+      />
       <Tabs
         id="settings-tabs"
         selectedTabId={activeTab}

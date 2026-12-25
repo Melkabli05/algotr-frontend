@@ -1,7 +1,9 @@
 import { Button, FormGroup, HTMLTable, NumericInput } from "@blueprintjs/core";
 import { useState } from "react";
 import { api } from "../api/client";
+import { StatusBadge } from "../components/StatusBadge";
 import { money, percent, quantity } from "../format";
+import { usePhone } from "../shell/mobile";
 import { useTicket } from "../shell/ticket";
 
 export function sharesFor(target: number, value: number, price: number, equity: number): number {
@@ -31,28 +33,34 @@ function Effect({ symbol, shares, price }: { symbol: string; shares: number; pri
   if (!found.data)
     return found.isFetching ? <span className="muted">Working out the effect…</span> : null;
   return (
-    <HTMLTable compact className="num table-full">
-      <tbody>
-        {found.data.changes
-          .filter((change) => change.unit !== "dollars")
-          .map((change) => (
-            <tr key={change.name}>
-              <td>{change.name}</td>
-              <td>
-                {change.before == null ? "—" : percent(change.before, 1)} →{" "}
-                {change.after == null ? "—" : percent(change.after, 1)}
-                {change.cap != null ? (
-                  <span className="muted">
-                    {" "}
-                    ({change.after != null ? percent(change.after / change.cap, 0) : "—"} of the
-                    limit)
-                  </span>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-      </tbody>
-    </HTMLTable>
+    <div className="stack-xs">
+      <div className="m3-badge-row">
+        <StatusBadge kind="dataNature" value="hypothetical" compact />
+        <span className="muted caption">Computed on demand — not persisted</span>
+      </div>
+      <HTMLTable compact className="num table-full">
+        <tbody>
+          {found.data.changes
+            .filter((change) => change.unit !== "dollars")
+            .map((change) => (
+              <tr key={change.name}>
+                <td>{change.name}</td>
+                <td>
+                  {change.before == null ? "—" : percent(change.before, 1)} →{" "}
+                  {change.after == null ? "—" : percent(change.after, 1)}
+                  {change.cap != null ? (
+                    <span className="muted">
+                      {" "}
+                      ({change.after != null ? percent(change.after / change.cap, 0) : "—"} of the
+                      limit)
+                    </span>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+        </tbody>
+      </HTMLTable>
+    </div>
   );
 }
 
@@ -73,6 +81,7 @@ export function Sizing({
   whole: boolean;
   onOpenTicket?: () => void;
 }) {
+  const phone = usePhone();
   const openTicket = useTicket();
   const [target, setTarget] = useState<number | null>(null);
   const [shares, setShares] = useState<number | null>(null);
@@ -175,24 +184,30 @@ export function Sizing({
         </p>
       ) : null}
       {orderDelta != null && orderDelta !== 0 ? (
-        <div className="inline-actions">
-          <Button
-            small
-            intent="primary"
-            icon="exchange"
-            onClick={() => {
-              onOpenTicket?.();
-              openTicket({
-                symbol: orderSymbol,
-                side: orderDelta >= 0 ? "buy" : "sell",
-                qty: Number(Math.abs(orderDelta).toFixed(whole ? 0 : 4)),
-                price: price > 0 ? price : undefined,
-              });
-            }}
-          >
-            Open {orderDelta >= 0 ? "buy" : "sell"} ticket ({quantity(Math.abs(orderDelta))})
-          </Button>
-        </div>
+        phone ? (
+          <p className="muted caption m-0">
+            Order ticket handoff is restricted to desktop viewports.
+          </p>
+        ) : (
+          <div className="inline-actions">
+            <Button
+              small
+              intent="primary"
+              icon="exchange"
+              onClick={() => {
+                onOpenTicket?.();
+                openTicket({
+                  symbol: orderSymbol,
+                  side: orderDelta >= 0 ? "buy" : "sell",
+                  qty: Number(Math.abs(orderDelta).toFixed(whole ? 0 : 4)),
+                  price: price > 0 ? price : undefined,
+                });
+              }}
+            >
+              Open {orderDelta >= 0 ? "buy" : "sell"} ticket ({quantity(Math.abs(orderDelta))})
+            </Button>
+          </div>
+        )
       ) : null}
       {orderDelta != null && orderDelta !== 0 ? (
         <Effect symbol={symbol} shares={orderDelta} price={price} />

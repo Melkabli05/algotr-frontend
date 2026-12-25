@@ -29,12 +29,17 @@ export function IndicatorSettings({
         {values.length ? (
           <div className="stack">
             {values
-              .map((value, index) => ({ value, id: `value-${index + 1}`, index }))
+              .map((value, index) => ({
+                value,
+                id: `value-${index + 1}`,
+                index,
+                label: info?.paramLabels[index] ?? `Value ${index + 1}`,
+              }))
               .map((item) => (
                 <div key={item.id} className="row">
-                  <span className="grow">Value {item.index + 1}</span>
+                  <span className="grow">{item.label}</span>
                   <NumericInput
-                    aria-label={`Value ${item.index + 1}`}
+                    aria-label={item.label}
                     value={item.value}
                     min={1}
                     stepSize={1}

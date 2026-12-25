@@ -15,8 +15,11 @@ import { normalizeSymbol } from "../../forms/validation";
 import { themePalette } from "../../shell/palette";
 import { useDark } from "../../shell/theme";
 import { Chart } from "../Chart";
+import { ChartCard } from "../ChartCard";
 import { Th } from "../Explained";
 import { Figure } from "../Figure";
+import { SectionCard } from "../SectionCard";
+import { StatusBadge } from "../StatusBadge";
 
 function parseWeights(raw: string): Record<string, number> {
   const weights: Record<string, number> = {};
@@ -108,17 +111,19 @@ export function DigitalTwinPanel() {
 
   return (
     <div className="stack">
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <div className="row">
-            <h2 className="panel-title m-0">Portfolio Digital Twin & stress</h2>
-            <Tag minimal round>
-              On-demand simulation
+      <SectionCard
+        id="digital-twin"
+        title="Portfolio Digital Twin & stress"
+        subtitle="Monte Carlo forward quantiles, PCA factor concentration, and correlation-breakdown shocks."
+        badge={
+          <div className="m3-badge-row">
+            <StatusBadge kind="dataNature" value="simulated" compact />
+            <Tag minimal round icon="info-sign">
+              Computed on demand — not persisted
             </Tag>
           </div>
-          <span className="m3-notice-inline">Results are not persisted</span>
-        </div>
-
+        }
+      >
         <div className="settings-fields">
           <FormGroup
             label="Weights (SYMBOL:WEIGHT)"
@@ -207,50 +212,59 @@ export function DigitalTwinPanel() {
             </div>
 
             <div className="grid-2">
-              <Chart
-                label="Digital Twin forward return quantiles"
-                height={220}
-                option={{
-                  tooltip: { trigger: "axis" },
-                  xAxis: {
-                    type: "category",
-                    data: ["p05", "p25", "Median", "p75", "p95"],
-                  },
-                  yAxis: {
-                    type: "value",
-                    axisLabel: { formatter: (v: number) => `${(v * 100).toFixed(1)}%` },
-                  },
-                  series: [
-                    {
-                      type: "bar",
-                      data: [
-                        {
-                          value: twinData.distribution.p05,
-                          itemStyle: { color: colors.loss },
-                        },
-                        {
-                          value: twinData.distribution.p25,
-                          itemStyle: { color: colors.warn },
-                        },
-                        {
-                          value: twinData.distribution.median_return,
-                          itemStyle: { color: colors.accent },
-                        },
-                        {
-                          value: twinData.distribution.p75,
-                          itemStyle: { color: colors.secondary },
-                        },
-                        {
-                          value: twinData.distribution.p95,
-                          itemStyle: { color: colors.gain },
-                        },
-                      ],
+              <ChartCard
+                title="Digital Twin forward return quantiles"
+                subtitle={`${horizonDays}-day horizon · 2,000 simulated paths`}
+                dataNature="simulated"
+              >
+                <Chart
+                  label="Digital Twin forward return quantiles"
+                  height={220}
+                  option={{
+                    tooltip: { trigger: "axis" },
+                    xAxis: {
+                      type: "category",
+                      data: ["p05", "p25", "Median", "p75", "p95"],
                     },
-                  ],
-                }}
-              />
+                    yAxis: {
+                      type: "value",
+                      axisLabel: { formatter: (v: number) => `${(v * 100).toFixed(1)}%` },
+                    },
+                    series: [
+                      {
+                        type: "bar",
+                        data: [
+                          {
+                            value: twinData.distribution.p05,
+                            itemStyle: { color: colors.loss },
+                          },
+                          {
+                            value: twinData.distribution.p25,
+                            itemStyle: { color: colors.warn },
+                          },
+                          {
+                            value: twinData.distribution.median_return,
+                            itemStyle: { color: colors.accent },
+                          },
+                          {
+                            value: twinData.distribution.p75,
+                            itemStyle: { color: colors.secondary },
+                          },
+                          {
+                            value: twinData.distribution.p95,
+                            itemStyle: { color: colors.gain },
+                          },
+                        ],
+                      },
+                    ],
+                  }}
+                />
+              </ChartCard>
               <div className="stack-xs">
-                <h3 className="panel-title m-0">What-if stress scenarios</h3>
+                <div className="panel-head">
+                  <h3 className="panel-title m-0">What-if stress scenarios</h3>
+                  <StatusBadge kind="dataNature" value="hypothetical" compact />
+                </div>
                 <HTMLTable compact striped className="table-full num">
                   <thead>
                     <tr>
@@ -281,34 +295,44 @@ export function DigitalTwinPanel() {
             </div>
 
             {twinData.factor_variance_shares.length > 0 ? (
-              <Chart
-                label="PCA factor variance shares"
-                height={180}
-                option={{
-                  tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
-                  xAxis: {
-                    type: "category",
-                    data: twinData.factor_variance_shares.map((_, i) => `PC${i + 1}`),
-                  },
-                  yAxis: {
-                    type: "value",
-                    max: 1,
-                    axisLabel: { formatter: (v: number) => `${(v * 100).toFixed(0)}%` },
-                  },
-                  series: [
-                    {
-                      type: "bar",
-                      name: "Variance share",
-                      data: twinData.factor_variance_shares,
-                      color: colors.tertiary,
+              <ChartCard
+                title="PCA factor variance shares"
+                subtitle="Principal-component variance decomposition"
+                dataNature="simulated"
+              >
+                <Chart
+                  label="PCA factor variance shares"
+                  height={180}
+                  option={{
+                    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+                    xAxis: {
+                      type: "category",
+                      data: twinData.factor_variance_shares.map((_, i) => `PC${i + 1}`),
                     },
-                  ],
-                }}
-              />
+                    yAxis: {
+                      type: "value",
+                      max: 1,
+                      axisLabel: { formatter: (v: number) => `${(v * 100).toFixed(0)}%` },
+                    },
+                    series: [
+                      {
+                        type: "bar",
+                        name: "Variance share",
+                        data: twinData.factor_variance_shares,
+                        color: colors.tertiary,
+                      },
+                    ],
+                  }}
+                />
+              </ChartCard>
             ) : null}
 
             {stressData ? (
               <div className="m3-sub-card stack-xs">
+                <div className="panel-head">
+                  <h3 className="panel-title m-0">Correlation-breakdown stress</h3>
+                  <StatusBadge kind="dataNature" value="simulated" compact />
+                </div>
                 <div className="strip">
                   <Figure label="Base vol" value={percent(stressData.base_annual_vol, 1)} />
                   <Figure
@@ -336,16 +360,22 @@ export function DigitalTwinPanel() {
             ) : null}
           </div>
         ) : null}
-      </section>
+      </SectionCard>
 
       <div className="grid-2">
-        <section className="panel stack-sm">
-          <div className="panel-head">
-            <h2 className="panel-title m-0">EVT tail risk & copula</h2>
-            <Tag minimal round>
-              POT / GPD
-            </Tag>
-          </div>
+        <SectionCard
+          id="evt-tail-risk"
+          title="EVT tail risk & copula"
+          subtitle="Peaks-Over-Threshold Generalized Pareto & Student-t tail dependence."
+          badge={
+            <div className="m3-badge-row">
+              <StatusBadge kind="dataNature" value="forecast" compact />
+              <Tag minimal round icon="info-sign">
+                Computed on demand — not persisted
+              </Tag>
+            </div>
+          }
+        >
           <div className="settings-fields">
             <FormGroup label="Symbol" labelFor="tail-sym" className="m-0">
               <InputGroup id="tail-sym" value={tailSymbol} onValueChange={setTailSymbol} />
@@ -397,15 +427,21 @@ export function DigitalTwinPanel() {
               <Figure label="Student-t df" value={tail.data.dependence.student_t_df.toFixed(1)} />
             </div>
           ) : null}
-        </section>
+        </SectionCard>
 
-        <section className="panel stack-sm">
-          <div className="panel-head">
-            <h2 className="panel-title m-0">Execution cost model</h2>
-            <Tag minimal round>
-              Square-root impact
-            </Tag>
-          </div>
+        <SectionCard
+          id="execution-cost-model"
+          title="Execution cost model"
+          subtitle="Square-root market impact and half-spread slippage estimator."
+          badge={
+            <div className="m3-badge-row">
+              <StatusBadge kind="dataNature" value="hypothetical" compact />
+              <Tag minimal round icon="info-sign">
+                Computed on demand — not persisted
+              </Tag>
+            </div>
+          }
+        >
           <div className="settings-fields">
             <FormGroup label="Symbol" labelFor="cost-sym" className="m-0">
               <InputGroup id="cost-sym" value={costSymbol} onValueChange={setCostSymbol} />
@@ -470,16 +506,23 @@ export function DigitalTwinPanel() {
               <Figure label="Participation" value={percent(cost.data.participation_rate, 3)} />
             </div>
           ) : null}
-        </section>
+        </SectionCard>
       </div>
 
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <h2 className="panel-title m-0">Cash-flow & reserve projection</h2>
-          <Tag minimal round>
-            On-demand Monte Carlo
-          </Tag>
-        </div>
+      <SectionCard
+        id="cash-flow-projection"
+        title="Cash-flow & reserve projection"
+        subtitle="Monte Carlo terminal wealth & depletion simulation."
+        badge={
+          <div className="m3-badge-row">
+            <StatusBadge kind="dataNature" value="forecast" compact />
+            <StatusBadge kind="dataNature" value="simulated" compact />
+            <Tag minimal round icon="info-sign">
+              Computed on demand — not persisted
+            </Tag>
+          </div>
+        }
+      >
         <div className="settings-fields">
           <FormGroup label="Initial capital ($)" labelFor="cf-cap" className="m-0">
             <NumericInput
@@ -560,6 +603,11 @@ export function DigitalTwinPanel() {
             Project cash flows
           </Button>
         </div>
+        {cashFlow.isError ? (
+          <Callout intent="danger" compact>
+            {detail(cashFlow.error)}
+          </Callout>
+        ) : null}
         {cashFlow.data ? (
           <div className="stack-sm">
             <div className="m3-stat-grid">
@@ -577,38 +625,47 @@ export function DigitalTwinPanel() {
                 tone={cashFlow.data.prob_depletion > 0.05 ? "loss" : "gain"}
               />
             </div>
-            <Chart
-              label="Cash-flow terminal distribution"
-              height={190}
-              option={{
-                tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
-                xAxis: {
-                  type: "category",
-                  data: ["Reserve", "p10", "Median", "p90"],
-                },
-                yAxis: {
-                  type: "value",
-                  axisLabel: { formatter: (v: number) => `$${(v / 1000).toFixed(0)}k` },
-                },
-                series: [
-                  {
-                    type: "bar",
-                    data: [
-                      {
-                        value: cashFlow.data.required_reserve_usd,
-                        itemStyle: { color: colors.warn },
-                      },
-                      { value: cashFlow.data.p10_terminal, itemStyle: { color: colors.loss } },
-                      { value: cashFlow.data.median_terminal, itemStyle: { color: colors.accent } },
-                      { value: cashFlow.data.p90_terminal, itemStyle: { color: colors.gain } },
-                    ],
+            <ChartCard
+              title="Cash-flow terminal distribution"
+              subtitle={`${cfMonths}-month horizon · 1,000 paths`}
+              dataNature="forecast"
+            >
+              <Chart
+                label="Cash-flow terminal distribution"
+                height={190}
+                option={{
+                  tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+                  xAxis: {
+                    type: "category",
+                    data: ["Reserve", "p10", "Median", "p90"],
                   },
-                ],
-              }}
-            />
+                  yAxis: {
+                    type: "value",
+                    axisLabel: { formatter: (v: number) => `$${(v / 1000).toFixed(0)}k` },
+                  },
+                  series: [
+                    {
+                      type: "bar",
+                      data: [
+                        {
+                          value: cashFlow.data.required_reserve_usd,
+                          itemStyle: { color: colors.warn },
+                        },
+                        { value: cashFlow.data.p10_terminal, itemStyle: { color: colors.loss } },
+                        {
+                          value: cashFlow.data.median_terminal,
+                          itemStyle: { color: colors.accent },
+                        },
+                        { value: cashFlow.data.p90_terminal, itemStyle: { color: colors.gain } },
+                      ],
+                    },
+                  ],
+                }}
+              />
+            </ChartCard>
           </div>
         ) : null}
-      </section>
+      </SectionCard>
     </div>
   );
 }

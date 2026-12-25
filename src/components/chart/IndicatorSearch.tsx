@@ -2,7 +2,10 @@ import { MenuItem } from "@blueprintjs/core";
 import { type ItemRenderer, Omnibar } from "@blueprintjs/select";
 import { INDICATORS, type IndicatorInfo } from "./catalog";
 
-const INPUT = { placeholder: "Search indicators by name or kind" };
+const INPUT = {
+  placeholder: "Search indicators by name or kind",
+  "aria-label": "Search indicators",
+};
 const NO_RESULTS = <MenuItem disabled text="Nothing matches" />;
 
 const matches = (text: string, item: IndicatorInfo) =>

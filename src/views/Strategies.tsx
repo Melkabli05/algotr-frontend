@@ -1,32 +1,27 @@
-import {
-  Button,
-  Callout,
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  HTMLTable,
-  Icon,
-  Tag,
-} from "@blueprintjs/core";
+import { Button, Callout, Dialog, DialogBody, DialogFooter, Icon } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
-import { useGraveyardQuery } from "../api/queries";
+import { useAutomationQuery, useGraveyardQuery, useSystematicOverviewQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { AutopilotStrip } from "../components/AutopilotStrip";
 import { Chart } from "../components/Chart";
-import { numClass, percentCell, toneClass } from "../components/cells";
-import { Explained, PanelTitle, Th } from "../components/Explained";
+import { ChartCard } from "../components/ChartCard";
+import { numClass, percentCell, timeCell, toneClass } from "../components/cells";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
-import { day, money, percent, signedPercent, time } from "../format";
-import { page } from "../glossary";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
+import { day, money, percent, signedPercent } from "../format";
+import { usePhone } from "../shell/mobile";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 import { Promotion, Tracking } from "./Promotion";
 import { Archived, DefinitionActions, LibraryBar, VersionHistory } from "./StrategyLibrary";
@@ -57,7 +52,25 @@ interface Row {
 const COLUMNS: ColDef<Row>[] = [
   { field: "title", headerName: "Strategy", minWidth: 220 },
   { field: "type", headerName: "Type" },
-  { field: "status", headerName: "Status" },
+  {
+    field: "status",
+    headerName: "Status",
+    minWidth: 160,
+    cellRenderer: (p: { value?: string }) => {
+      const val = String(p.value ?? "");
+      if (!val) return "—";
+      const lower = val.toLowerCase();
+      if (lower === "paper") return <StatusBadge kind="mode" value="paper" compact />;
+      if (lower === "dry run") return <StatusBadge kind="mode" value="dry_run" compact />;
+      if (lower === "paused")
+        return <StatusBadge kind="risk" value="elevated" label="Paused" compact />;
+      if (lower.startsWith("passing"))
+        return <StatusBadge kind="risk" value="normal" label={val} compact />;
+      if (lower === "failed checks")
+        return <StatusBadge kind="risk" value="critical" label={val} compact />;
+      return <StatusBadge kind="mode" value="manual" label={val} compact />;
+    },
+  },
   {
     field: "sharpe",
     headerName: "Sharpe",
@@ -83,9 +96,10 @@ const COLUMNS: ColDef<Row>[] = [
 ];
 
 export function Strategies() {
-  const overview = api.useQuery("get", "/systematic/overview", undefined, { staleTime: 60_000 });
+  const overview = useSystematicOverviewQuery();
   const navigate = useNavigate();
   const dark = useDark();
+  const phone = usePhone();
   const config = overview.data?.status.config;
   const rows: Row[] = (overview.data?.strategies ?? []).map((item) => ({
     name: item.spec.name,
@@ -115,20 +129,40 @@ export function Strategies() {
       checks: "See Signals",
     });
   }
+
+  const mode = config?.mode ?? "off";
+
   return (
     <div className="stack">
-      <div className="row">
-        <h1 className="panel-title grow">
-          <Explained text={page("Strategies")}>Strategies</Explained>
-        </h1>
-        <LibraryBar />
-        <RunNow />
-      </div>
-      <p className="muted m-0">
-        Saved versions progress from research to shadow, canary, and live approval in Automation.
-      </p>
+      <PageHeader
+        title="Strategies"
+        glossaryKey="Strategies"
+        subtitle="Saved versions progress from research to shadow, canary, and live approval in Automation."
+        breadcrumbs={breadcrumbsForPath("/strategies")}
+        badges={
+          <>
+            <StatusBadge kind="mode" value={mode} compact />
+            <StatusBadge kind="dataNature" value="historical" label="Backtest metrics" compact />
+          </>
+        }
+        actions={
+          <>
+            <LibraryBar />
+            <RunNow />
+          </>
+        }
+      />
+      {phone ? (
+        <Callout intent="primary" icon="mobile-phone" compact>
+          Mobile view is monitoring-first. Strategy creation, editing, and manual autopilot runs
+          require a desktop viewport.
+        </Callout>
+      ) : null}
       <AutopilotStrip />
-      <div className="panel">
+      <SectionCard
+        title="Strategy catalog"
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      >
         <Loadable
           query={overview}
           rows={5}
@@ -146,9 +180,10 @@ export function Strategies() {
             }
             empty="No strategies"
             dark={dark}
+            ariaLabel="Strategy catalog"
           />
         </Loadable>
-      </div>
+      </SectionCard>
       <Archived />
       <Promotion />
     </div>
@@ -158,6 +193,7 @@ export function Strategies() {
 function Pause({ name, config }: { name: string; config: Config }) {
   const [open, setOpen] = useState(false);
   const client = useQueryClient();
+  const phone = usePhone();
   const paused = (config.paused ?? []).includes(name as never);
   const save = api.useMutation("put", "/systematic/automation", {
     onSuccess: () => {
@@ -169,6 +205,7 @@ function Pause({ name, config }: { name: string; config: Config }) {
   const next = paused
     ? (config.paused ?? []).filter((item) => item !== name)
     : [...(config.paused ?? []), name];
+  if (phone) return null;
   return (
     <>
       <Button icon={paused ? "play" : "pause"} onClick={() => setOpen(true)}>
@@ -237,6 +274,8 @@ export function shown(value: unknown): string {
 }
 
 function StrategyIntelligenceSummary({ name }: { name: string }) {
+  const dark = useDark();
+  const phone = usePhone();
   const capacity = api.useQuery(
     "get",
     "/intelligence/capacity/{strategy_name}",
@@ -248,32 +287,31 @@ function StrategyIntelligenceSummary({ name }: { name: string }) {
   const priorFailures = graveyard.data ?? [];
 
   return (
-    <section className="panel stack-sm">
-      <div className="panel-head">
-        <div className="row">
-          <PanelTitle>Capacity, Graveyard & replay</PanelTitle>
-          <Tag minimal round>
-            On-demand
-          </Tag>
-        </div>
-        <div className="inline-actions">
-          <Button
-            small
-            outlined
-            icon="play"
-            loading={replay.isPending}
-            onClick={() =>
-              replay.mutate({ body: { strategy_name: name, initial_equity: 100_000 } })
-            }
-          >
-            Deterministic replay
-          </Button>
+    <SectionCard
+      title="Capacity, Graveyard & replay"
+      subtitle="Computed on demand — not persisted"
+      badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+      actions={
+        <>
+          {!phone ? (
+            <Button
+              small
+              outlined
+              icon="play"
+              loading={replay.isPending}
+              onClick={() =>
+                replay.mutate({ body: { strategy_name: name, initial_equity: 100_000 } })
+              }
+            >
+              Deterministic replay
+            </Button>
+          ) : null}
           <Link to="/research" className="chart-link">
             Open Research
           </Link>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {priorFailures.length > 0 ? (
         <Callout intent="warning" compact icon="archive">
           {priorFailures.length} archived failure{priorFailures.length === 1 ? "" : "s"} in the
@@ -306,7 +344,7 @@ function StrategyIntelligenceSummary({ name }: { name: string }) {
       ) : null}
 
       {replay.data ? (
-        <div className="m3-sub-card">
+        <div className="m3-sub-card stack-xs">
           <div className="m3-stat-grid">
             <Figure label="Sessions" value={replay.data.sessions} />
             <Figure
@@ -334,44 +372,151 @@ function StrategyIntelligenceSummary({ name }: { name: string }) {
               }
             />
           </div>
+          {replay.data.sample_orders.length > 0 ? (
+            <Grid
+              rows={replay.data.sample_orders.slice(0, 10)}
+              columns={[
+                { field: "date", headerName: "Date", cellClass: numClass },
+                { field: "symbol", headerName: "Symbol" },
+                {
+                  field: "side",
+                  headerName: "Side",
+                  cellClass: (p) => (p.value === "buy" ? "gain" : "loss"),
+                },
+                { field: "qty", headerName: "Qty", cellClass: numClass, type: "rightAligned" },
+                {
+                  field: "price",
+                  headerName: "Price",
+                  valueFormatter: (p) => (typeof p.value === "number" ? money(p.value) : "—"),
+                  cellClass: numClass,
+                  type: "rightAligned",
+                },
+              ]}
+              rowId={(row) =>
+                `${String(row.date)}-${String(row.symbol)}-${String(row.side)}-${String(row.qty)}`
+              }
+              dark={dark}
+              ariaLabel="Deterministic replay sample orders"
+            />
+          ) : null}
         </div>
       ) : null}
-    </section>
+    </SectionCard>
   );
 }
 
 export function StrategyDetail() {
   const { name = "" } = useParams();
   const dark = useDark();
-  const overview = api.useQuery("get", "/systematic/overview", undefined, { staleTime: 60_000 });
+  const phone = usePhone();
+  const overview = useSystematicOverviewQuery();
   const stats = api.useQuery("get", "/systematic/strategies/{name}/stats", {
     params: { path: { name: name as never } },
   });
   const check = api.useMutation("post", "/systematic/validate/{name}");
   const item = overview.data?.strategies.find((found) => found.spec.name === name);
   const config = overview.data?.status.config;
+
+  const parameterRows = useMemo(() => {
+    if (!item) return [];
+    const rows = PARAMETERS.filter(([key]) => {
+      const value = item.spec[key as keyof typeof item.spec];
+      if (key === "top_n" && item.spec.signal !== "momentum") return false;
+      if (key === "vol_window" && item.spec.target_vol == null) return false;
+      if (key === "trade_rate" && item.spec.trade_rate === 1) return false;
+      if (key === "band" && !item.spec.band) return false;
+      return value != null && !(Array.isArray(value) && value.length === 0);
+    }).map(([key, label]) => ({
+      parameter: label,
+      value: shown(item.spec[key as keyof typeof item.spec]),
+    }));
+    rows.push({ parameter: "Universe", value: item.spec.universe.join(", ") });
+    return rows;
+  }, [item]);
+
+  const parameterCols = useMemo<ColDef<{ parameter: string; value: string }>[]>(
+    () => [
+      { field: "parameter", headerName: "Parameter", minWidth: 160 },
+      { field: "value", headerName: "Setting", cellClass: numClass, flex: 1 },
+    ],
+    [],
+  );
+
+  type SignalRow = NonNullable<typeof stats.data>["signals"][number];
+  const signalCols = useMemo<ColDef<SignalRow>[]>(
+    () => [
+      {
+        field: "time",
+        headerName: "Run",
+        valueFormatter: timeCell,
+        cellClass: numClass,
+        minWidth: 150,
+      },
+      {
+        headerName: "Weights",
+        flex: 2,
+        cellClass: numClass,
+        valueGetter: (p) =>
+          p.data
+            ? Object.entries(p.data.weights)
+                .map(([symbol, weight]) => `${symbol} ${percent(weight, 0)}`)
+                .join(" · ")
+            : "",
+      },
+      { field: "status", headerName: "Run status" },
+    ],
+    [],
+  );
+
   if (!item)
     return (
       <Loadable query={overview} rows={6} isEmpty empty="No such strategy">
         {null}
       </Loadable>
     );
+
   const research = item.research;
   const record = stats.data?.stats;
   const growth = research?.growth ?? [];
   const colors = themePalette(dark);
+  const standingLabel = standing(item, config);
+
   return (
     <div className="stack">
-      <div className="view-head">
-        <h1 className="panel-title grow">{item.spec.title}</h1>
-        <Tag minimal>{standing(item, config)}</Tag>
-        <DefinitionActions name={name} />
-        {config ? <Pause name={name} config={config} /> : null}
-      </div>
-      <p className="muted m-0">
-        {item.spec.description} {item.spec.note}
-      </p>
-      <section className="panel strip">
+      <PageHeader
+        title={item.spec.title}
+        subtitle={`${item.spec.description}${item.spec.note ? ` ${item.spec.note}` : ""}`}
+        breadcrumbs={breadcrumbsForPath(`/strategies/${encodeURIComponent(name)}`)}
+        badges={
+          <>
+            <StatusBadge
+              kind={standingLabel === "Paper" || standingLabel === "Dry run" ? "mode" : "risk"}
+              value={
+                standingLabel === "Paper"
+                  ? "paper"
+                  : standingLabel === "Dry run"
+                    ? "dry_run"
+                    : standingLabel === "Paused"
+                      ? "elevated"
+                      : standingLabel === "Failed checks"
+                        ? "critical"
+                        : "normal"
+              }
+              label={standingLabel}
+              compact
+            />
+            <StatusBadge kind="dataNature" value="historical" compact />
+          </>
+        }
+        actions={
+          <>
+            <DefinitionActions name={name} />
+            {config ? <Pause name={name} config={config} /> : null}
+          </>
+        }
+      />
+
+      <section className="panel strip" aria-label="Key performance metrics">
         <Figure lead label="CAGR" value={percent(research?.metrics.cagr)} />
         <Figure label="Sharpe" value={research?.metrics.sharpe.toFixed(2) ?? "—"} />
         <Figure label="Sortino" value={record?.sortino?.toFixed(2) ?? "—"} />
@@ -385,12 +530,15 @@ export function StrategyDetail() {
         />
         <Figure label="Capital now" value={money(stats.data?.capital)} />
       </section>
+
       <Tracking name={name} />
-      <section className="panel">
-        <h2 className="panel-title">
-          Growth of $10,000 against buy and hold,{" "}
-          {research ? `${day(research.start)} to ${day(research.end)}` : ""}
-        </h2>
+
+      <ChartCard
+        title="Growth of $10,000 against buy and hold"
+        subtitle={research ? `${day(research.start)} to ${day(research.end)}` : undefined}
+        dataNature="historical"
+        asOf={research ? day(research.end) : undefined}
+      >
         <Chart
           label="Strategy against buy and hold"
           height={280}
@@ -398,7 +546,7 @@ export function StrategyDetail() {
             tooltip: { trigger: "axis" },
             legend: { top: 0, right: 0 },
             xAxis: { type: "time" },
-            yAxis: { type: "value", scale: true },
+            yAxis: { type: "value", scale: true, name: "Equity ($)" },
             series: [
               {
                 type: "line",
@@ -417,10 +565,10 @@ export function StrategyDetail() {
             ],
           }}
         />
-      </section>
+      </ChartCard>
+
       <div className="grid-2">
-        <section className="panel">
-          <PanelTitle>Checks</PanelTitle>
+        <SectionCard title="Checks">
           {research?.checks.map((found) => (
             <div key={found.name} className="inline-actions">
               <Icon
@@ -432,42 +580,31 @@ export function StrategyDetail() {
             </div>
           ))}
           {research?.evidence ? (
-            <p className="muted">
+            <p className="muted m-0">
               On {research.evidence.name}: Sharpe {research.evidence.metrics.sharpe.toFixed(2)}{" "}
               against {research.evidence.benchmark.sharpe.toFixed(2)}, p{" "}
               {percent(research.evidence.sharpe_p)}.
             </p>
           ) : null}
-        </section>
-        <section className="panel">
-          <PanelTitle>Parameters of the current version</PanelTitle>
-          <HTMLTable compact>
-            <tbody>
-              {PARAMETERS.filter(([key]) => {
-                const value = item.spec[key as keyof typeof item.spec];
-                if (key === "top_n" && item.spec.signal !== "momentum") return false;
-                if (key === "vol_window" && item.spec.target_vol == null) return false;
-                if (key === "trade_rate" && item.spec.trade_rate === 1) return false;
-                if (key === "band" && !item.spec.band) return false;
-                return value != null && !(Array.isArray(value) && value.length === 0);
-              }).map(([key, label]) => (
-                <tr key={key}>
-                  <td>{label}</td>
-                  <td className="num">{shown(item.spec[key as keyof typeof item.spec])}</td>
-                </tr>
-              ))}
-              <tr>
-                <td>Universe</td>
-                <td className="num">{item.spec.universe.join(", ")}</td>
-              </tr>
-            </tbody>
-          </HTMLTable>
-        </section>
+        </SectionCard>
+        <SectionCard title="Parameters of the current version">
+          <Grid
+            rows={parameterRows}
+            columns={parameterCols}
+            rowId={(row) => row.parameter}
+            dark={dark}
+            ariaLabel="Strategy parameters"
+          />
+        </SectionCard>
       </div>
+
       <VersionHistory name={name} />
       <StrategyIntelligenceSummary name={name} />
-      <section className="panel">
-        <PanelTitle>Recent signals</PanelTitle>
+
+      <SectionCard
+        title="Recent signals"
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      >
         <Loadable
           query={stats}
           rows={3}
@@ -475,42 +612,37 @@ export function StrategyDetail() {
           empty="No signals recorded yet"
           emptyIcon="pulse"
         >
-          <HTMLTable compact striped className="table-full">
-            <thead>
-              <tr>
-                <Th>Run</Th>
-                <Th>Weights</Th>
-                <Th>Run status</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {(stats.data?.signals ?? []).slice(0, 15).map((signal) => (
-                <tr key={signal.time}>
-                  <td className="num">{time(signal.time)}</td>
-                  <td className="num">
-                    {Object.entries(signal.weights)
-                      .map(([symbol, weight]) => `${symbol} ${percent(weight, 0)}`)
-                      .join(" · ")}
-                  </td>
-                  <td>{signal.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </HTMLTable>
+          <Grid
+            rows={(stats.data?.signals ?? []).slice(0, 15)}
+            columns={signalCols}
+            rowId={(row) => row.time}
+            dark={dark}
+            ariaLabel="Recent strategy signals"
+          />
         </Loadable>
-      </section>
+      </SectionCard>
+
       {item.spec.signal === "sma" ? (
-        <section className="panel">
-          <PanelTitle>Event-driven check</PanelTitle>
-          <Button
-            icon="play"
-            loading={check.isPending}
-            onClick={() => check.mutate({ params: { path: { name: name as never } } })}
-          >
-            Run in Nautilus
-          </Button>
+        <SectionCard
+          title="Event-driven check"
+          subtitle="Computed on demand — not persisted"
+          badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+        >
+          {!phone ? (
+            <div>
+              <Button
+                icon="play"
+                loading={check.isPending}
+                onClick={() => check.mutate({ params: { path: { name: name as never } } })}
+              >
+                Run in Nautilus
+              </Button>
+            </div>
+          ) : (
+            <p className="muted caption m-0">Nautilus event-driven validation runs on desktop.</p>
+          )}
           {check.data ? (
-            <p className="num">
+            <p className="num m-0">
               CAGR {percent(check.data.event.cagr)} event-driven against{" "}
               {percent(check.data.vector.cagr)} vectorised · gap{" "}
               {signedPercent(check.data.cagr_gap)} a year · {check.data.orders} orders ·{" "}
@@ -518,7 +650,7 @@ export function StrategyDetail() {
             </p>
           ) : null}
           {check.error ? <Callout intent="danger">{detail(check.error)}</Callout> : null}
-        </section>
+        </SectionCard>
       ) : null}
     </div>
   );
@@ -526,8 +658,9 @@ export function StrategyDetail() {
 
 function RunNow() {
   const client = useQueryClient();
+  const phone = usePhone();
   const [asked, setAsked] = useState(false);
-  const automation = api.useQuery("get", "/systematic/automation");
+  const automation = useAutomationQuery();
   const run = api.useMutation("post", "/systematic/automation/run", {
     onSuccess: () => {
       void invalidateAutomation(client);
@@ -537,6 +670,7 @@ function RunNow() {
     },
   });
   const mode = automation.data?.config.mode ?? "off";
+  if (phone) return null;
   return (
     <>
       <Button small icon="play" disabled={mode === "off"} onClick={() => setAsked(true)}>

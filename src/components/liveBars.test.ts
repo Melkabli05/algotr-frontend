@@ -1,10 +1,9 @@
-import type { KLineData } from "klinecharts";
 import { describe, expect, it } from "vitest";
-import { applyTrade, barStart, mergeBar } from "./liveBars";
+import { applyTrade, barStart, mergeBar, type OhlcBar } from "./liveBars";
 
 const at = (iso: string) => Date.parse(iso);
 
-function bar(iso: string, close = 10, volume = 100): KLineData {
+function bar(iso: string, close = 10, volume = 100): OhlcBar {
   return { timestamp: at(iso), open: 10, high: 11, low: 9, close, volume };
 }
 

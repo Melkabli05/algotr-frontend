@@ -1,6 +1,13 @@
-import type { KLineData } from "klinecharts";
-
 const DAY = 86_400_000;
+
+export interface OhlcBar {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume?: number;
+}
 
 export const STEPS: Record<string, number> = {
   "1Min": 60_000,
@@ -49,11 +56,11 @@ export interface Print {
 }
 
 export function applyTrade(
-  last: KLineData | null,
+  last: OhlcBar | null,
   print: Print,
   timeframe: string,
   crypto: boolean,
-): { bar: KLineData; opened: boolean } | null {
+): { bar: OhlcBar; opened: boolean } | null {
   const start = barStart(print.ms, timeframe, crypto);
   if (!last || start > last.timestamp) {
     return {
@@ -81,7 +88,7 @@ export function applyTrade(
   };
 }
 
-export function mergeBar(last: KLineData | null, fetched: KLineData): KLineData | null {
+export function mergeBar(last: OhlcBar | null, fetched: OhlcBar): OhlcBar | null {
   if (!last || fetched.timestamp > last.timestamp) return fetched;
   if (fetched.timestamp < last.timestamp) return null;
   return (fetched.volume ?? 0) >= (last.volume ?? 0) ? fetched : null;

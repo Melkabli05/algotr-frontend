@@ -29,7 +29,7 @@ export interface DeskBrief {
 const DEFAULT_CONCENTRATION_THRESHOLD = 0.15;
 
 /**
- * Computes a deterministic, zero-noise daily portfolio brief from live or simulated holdings.
+ * Computes a deterministic, zero-noise daily portfolio brief from live holdings.
  * Surfaces only decision-relevant metrics: cash vs invested split, best/worst mover, and concentration flags.
  */
 export function computeDeskBrief(input: DeskBriefInput): DeskBrief {

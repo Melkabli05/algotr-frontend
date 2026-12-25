@@ -1,10 +1,12 @@
-import { HTMLSelect, HTMLTable, Tag } from "@blueprintjs/core";
+import { HTMLSelect, HTMLTable } from "@blueprintjs/core";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
 import { Chart } from "../components/Chart";
 import { Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
 import { percent, quantity, time } from "../format";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
@@ -134,16 +136,19 @@ export function Storyboard({ events }: { events: Event[] }) {
     ),
   }));
   return (
-    <section className="panel stack">
-      <div className="row">
-        <h2 className="panel-title grow">Risk storyboard</h2>
+    <SectionCard
+      id="risk-storyboard"
+      title="Risk storyboard"
+      badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      actions={
         <HTMLSelect
           aria-label="Window"
           value={hours}
           options={HOURS}
           onChange={(event) => setHours(Number(event.currentTarget.value))}
         />
-      </div>
+      }
+    >
       <Timeline events={events} since={since} />
       <EventList events={events.filter((event) => new Date(event.time).getTime() >= since)} />
       <Loadable
@@ -244,15 +249,18 @@ export function Storyboard({ events }: { events: Event[] }) {
                   </td>
                   <td>{item.limit}</td>
                   <td className="right">
-                    <Tag minimal intent={item.used >= 0.95 ? "danger" : "warning"}>
-                      {percent(item.used, 0)}
-                    </Tag>
+                    <StatusBadge
+                      kind="risk"
+                      value={item.used >= 0.95 ? "critical" : "warn"}
+                      label={percent(item.used, 0)}
+                      compact
+                    />
                   </td>
                 </tr>
               ))}
           </tbody>
         </HTMLTable>
       </Loadable>
-    </section>
+    </SectionCard>
   );
 }

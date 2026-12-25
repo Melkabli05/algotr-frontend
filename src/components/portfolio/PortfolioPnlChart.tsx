@@ -1,22 +1,15 @@
 import { Button, SegmentedControl } from "@blueprintjs/core";
-import { useId, useMemo, useState } from "react";
+import * as echarts from "echarts/core";
+import type { EChartsOption } from "echarts/types/dist/shared";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { money, percent, quantity, signedMoney, signedPercent, tone } from "../../format";
 import { themePalette } from "../../shell/palette";
+import { Chart } from "../Chart";
+import { ChartCard } from "../ChartCard";
 import { Figure } from "../Figure";
+import { StateView } from "../StateView";
+import { StatusBadge } from "../StatusBadge";
 import type {
   IntradayPnlPoint,
   PortfolioPnlSummary,
@@ -54,71 +47,56 @@ function formatAxisSigned(value: number, metric: PositionPnlMetric): string {
   return `${sign}$${abs.toFixed(0)}`;
 }
 
-function PositionTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: { payload?: BarDatum }[];
-}) {
-  const item = payload?.[0]?.payload;
-  if (!active || !item) return null;
-  const plTone = tone(item.unrealizedPl);
-  return (
-    <div className="m3-chart-tooltip">
-      <div className="m3-chart-tooltip-time">
-        <strong>{item.symbol}</strong>
-        <span className="muted"> · {item.assetClass === "crypto" ? "Crypto" : "Equity"}</span>
-      </div>
-      <div className="m3-chart-tooltip-row">
-        <span className="muted">Unrealized P&amp;L</span>
-        <strong className={`num ${plTone !== "flat" ? plTone : ""}`}>
-          {signedMoney(item.unrealizedPl)} ({signedPercent(item.gainPct)})
-        </strong>
-      </div>
-      <div className="m3-chart-tooltip-row">
-        <span className="muted">Market value</span>
-        <span className="num">
-          {money(item.value)} ({percent(item.weight)})
-        </span>
-      </div>
-      <div className="m3-chart-tooltip-row">
-        <span className="muted">Qty · Mark</span>
-        <span className="num">
-          {quantity(item.qty)} @ {money(item.price)}
-        </span>
-      </div>
-      <div className="m3-chart-tooltip-row">
-        <span className="muted">Avg entry</span>
-        <span className="num">{money(item.avgEntry)}</span>
-      </div>
-    </div>
-  );
+function useEChartsClick(
+  containerRef: RefObject<HTMLDivElement | null>,
+  onClick: (symbol: string) => void,
+) {
+  const onClickRef = useRef(onClick);
+  onClickRef.current = onClick;
+
+  useEffect(() => {
+    const root = containerRef.current;
+    if (!root) return;
+
+    let attached: echarts.ECharts | null = null;
+    const handler = (params: unknown) => {
+      const p = params as { name?: string; data?: { symbol?: string } };
+      const sym = p.data?.symbol ?? p.name;
+      if (typeof sym === "string" && sym.length > 0) {
+        onClickRef.current(sym);
+      }
+    };
+
+    const bind = () => {
+      const el = root.querySelector<HTMLElement>(".echarts-for-react");
+      if (!el) return;
+      const instance = echarts.getInstanceByDom(el);
+      if (instance && instance !== attached) {
+        attached?.off("click", handler);
+        instance.on("click", handler);
+        attached = instance;
+      }
+    };
+
+    bind();
+    const observer = new MutationObserver(() => bind());
+    observer.observe(root, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      attached?.off("click", handler);
+    };
+  }, [containerRef]);
 }
 
-function IntradayPnlTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: { payload?: IntradayPnlPoint }[];
-}) {
-  const pt = payload?.[0]?.payload;
-  if (!active || !pt) return null;
-  const plTone = tone(pt.pnl);
-  return (
-    <div className="m3-chart-tooltip">
-      <div className="m3-chart-tooltip-time num">{pt.label}</div>
-      <div className="m3-chart-tooltip-row">
-        <span className="muted">Portfolio P&amp;L</span>
-        <strong className={`num ${plTone !== "flat" ? plTone : ""}`}>{signedMoney(pt.pnl)}</strong>
-      </div>
-      <div className="m3-chart-tooltip-row">
-        <span className="muted">Return on cost</span>
-        <span className={`num ${plTone !== "flat" ? plTone : ""}`}>{signedPercent(pt.pnlPct)}</span>
-      </div>
-    </div>
-  );
+function formatPositionTooltipHtml(item: BarDatum): string {
+  const asset = item.assetClass === "crypto" ? "Crypto" : "Equity";
+  return [
+    `<div style="font-weight:600;margin-bottom:4px">${item.symbol} <span style="opacity:0.7;font-weight:400">· ${asset}</span></div>`,
+    `<div>Unrealized P&amp;L: <strong>${signedMoney(item.unrealizedPl)} (${signedPercent(item.gainPct)})</strong></div>`,
+    `<div>Market value: ${money(item.value)} (${percent(item.weight)})</div>`,
+    `<div>Position: ${quantity(item.qty)} @ ${money(item.price)}</div>`,
+    `<div>Avg entry: ${money(item.avgEntry)}</div>`,
+  ].join("");
 }
 
 export function PortfolioPnlChart({
@@ -126,7 +104,6 @@ export function PortfolioPnlChart({
   summary,
   intradayPnl = [],
   dark,
-  simulated = false,
   paused = false,
   onTogglePause,
   onSelectSymbol,
@@ -134,10 +111,18 @@ export function PortfolioPnlChart({
   compact = false,
   embedded = false,
 }: Props) {
-  const gradId = useId().replace(/:/g, "");
   const [metric, setMetric] = useState<PositionPnlMetric>("pl");
   const [rightTab, setRightTab] = useState<"intraday" | "allocation">("intraday");
   const colors = themePalette(dark);
+  const pnlChartWrapRef = useRef<HTMLDivElement>(null);
+  const allocChartWrapRef = useRef<HTMLDivElement>(null);
+
+  useEChartsClick(pnlChartWrapRef, (symbol) => {
+    onSelectSymbol?.(symbol);
+  });
+  useEChartsClick(allocChartWrapRef, (symbol) => {
+    onSelectSymbol?.(symbol);
+  });
 
   const barData = useMemo<BarDatum[]>(() => {
     const mapped = items.map((item) => ({
@@ -163,123 +148,245 @@ export function PortfolioPnlChart({
     [items],
   );
 
-  const intradayZeroOffset = useMemo(() => {
-    if (intradayPnl.length === 0) return 0.5;
-    let maxVal = -Infinity;
-    let minVal = Infinity;
-    for (const pt of intradayPnl) {
-      if (pt.pnl > maxVal) maxVal = pt.pnl;
-      if (pt.pnl < minVal) minVal = pt.pnl;
-    }
-    if (maxVal <= 0) return 0;
-    if (minVal >= 0) return 1;
-    return maxVal / (maxVal - minVal);
-  }, [intradayPnl]);
-
   const barHeight = Math.max(210, Math.min(340, barData.length * 34 + 36));
   const totalTone = tone(summary.totalUnrealizedPl);
+
+  const pnlOption = useMemo<EChartsOption>(() => {
+    const bySymbol = new Map(barData.map((d) => [d.symbol, d]));
+    return {
+      grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (params: unknown) => {
+          const list = Array.isArray(params) ? params : [params];
+          const first = list[0] as { name?: string } | undefined;
+          const item = first?.name ? bySymbol.get(first.name) : undefined;
+          return item ? formatPositionTooltipHtml(item) : "";
+        },
+      },
+      xAxis: {
+        type: "value",
+        axisLabel: {
+          formatter: (val: number) => formatAxisSigned(val, metric),
+        },
+      },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: barData.map((d) => d.symbol),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: colors.ink,
+          fontWeight: 600,
+          fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
+        },
+      },
+      series: [
+        {
+          type: "bar",
+          barMaxWidth: 22,
+          data: barData.map((entry) => {
+            const val = metric === "pl" ? entry.unrealizedPl : entry.gainPctDisplay;
+            const fill = val >= 0 ? colors.gain : colors.loss;
+            const dimmed = selectedSymbol != null && selectedSymbol !== entry.symbol;
+            return {
+              value: val,
+              symbol: entry.symbol,
+              itemStyle: {
+                color: fill,
+                opacity: dimmed ? 0.4 : 0.9,
+                borderRadius: 4,
+              },
+            };
+          }),
+          markLine: {
+            silent: true,
+            symbol: "none",
+            lineStyle: { color: colors.muted, type: "solid", opacity: 0.7 },
+            label: { show: false },
+            data: [{ xAxis: 0 }],
+          },
+        },
+      ],
+    };
+  }, [barData, metric, colors, selectedSymbol]);
+
+  const intradayOption = useMemo<EChartsOption>(() => {
+    const stroke = summary.totalUnrealizedPl >= 0 ? colors.gain : colors.loss;
+    return {
+      grid: { left: 8, right: 16, top: 12, bottom: 8, containLabel: true },
+      tooltip: {
+        trigger: "axis",
+        formatter: (params: unknown) => {
+          const list = Array.isArray(params) ? params : [params];
+          const first = list[0] as { dataIndex?: number } | undefined;
+          const pt = first?.dataIndex != null ? intradayPnl[first.dataIndex] : undefined;
+          if (!pt) return "";
+          return [
+            `<div style="font-weight:600;margin-bottom:4px">${pt.label}</div>`,
+            `<div>Portfolio P&amp;L: <strong>${signedMoney(pt.pnl)}</strong></div>`,
+            `<div>Return on cost: ${signedPercent(pt.pnlPct)}</div>`,
+          ].join("");
+        },
+      },
+      xAxis: {
+        type: "category",
+        data: intradayPnl.map((pt) => pt.label),
+        axisTick: { show: false },
+      },
+      yAxis: {
+        type: "value",
+        position: "right",
+        scale: true,
+        axisLabel: {
+          formatter: (val: number) => formatAxisSigned(val, "pl"),
+        },
+      },
+      series: [
+        {
+          type: "line",
+          smooth: false,
+          showSymbol: false,
+          lineStyle: { color: stroke, width: 2 },
+          itemStyle: { color: stroke },
+          areaStyle: {
+            color: stroke,
+            opacity: dark ? 0.18 : 0.14,
+          },
+          data: intradayPnl.map((pt) => pt.pnl),
+          markLine: {
+            silent: true,
+            symbol: "none",
+            lineStyle: { color: colors.muted, type: "solid", opacity: 0.7 },
+            label: { show: false },
+            data: [{ yAxis: 0 }],
+          },
+        },
+      ],
+    };
+  }, [intradayPnl, summary.totalUnrealizedPl, colors, dark]);
+
+  const allocationOption = useMemo<EChartsOption>(() => {
+    const bySymbol = new Map(allocationData.map((d) => [d.symbol, d]));
+    return {
+      grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (params: unknown) => {
+          const list = Array.isArray(params) ? params : [params];
+          const first = list[0] as { name?: string } | undefined;
+          const item = first?.name ? bySymbol.get(first.name) : undefined;
+          return item ? formatPositionTooltipHtml(item) : "";
+        },
+      },
+      xAxis: {
+        type: "value",
+        axisLabel: {
+          formatter: (val: number) => `${val.toFixed(0)}%`,
+        },
+      },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: allocationData.map((d) => d.symbol),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: colors.ink,
+          fontWeight: 600,
+          fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
+        },
+      },
+      series: [
+        {
+          type: "bar",
+          barMaxWidth: 20,
+          data: allocationData.map((entry) => ({
+            value: entry.weightDisplay,
+            symbol: entry.symbol,
+            itemStyle: {
+              color: colors.accent,
+              opacity: selectedSymbol != null && selectedSymbol !== entry.symbol ? 0.35 : 0.88,
+              borderRadius: [0, 4, 4, 0],
+            },
+          })),
+        },
+      ],
+    };
+  }, [allocationData, colors, selectedSymbol]);
 
   if (items.length === 0) {
     if (embedded) {
       return (
-        <p className="muted m-0">
-          Open positions will appear here with real-time P&amp;L and exposure breakdowns.
-        </p>
+        <StateView
+          state="empty"
+          icon="chart"
+          message="No open positions. Real-time P&L and exposure breakdowns appear here when positions are held."
+        />
       );
     }
     return (
-      <section className="panel" aria-labelledby="portfolio-pnl-title">
-        <h2 className="panel-title" id="portfolio-pnl-title">
-          Portfolio P&amp;L
-        </h2>
-        <p className="muted m-0">
-          Open positions will appear here with real-time P&amp;L and exposure breakdowns.
-        </p>
-      </section>
+      <ChartCard id="portfolio-pnl" title="Portfolio P&L" dataNature="historical">
+        <StateView
+          state="empty"
+          icon="chart"
+          message="No open positions. Real-time P&L and exposure breakdowns appear here when positions are held."
+        />
+      </ChartCard>
     );
   }
 
-  const Wrapper = embedded ? "div" : "section";
+  const controls = (
+    <>
+      <SegmentedControl
+        small
+        aria-label="Position P&L metric"
+        options={[
+          { label: "P&L ($)", value: "pl" },
+          { label: "Return (%)", value: "pct" },
+        ]}
+        value={metric}
+        onValueChange={(value) => setMetric(value as PositionPnlMetric)}
+      />
+      {!compact && onTogglePause ? (
+        <Button
+          small
+          outlined
+          icon={paused ? "play" : "pause"}
+          onClick={onTogglePause}
+          aria-label={paused ? "Resume portfolio stream" : "Pause portfolio stream"}
+        >
+          {paused ? "Resume" : "Pause"}
+        </Button>
+      ) : null}
+      {compact && !embedded ? (
+        <Link to="/positions" className="chart-link">
+          All positions
+        </Link>
+      ) : null}
+    </>
+  );
 
-  return (
-    <Wrapper
-      className={embedded ? "stack-sm" : "panel"}
-      aria-labelledby={embedded ? undefined : "portfolio-pnl-title"}
-      data-testid="portfolio-pnl-panel"
-    >
-      <div className="chart-panel-head">
-        <div className="chart-panel-title-block">
-          {!embedded ? (
-            <div className="chart-panel-title-row">
-              <h2 className="panel-title m-0" id="portfolio-pnl-title">
-                {compact ? "Portfolio P&L breakdown" : "Portfolio P&L & exposure"}
-              </h2>
-              {simulated ? (
-                <span className="stream-status-text">
-                  <span className={`dot ${paused ? "dot-warn" : "dot-ok"}`} aria-hidden="true" />
-                  {paused ? "Stream paused" : "Simulated live stream"}
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-          {compact ? (
-            <div className="chart-kpi-inline">
-              <span className={`num ${totalTone !== "flat" ? totalTone : ""}`}>
-                {signedMoney(summary.totalUnrealizedPl)} ({signedPercent(summary.totalReturnPct)})
-              </span>
-              <span className="muted" aria-hidden="true">
-                ·
-              </span>
-              <span className="muted">
-                <span className="gain num">{summary.winners}</span> gainers ·{" "}
-                <span className="loss num">{summary.losers}</span> losers
-              </span>
-              {embedded && simulated ? (
-                <>
-                  <span className="muted" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="stream-status-text">
-                    <span className={`dot ${paused ? "dot-warn" : "dot-ok"}`} aria-hidden="true" />
-                    {paused ? "Stream paused" : "Simulated live stream"}
-                  </span>
-                </>
-              ) : null}
-            </div>
-          ) : null}
+  const body = (
+    <>
+      {compact ? (
+        <div className="chart-kpi-inline">
+          <span className={`num ${totalTone !== "flat" ? totalTone : ""}`}>
+            {signedMoney(summary.totalUnrealizedPl)} ({signedPercent(summary.totalReturnPct)})
+          </span>
+          <span className="muted" aria-hidden="true">
+            ·
+          </span>
+          <span className="muted">
+            <span className="gain num">{summary.winners}</span> gainers ·{" "}
+            <span className="loss num">{summary.losers}</span> losers
+          </span>
+          <StatusBadge kind="dataNature" value={paused ? "historical" : "live"} compact />
         </div>
-
-        <div className="chart-panel-controls">
-          <SegmentedControl
-            small
-            aria-label="Position P&L metric"
-            options={[
-              { label: "P&L ($)", value: "pl" },
-              { label: "Return (%)", value: "pct" },
-            ]}
-            value={metric}
-            onValueChange={(value) => setMetric(value as PositionPnlMetric)}
-          />
-          {!compact && onTogglePause ? (
-            <Button
-              small
-              outlined
-              icon={paused ? "play" : "pause"}
-              onClick={onTogglePause}
-              aria-label={paused ? "Resume portfolio stream" : "Pause portfolio stream"}
-            >
-              {paused ? "Resume" : "Pause"}
-            </Button>
-          ) : null}
-          {compact && !embedded ? (
-            <Link to="/positions" className="chart-link">
-              All positions
-            </Link>
-          ) : null}
-        </div>
-      </div>
-
-      {!compact ? (
+      ) : (
         <div className="strip pnl-summary-strip">
           <Figure
             lead
@@ -326,7 +433,7 @@ export function PortfolioPnlChart({
             />
           ) : null}
         </div>
-      ) : null}
+      )}
 
       <div className={compact ? "pnl-grid-compact" : "pnl-grid"}>
         <div className="pnl-subchart">
@@ -335,78 +442,41 @@ export function PortfolioPnlChart({
               <span className="figure-label">
                 {metric === "pl" ? "Unrealized P&L by position" : "Return on cost by position"}
               </span>
-              <span className="muted caption">Click any bar to inspect lots</span>
+              <span className="muted caption">Click any bar or ticker to inspect lots</span>
             </div>
           ) : null}
-          <div
-            className="recharts-stage"
-            style={{ height: barHeight }}
-            data-testid="position-pnl-chart"
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={barData}
-                layout="vertical"
-                margin={{ top: 6, right: 32, left: 4, bottom: 4 }}
-              >
-                <CartesianGrid
-                  horizontal={false}
-                  stroke={colors.rule}
-                  strokeOpacity={dark ? 0.4 : 0.6}
-                  strokeDasharray="3 3"
-                />
-                <XAxis
-                  type="number"
-                  tick={{
-                    fill: colors.muted,
-                    fontSize: 11,
-                    fontFamily: "IBM Plex Mono, monospace",
-                  }}
-                  axisLine={{ stroke: colors.rule }}
-                  tickLine={false}
-                  tickFormatter={(value: number) => formatAxisSigned(value, metric)}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="symbol"
-                  width={68}
-                  tick={{
-                    fill: colors.ink,
-                    fontSize: 12,
-                    fontWeight: 500,
-                    fontFamily: "IBM Plex Mono, monospace",
-                  }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  content={<PositionTooltip />}
-                  cursor={{
-                    fill: dark ? "rgba(230, 224, 233, 0.06)" : "rgba(29, 27, 32, 0.05)",
-                  }}
-                />
-                <ReferenceLine x={0} stroke={colors.muted} strokeOpacity={0.8} />
-                <Bar
-                  dataKey={metric === "pl" ? "unrealizedPl" : "gainPctDisplay"}
-                  radius={[4, 4, 4, 4]}
-                  maxBarSize={22}
-                  isAnimationActive={false}
-                  style={{ cursor: onSelectSymbol ? "pointer" : "default" }}
-                  onClick={(entry) => {
-                    const sym = (entry as { symbol?: string } | undefined)?.symbol;
-                    if (sym && onSelectSymbol) onSelectSymbol(sym);
-                  }}
-                >
-                  {barData.map((entry) => {
-                    const val = metric === "pl" ? entry.unrealizedPl : entry.gainPctDisplay;
-                    const fill = val >= 0 ? colors.gain : colors.loss;
-                    const dimmed = selectedSymbol != null && selectedSymbol !== entry.symbol;
-                    return <Cell key={entry.symbol} fill={fill} fillOpacity={dimmed ? 0.4 : 0.9} />;
-                  })}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          <div ref={pnlChartWrapRef} data-testid="position-pnl-chart">
+            <Chart
+              option={pnlOption}
+              height={barHeight}
+              label={
+                metric === "pl"
+                  ? "Unrealized P&L by position horizontal bar chart"
+                  : "Return percentage by position horizontal bar chart"
+              }
+            />
           </div>
+          {onSelectSymbol ? (
+            <section className="inline-actions mt-2" aria-label="Inspect position by symbol">
+              {barData.map((entry) => (
+                <Button
+                  key={entry.symbol}
+                  small
+                  minimal
+                  active={selectedSymbol === entry.symbol}
+                  aria-pressed={selectedSymbol === entry.symbol}
+                  onClick={() => onSelectSymbol(entry.symbol)}
+                >
+                  <span className="num">{entry.symbol}</span>{" "}
+                  <span className={`num ${tone(entry.unrealizedPl)}`}>
+                    {metric === "pl"
+                      ? signedMoney(entry.unrealizedPl)
+                      : signedPercent(entry.gainPct, 1)}
+                  </span>
+                </Button>
+              ))}
+            </section>
+          ) : null}
         </div>
 
         {!compact ? (
@@ -428,162 +498,60 @@ export function PortfolioPnlChart({
             </div>
 
             {rightTab === "intraday" ? (
-              <div
-                className="recharts-stage"
-                style={{ height: barHeight }}
-                data-testid="intraday-pnl-chart"
-              >
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={intradayPnl} margin={{ top: 10, right: 10, left: 4, bottom: 4 }}>
-                    <defs>
-                      <linearGradient id={`intra-pnl-${gradId}`} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={colors.gain} stopOpacity={dark ? 0.3 : 0.22} />
-                        <stop
-                          offset={`${intradayZeroOffset * 100}%`}
-                          stopColor={colors.gain}
-                          stopOpacity={0.04}
-                        />
-                        <stop
-                          offset={`${intradayZeroOffset * 100}%`}
-                          stopColor={colors.loss}
-                          stopOpacity={0.04}
-                        />
-                        <stop
-                          offset="100%"
-                          stopColor={colors.loss}
-                          stopOpacity={dark ? 0.32 : 0.24}
-                        />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid
-                      vertical={false}
-                      stroke={colors.rule}
-                      strokeOpacity={dark ? 0.4 : 0.6}
-                      strokeDasharray="3 3"
-                    />
-                    <XAxis
-                      dataKey="label"
-                      tick={{
-                        fill: colors.muted,
-                        fontSize: 11,
-                        fontFamily: "IBM Plex Mono, monospace",
-                      }}
-                      axisLine={{ stroke: colors.rule }}
-                      tickLine={false}
-                      minTickGap={36}
-                    />
-                    <YAxis
-                      orientation="right"
-                      width={58}
-                      domain={["auto", "auto"]}
-                      tick={{
-                        fill: colors.muted,
-                        fontSize: 11,
-                        fontFamily: "IBM Plex Mono, monospace",
-                      }}
-                      axisLine={false}
-                      tickLine={false}
-                      tickFormatter={(value: number) => formatAxisSigned(value, "pl")}
-                    />
-                    <Tooltip
-                      content={<IntradayPnlTooltip />}
-                      cursor={{ stroke: colors.muted, strokeWidth: 1, strokeDasharray: "3 3" }}
-                    />
-                    <ReferenceLine y={0} stroke={colors.muted} strokeOpacity={0.75} />
-                    <Area
-                      type="monotone"
-                      dataKey="pnl"
-                      stroke={summary.totalUnrealizedPl >= 0 ? colors.gain : colors.loss}
-                      strokeWidth={2}
-                      fill={`url(#intra-pnl-${gradId})`}
-                      isAnimationActive={false}
-                      dot={false}
-                      activeDot={{
-                        r: 4,
-                        strokeWidth: 2,
-                        stroke: colors.panel,
-                        fill: summary.totalUnrealizedPl >= 0 ? colors.gain : colors.loss,
-                      }}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+              <div data-testid="intraday-pnl-chart">
+                {intradayPnl.length >= 2 ? (
+                  <Chart
+                    option={intradayOption}
+                    height={barHeight}
+                    label="Intraday portfolio P&L area chart"
+                  />
+                ) : (
+                  <StateView
+                    state="empty"
+                    icon="pulse"
+                    message={
+                      intradayPnl.length === 1
+                        ? "Initial session mark recorded; waiting for live quote updates to trace intraday P&L."
+                        : "No intraday session P&L ticks recorded yet."
+                    }
+                  />
+                )}
               </div>
             ) : (
-              <div
-                className="recharts-stage"
-                style={{ height: barHeight }}
-                data-testid="allocation-chart"
-              >
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={allocationData}
-                    layout="vertical"
-                    margin={{ top: 6, right: 32, left: 4, bottom: 4 }}
-                  >
-                    <CartesianGrid
-                      horizontal={false}
-                      stroke={colors.rule}
-                      strokeOpacity={dark ? 0.4 : 0.6}
-                      strokeDasharray="3 3"
-                    />
-                    <XAxis
-                      type="number"
-                      tick={{
-                        fill: colors.muted,
-                        fontSize: 11,
-                        fontFamily: "IBM Plex Mono, monospace",
-                      }}
-                      axisLine={{ stroke: colors.rule }}
-                      tickLine={false}
-                      tickFormatter={(value: number) => `${value.toFixed(0)}%`}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="symbol"
-                      width={68}
-                      tick={{
-                        fill: colors.ink,
-                        fontSize: 12,
-                        fontWeight: 500,
-                        fontFamily: "IBM Plex Mono, monospace",
-                      }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip
-                      content={<PositionTooltip />}
-                      cursor={{
-                        fill: dark ? "rgba(230, 224, 233, 0.06)" : "rgba(29, 27, 32, 0.05)",
-                      }}
-                    />
-                    <Bar
-                      dataKey="weightDisplay"
-                      radius={[0, 4, 4, 0]}
-                      maxBarSize={20}
-                      isAnimationActive={false}
-                      style={{ cursor: onSelectSymbol ? "pointer" : "default" }}
-                      onClick={(entry) => {
-                        const sym = (entry as { symbol?: string } | undefined)?.symbol;
-                        if (sym && onSelectSymbol) onSelectSymbol(sym);
-                      }}
-                    >
-                      {allocationData.map((entry) => (
-                        <Cell
-                          key={entry.symbol}
-                          fill={colors.accent}
-                          fillOpacity={
-                            selectedSymbol != null && selectedSymbol !== entry.symbol ? 0.35 : 0.88
-                          }
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+              <div ref={allocChartWrapRef} data-testid="allocation-chart">
+                <Chart
+                  option={allocationOption}
+                  height={barHeight}
+                  label="Portfolio allocation by position horizontal bar chart"
+                />
               </div>
             )}
           </div>
         ) : null}
       </div>
-    </Wrapper>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="stack-sm" data-testid="portfolio-pnl-panel">
+        <div className="chart-panel-head" style={{ marginBottom: 4 }}>
+          <div className="chart-panel-title-block" />
+          <div className="chart-panel-controls">{controls}</div>
+        </div>
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <ChartCard
+      id="portfolio-pnl"
+      title={compact ? "Portfolio P&L breakdown" : "Portfolio P&L & exposure"}
+      dataNature={paused ? "historical" : "live"}
+      controls={controls}
+    >
+      <div data-testid="portfolio-pnl-panel">{body}</div>
+    </ChartCard>
   );
 }

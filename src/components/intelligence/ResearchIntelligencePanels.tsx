@@ -5,28 +5,39 @@ import {
   Collapse,
   FormGroup,
   HTMLSelect,
-  HTMLTable,
   InputGroup,
   NumericInput,
   Tag,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import type { ColDef } from "ag-grid-community";
+import { useMemo, useState } from "react";
 import { api, detail } from "../../api/client";
 import { invalidateIntelligence } from "../../api/invalidation";
 import { useDecisionsQuery, useGraveyardQuery, useStrategyCatalogQuery } from "../../api/queries";
 import type { components } from "../../api/schema";
-import { money, percent, signedPercent, time } from "../../format";
+import { money, percent, signedPercent } from "../../format";
+import { usePhone } from "../../shell/mobile";
 import { themePalette } from "../../shell/palette";
 import { useDark } from "../../shell/theme";
 import { notifySuccess } from "../../toaster";
 import { Chart } from "../Chart";
-import { Th } from "../Explained";
+import { ChartCard } from "../ChartCard";
+import { numClass, percentCell, signedPercentCell, timeCell } from "../cells";
 import { Figure } from "../Figure";
+import { Grid } from "../Grid";
 import { Loadable } from "../Loadable";
+import { SectionCard } from "../SectionCard";
+import { StatusBadge } from "../StatusBadge";
 
 type AgentRole = components["schemas"]["RoleDispatchRequest"]["role"];
 type AgentAction = components["schemas"]["RoleDispatchRequest"]["action"];
+type RegimeBreakdownRow = components["schemas"]["ExperimentVerdict"]["regime_breakdown"][number];
+type CompetitorRow = components["schemas"]["LaboratoryReport"]["competitors"][number];
+type DnaProfileRow = components["schemas"]["StrategyDNA"];
+type DnaSimilarityRow = components["schemas"]["SimilarityPair"];
+type GraveyardEntry = components["schemas"]["GraveyardEntry"];
+type CapitalProposal = components["schemas"]["CapitalProposal"];
 
 const ROLES: { value: AgentRole; label: string; bounds: string }[] = [
   { value: "research", label: "Research Agent", bounds: "read_evidence, run_research" },
@@ -68,13 +79,11 @@ export function ResearchOverviewPanel({
   const decisions = useDecisionsQuery(50);
 
   return (
-    <section className="panel stack-sm">
-      <div className="panel-head">
-        <h2 className="panel-title m-0">Research health</h2>
-        <span className="m3-notice-inline">
-          Reproducible hypothesis → OOS validation → competition → replay
-        </span>
-      </div>
+    <SectionCard
+      title="Research health"
+      subtitle="Reproducible hypothesis → OOS validation → competition → replay"
+      badge={<StatusBadge kind="dataNature" value="historical" compact />}
+    >
       <div className="m3-stat-grid">
         <Figure label="Catalog strategies" value={catalog.data ? catalog.data.length : "—"} />
         <Figure label="Graveyard archives" value={graveyard.data ? graveyard.data.length : "—"} />
@@ -97,14 +106,16 @@ export function ResearchOverviewPanel({
           Graveyard
         </Button>
         <Button small outlined icon="history" onClick={() => onSelectTab("replay")}>
-          Replay & Markets
+          Replay & Vetoes
         </Button>
       </div>
-    </section>
+    </SectionCard>
   );
 }
 
 export function ResearchFactoryPanel() {
+  const dark = useDark();
+  const phone = usePhone();
   const client = useQueryClient();
   const catalog = useStrategyCatalogQuery();
   const strategies = (catalog.data ?? []).map((s) => s.name);
@@ -126,15 +137,46 @@ export function ResearchFactoryPanel() {
 
   const data = run.data;
 
+  const regimeCols = useMemo<ColDef<RegimeBreakdownRow>[]>(
+    () => [
+      { field: "regime", headerName: "Regime", minWidth: 120 },
+      { field: "days", headerName: "Days", cellClass: numClass, type: "rightAligned" },
+      {
+        field: "sharpe",
+        headerName: "Sharpe",
+        valueFormatter: (p) => Number(p.value).toFixed(2),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "mean_daily",
+        headerName: "Mean daily",
+        valueFormatter: (p) => signedPercent(p.value, 3),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+    ],
+    [],
+  );
+
   return (
     <div className="stack">
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <h2 className="panel-title m-0">Strategy Research Factory</h2>
-          <Tag minimal round>
-            Chronological OOS validation
-          </Tag>
-        </div>
+      <SectionCard
+        title="Strategy Research Factory"
+        subtitle={
+          archiveOnReject
+            ? "Chronological OOS validation · archives rejections to Graveyard"
+            : "Computed on demand — not persisted"
+        }
+        badge={
+          <>
+            <StatusBadge kind="dataNature" value="historical" compact />
+            <Tag minimal round>
+              {archiveOnReject ? "Archives rejections" : "Not persisted"}
+            </Tag>
+          </>
+        }
+      >
         <div className="settings-fields">
           <FormGroup label="Strategy" labelFor="rf-strat" className="m-0">
             <HTMLSelect
@@ -192,7 +234,8 @@ export function ResearchFactoryPanel() {
         <div className="row">
           <Checkbox
             className="m-0"
-            checked={archiveOnReject}
+            disabled={phone}
+            checked={!phone && archiveOnReject}
             onChange={(e) => setArchiveOnReject(e.currentTarget.checked)}
             label="Archive to Graveyard if rejected"
           />
@@ -207,7 +250,7 @@ export function ResearchFactoryPanel() {
                   benchmark: benchmark.trim() || "SPUS",
                   train_fraction: trainFraction,
                   trials,
-                  archive_on_reject: archiveOnReject,
+                  archive_on_reject: !phone && archiveOnReject,
                   hypothesis: hypothesis.trim() || null,
                 },
               })
@@ -221,24 +264,30 @@ export function ResearchFactoryPanel() {
             {detail(run.error)}
           </Callout>
         ) : null}
-      </section>
+      </SectionCard>
 
       {data ? (
-        <section className="panel stack-sm">
-          <div className="panel-head">
-            <div className="row">
-              <h3 className="panel-title m-0">Experiment scorecard · {data.strategy_name}</h3>
-              <Tag minimal round intent={data.approved ? "success" : "danger"}>
-                {data.verdict.toUpperCase()}
-              </Tag>
-            </div>
-            {data.prior_graveyard_hits > 0 ? (
-              <Tag minimal intent="warning">
-                {data.prior_graveyard_hits} prior graveyard match
-                {data.prior_graveyard_hits === 1 ? "" : "es"}
-              </Tag>
-            ) : null}
-          </div>
+        <SectionCard
+          title={`Experiment scorecard · ${data.strategy_name}`}
+          badge={
+            <>
+              <StatusBadge
+                kind="risk"
+                value={data.approved ? "normal" : "critical"}
+                label={data.verdict.toUpperCase()}
+                compact
+              />
+              {data.prior_graveyard_hits > 0 ? (
+                <StatusBadge
+                  kind="risk"
+                  value="elevated"
+                  label={`${data.prior_graveyard_hits} prior graveyard match${data.prior_graveyard_hits === 1 ? "" : "es"}`}
+                  compact
+                />
+              ) : null}
+            </>
+          }
+        >
           <div className="m3-stat-grid">
             <Figure label="OOS days" value={data.oos_days} />
             <Figure label="Net Sharpe" value={data.net_sharpe.toFixed(2)} />
@@ -263,34 +312,62 @@ export function ResearchFactoryPanel() {
             </p>
           ) : null}
           {data.regime_breakdown.length > 0 ? (
-            <HTMLTable compact striped className="table-full num">
-              <thead>
-                <tr>
-                  <Th>Regime</Th>
-                  <Th className="right">Days</Th>
-                  <Th className="right">Sharpe</Th>
-                  <Th className="right">Mean daily</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.regime_breakdown.map((r) => (
-                  <tr key={r.regime}>
-                    <td>{r.regime}</td>
-                    <td className="right">{r.days}</td>
-                    <td className="right">{r.sharpe.toFixed(2)}</td>
-                    <td className="right">{signedPercent(r.mean_daily, 3)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
+            <Grid
+              rows={data.regime_breakdown}
+              columns={regimeCols}
+              rowId={(row) => row.regime}
+              dark={dark}
+              ariaLabel="Experiment regime breakdown"
+            />
           ) : null}
-        </section>
+        </SectionCard>
       ) : null}
     </div>
   );
 }
 
+interface MarketplaceRow {
+  strategy: string;
+  allocated_usd: number;
+  weight: number;
+  score: number;
+}
+
+interface ProposalDraft extends CapitalProposal {
+  _key: string;
+}
+
+const DEFAULT_PROPOSALS: ProposalDraft[] = [
+  {
+    _key: "prop-1",
+    strategy: "halal-etf-trend",
+    expected_annual_return: 0.12,
+    expected_annual_vol: 0.14,
+    uncertainty: 0.2,
+    cost_bps: 10,
+    annual_turnover: 2,
+    liquidity_cap_usd: 500_000,
+    requested_capital_usd: 60_000,
+    correlation_with_book: 0.15,
+  },
+  {
+    _key: "prop-2",
+    strategy: "halal-etf-rotation",
+    expected_annual_return: 0.15,
+    expected_annual_vol: 0.18,
+    uncertainty: 0.3,
+    cost_bps: 12,
+    annual_turnover: 4,
+    liquidity_cap_usd: 400_000,
+    requested_capital_usd: 60_000,
+    correlation_with_book: 0.25,
+  },
+];
+
+let nextProposalSeq = 3;
+
 export function LaboratoryPanel() {
+  const dark = useDark();
   const catalog = useStrategyCatalogQuery();
   const strategies = (catalog.data ?? []).map((s) => s.name);
 
@@ -298,8 +375,17 @@ export function LaboratoryPanel() {
   const [selectMethod, setSelectMethod] = useState<"bma" | "thompson">("bma");
   const [marketCapital, setMarketCapital] = useState(100_000);
 
+  // Custom Capital Marketplace sensitivity calculator (POST /intelligence/marketplace)
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customCapital, setCustomCapital] = useState(100_000);
+  const [maxStrategyShare, setMaxStrategyShare] = useState(0.4);
+  const [maxUncertainty, setMaxUncertainty] = useState(0.8);
+  const [minNetSharpe, setMinNetSharpe] = useState(0.2);
+  const [proposals, setProposals] = useState<ProposalDraft[]>(DEFAULT_PROPOSALS);
+
   const lab = api.useMutation("post", "/intelligence/laboratory");
   const selector = api.useMutation("post", "/intelligence/select-strategies");
+  const customMarket = api.useMutation("post", "/intelligence/marketplace");
   const marketplace = api.useQuery(
     "get",
     "/intelligence/marketplace/snapshot",
@@ -314,16 +400,150 @@ export function LaboratoryPanel() {
     { staleTime: 60_000, retry: false },
   );
 
+  const competitorCols = useMemo<ColDef<CompetitorRow>[]>(
+    () => [
+      {
+        field: "rank",
+        headerName: "Rank",
+        valueFormatter: (p) => `#${p.value}`,
+        cellClass: numClass,
+        width: 80,
+      },
+      { field: "strategy_name", headerName: "Strategy", minWidth: 160 },
+      {
+        field: "net_sharpe",
+        headerName: "Net Sharpe",
+        valueFormatter: (p) => Number(p.value).toFixed(2),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "net_cagr",
+        headerName: "CAGR",
+        valueFormatter: signedPercentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "max_drawdown",
+        headerName: "Max DD",
+        valueFormatter: percentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "deflated_sharpe",
+        headerName: "DSR",
+        valueFormatter: (p) => percent(p.value, 0),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "final_equity",
+        headerName: "Final equity",
+        valueFormatter: (p) => money(p.value),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "total_orders",
+        headerName: "Orders",
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+    ],
+    [],
+  );
+
+  const snapshotRows = useMemo<MarketplaceRow[]>(() => {
+    const d = marketplace.data;
+    if (!d) return [];
+    return Object.entries(d.allocated_usd).map(([strategy, allocated_usd]) => ({
+      strategy,
+      allocated_usd,
+      weight: d.weights[strategy] ?? 0,
+      score: d.scores[strategy] ?? 0,
+    }));
+  }, [marketplace.data]);
+
+  const customRows = useMemo<MarketplaceRow[]>(() => {
+    const d = customMarket.data;
+    if (!d) return [];
+    return Object.entries(d.allocated_usd).map(([strategy, allocated_usd]) => ({
+      strategy,
+      allocated_usd,
+      weight: d.weights[strategy] ?? 0,
+      score: d.scores[strategy] ?? 0,
+    }));
+  }, [customMarket.data]);
+
+  const marketplaceCols = useMemo<ColDef<MarketplaceRow>[]>(
+    () => [
+      { field: "strategy", headerName: "Strategy", minWidth: 140 },
+      {
+        field: "allocated_usd",
+        headerName: "Award",
+        valueFormatter: (p) => money(p.value),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "weight",
+        headerName: "Weight",
+        valueFormatter: percentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "score",
+        headerName: "Utility",
+        valueFormatter: (p) => Number(p.value).toFixed(3),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+    ],
+    [],
+  );
+
+  const selectorRows = useMemo(
+    () =>
+      selector.data
+        ? Object.entries(selector.data.weights).map(([strategy, weight]) => ({ strategy, weight }))
+        : [],
+    [selector.data],
+  );
+
+  const selectorCols = useMemo<ColDef<{ strategy: string; weight: number }>[]>(
+    () => [
+      { field: "strategy", headerName: "Strategy", minWidth: 150 },
+      {
+        field: "weight",
+        headerName: "Weight",
+        valueFormatter: percentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+    ],
+    [],
+  );
+
+  const updateProposal = <K extends keyof CapitalProposal>(
+    keyId: string,
+    key: K,
+    value: CapitalProposal[K],
+  ) => {
+    setProposals((prev) =>
+      prev.map((row) => (row._key === keyId ? { ...row, [key]: value } : row)),
+    );
+  };
+
   return (
     <div className="stack">
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <div className="row">
-            <h2 className="panel-title m-0">Digital Market Laboratory</h2>
-            <Tag minimal round>
-              Identical costs & dates
-            </Tag>
-          </div>
+      <SectionCard
+        title="Digital Market Laboratory"
+        subtitle="Computed on demand — not persisted · identical fee assumptions and dates"
+        badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+        actions={
           <div className="inline-actions">
             <NumericInput
               style={{ width: 96 }}
@@ -353,7 +573,8 @@ export function LaboratoryPanel() {
               Run competition
             </Button>
           </div>
-        </div>
+        }
+      >
         {lab.isError ? (
           <Callout intent="danger" compact>
             {detail(lab.error)}
@@ -361,40 +582,17 @@ export function LaboratoryPanel() {
         ) : null}
         {lab.data ? (
           <div className="stack-xs">
-            <span className="muted num">
+            <span className="muted num caption">
               Window {lab.data.common_start} to {lab.data.common_end} ({lab.data.sessions} sessions
               · {lab.data.fee_bps} bps) · Winner: {lab.data.winner ?? "none"}
             </span>
-            <HTMLTable compact striped className="table-full num">
-              <thead>
-                <tr>
-                  <Th>Rank</Th>
-                  <Th>Strategy</Th>
-                  <Th className="right">Net Sharpe</Th>
-                  <Th className="right">CAGR</Th>
-                  <Th className="right">Max DD</Th>
-                  <Th className="right">DSR</Th>
-                  <Th className="right">Final equity</Th>
-                  <Th className="right">Orders</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {lab.data.competitors.map((c) => (
-                  <tr key={c.strategy_name}>
-                    <td>#{c.rank}</td>
-                    <td>
-                      <strong>{c.strategy_name}</strong>
-                    </td>
-                    <td className="right">{c.net_sharpe.toFixed(2)}</td>
-                    <td className="right">{signedPercent(c.net_cagr, 1)}</td>
-                    <td className="right">{percent(c.max_drawdown, 1)}</td>
-                    <td className="right">{percent(c.deflated_sharpe, 0)}</td>
-                    <td className="right">{money(c.final_equity)}</td>
-                    <td className="right">{c.total_orders}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
+            <Grid
+              rows={lab.data.competitors}
+              columns={competitorCols}
+              rowId={(row) => row.strategy_name}
+              dark={dark}
+              ariaLabel="Digital Market Laboratory competitors"
+            />
             {lab.data.clone_pairs.length > 0 ? (
               <Callout intent="warning" compact>
                 Behavioral clones detected:{" "}
@@ -407,13 +605,19 @@ export function LaboratoryPanel() {
               </Callout>
             ) : null}
           </div>
-        ) : null}
-      </section>
+        ) : (
+          <p className="muted m-0">
+            Pit every catalog strategy head-to-head on identical history and transaction costs.
+          </p>
+        )}
+      </SectionCard>
 
       <div className="grid-2">
-        <section className="panel stack-sm">
-          <div className="panel-head">
-            <h2 className="panel-title m-0">Capital allocation marketplace</h2>
+        <SectionCard
+          title="Capital allocation marketplace"
+          subtitle="Snapshot from stored strategy profiles"
+          badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+          actions={
             <NumericInput
               style={{ width: 130 }}
               min={1000}
@@ -422,7 +626,8 @@ export function LaboratoryPanel() {
               onValueChange={(v) => Number.isFinite(v) && setMarketCapital(v)}
               aria-label="Total capital USD"
             />
-          </div>
+          }
+        >
           <Loadable
             query={marketplace}
             rows={4}
@@ -435,36 +640,23 @@ export function LaboratoryPanel() {
                   <Figure label="Total capital" value={money(marketplace.data.total_capital_usd)} />
                   <Figure label="Cash reserve" value={money(marketplace.data.cash_reserve_usd)} />
                 </div>
-                <HTMLTable compact striped className="table-full num">
-                  <thead>
-                    <tr>
-                      <Th>Strategy</Th>
-                      <Th className="right">Award</Th>
-                      <Th className="right">Weight</Th>
-                      <Th className="right">Utility</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(marketplace.data.allocated_usd).map(([strat, usd]) => (
-                      <tr key={strat}>
-                        <td>{strat}</td>
-                        <td className="right">{money(usd)}</td>
-                        <td className="right">{percent(marketplace.data?.weights[strat], 1)}</td>
-                        <td className="right">
-                          {(marketplace.data?.scores[strat] ?? 0).toFixed(3)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </HTMLTable>
+                <Grid
+                  rows={snapshotRows}
+                  columns={marketplaceCols}
+                  rowId={(row) => row.strategy}
+                  dark={dark}
+                  ariaLabel="Capital marketplace snapshot"
+                />
               </div>
             ) : null}
           </Loadable>
-        </section>
+        </SectionCard>
 
-        <section className="panel stack-sm">
-          <div className="panel-head">
-            <h2 className="panel-title m-0">Regime-conditioned selector</h2>
+        <SectionCard
+          title="Regime-conditioned selector"
+          subtitle="Computed on demand — not persisted"
+          badge={<StatusBadge kind="dataNature" value="forecast" compact />}
+          actions={
             <div className="inline-actions">
               <HTMLSelect
                 value={selectMethod}
@@ -495,31 +687,278 @@ export function LaboratoryPanel() {
                 Select
               </Button>
             </div>
-          </div>
+          }
+        >
+          {selector.isError ? (
+            <Callout intent="danger" compact>
+              {detail(selector.error)}
+            </Callout>
+          ) : null}
           {selector.data ? (
             <div className="stack-xs">
-              <span className="muted num">
+              <span className="muted num caption">
                 Regime: <strong>{selector.data.current_regime}</strong> ·{" "}
                 {selector.data.regime_observations} observations
               </span>
-              <HTMLTable compact striped className="table-full num">
-                <tbody>
-                  {Object.entries(selector.data.weights).map(([k, v]) => (
-                    <tr key={k}>
-                      <td>{k}</td>
-                      <td className="right">{percent(v, 1)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </HTMLTable>
+              <Grid
+                rows={selectorRows}
+                columns={selectorCols}
+                rowId={(row) => row.strategy}
+                dark={dark}
+                ariaLabel="Regime-conditioned strategy weights"
+              />
             </div>
           ) : (
             <p className="muted m-0">
               Compute BMA or Thompson Sampling weights conditioned on the current market regime.
             </p>
           )}
-        </section>
+        </SectionCard>
       </div>
+
+      <SectionCard
+        title="Custom capital marketplace sensitivity"
+        subtitle="Computed on demand — not persisted · test custom strategy bids, uncertainty discounts, and concentration caps"
+        badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+        actions={
+          <Button
+            small
+            outlined
+            rightIcon={customOpen ? "chevron-up" : "chevron-down"}
+            onClick={() => setCustomOpen((v) => !v)}
+          >
+            {customOpen ? "Hide calculator" : "Open calculator"}
+          </Button>
+        }
+      >
+        <Collapse isOpen={customOpen}>
+          <div className="stack-sm">
+            <div className="settings-fields">
+              <FormGroup label="Total capital ($)" labelFor="mkt-cap" className="m-0">
+                <NumericInput
+                  id="mkt-cap"
+                  fill
+                  min={1000}
+                  stepSize={10000}
+                  value={customCapital}
+                  onValueChange={(v) => Number.isFinite(v) && setCustomCapital(v)}
+                />
+              </FormGroup>
+              <FormGroup label="Max strategy share" labelFor="mkt-share" className="m-0">
+                <NumericInput
+                  id="mkt-share"
+                  fill
+                  min={0.05}
+                  max={1}
+                  stepSize={0.05}
+                  value={maxStrategyShare}
+                  onValueChange={(v) => Number.isFinite(v) && setMaxStrategyShare(v)}
+                />
+              </FormGroup>
+              <FormGroup label="Max uncertainty" labelFor="mkt-unc" className="m-0">
+                <NumericInput
+                  id="mkt-unc"
+                  fill
+                  min={0.05}
+                  max={1}
+                  stepSize={0.05}
+                  value={maxUncertainty}
+                  onValueChange={(v) => Number.isFinite(v) && setMaxUncertainty(v)}
+                />
+              </FormGroup>
+              <FormGroup label="Min net Sharpe" labelFor="mkt-sharpe" className="m-0">
+                <NumericInput
+                  id="mkt-sharpe"
+                  fill
+                  min={-2}
+                  max={5}
+                  stepSize={0.1}
+                  value={minNetSharpe}
+                  onValueChange={(v) => Number.isFinite(v) && setMinNetSharpe(v)}
+                />
+              </FormGroup>
+            </div>
+
+            <div className="stack-xs">
+              {proposals.map((prop, idx) => (
+                <div key={prop._key} className="m3-sub-card stack-xs">
+                  <div className="panel-head">
+                    <strong>Proposal #{idx + 1}</strong>
+                    {proposals.length > 1 ? (
+                      <Button
+                        small
+                        minimal
+                        intent="danger"
+                        icon="trash"
+                        onClick={() =>
+                          setProposals((prev) => prev.filter((row) => row._key !== prop._key))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="settings-fields">
+                    <FormGroup label="Strategy" className="m-0">
+                      <InputGroup
+                        value={prop.strategy}
+                        onValueChange={(v) => updateProposal(prop._key, "strategy", v)}
+                      />
+                    </FormGroup>
+                    <FormGroup label="Exp. return (ann.)" className="m-0">
+                      <NumericInput
+                        fill
+                        stepSize={0.01}
+                        value={prop.expected_annual_return}
+                        onValueChange={(v) =>
+                          Number.isFinite(v) &&
+                          updateProposal(prop._key, "expected_annual_return", v)
+                        }
+                      />
+                    </FormGroup>
+                    <FormGroup label="Exp. vol (ann.)" className="m-0">
+                      <NumericInput
+                        fill
+                        min={0.01}
+                        stepSize={0.01}
+                        value={prop.expected_annual_vol}
+                        onValueChange={(v) =>
+                          Number.isFinite(v) && updateProposal(prop._key, "expected_annual_vol", v)
+                        }
+                      />
+                    </FormGroup>
+                    <FormGroup label="Uncertainty" className="m-0">
+                      <NumericInput
+                        fill
+                        min={0}
+                        max={1}
+                        stepSize={0.05}
+                        value={prop.uncertainty}
+                        onValueChange={(v) =>
+                          Number.isFinite(v) && updateProposal(prop._key, "uncertainty", v)
+                        }
+                      />
+                    </FormGroup>
+                    <FormGroup label="Requested ($)" className="m-0">
+                      <NumericInput
+                        fill
+                        min={0}
+                        stepSize={5000}
+                        value={prop.requested_capital_usd}
+                        onValueChange={(v) =>
+                          Number.isFinite(v) &&
+                          updateProposal(prop._key, "requested_capital_usd", v)
+                        }
+                      />
+                    </FormGroup>
+                    <FormGroup label="Corr. w/ book" className="m-0">
+                      <NumericInput
+                        fill
+                        min={-1}
+                        max={1}
+                        stepSize={0.05}
+                        value={prop.correlation_with_book}
+                        onValueChange={(v) =>
+                          Number.isFinite(v) &&
+                          updateProposal(prop._key, "correlation_with_book", v)
+                        }
+                      />
+                    </FormGroup>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="inline-actions">
+              <Button
+                small
+                outlined
+                icon="plus"
+                onClick={() => {
+                  const seq = nextProposalSeq;
+                  nextProposalSeq += 1;
+                  setProposals((prev) => [
+                    ...prev,
+                    {
+                      _key: `prop-${seq}`,
+                      strategy: `sleeve-${seq}`,
+                      expected_annual_return: 0.1,
+                      expected_annual_vol: 0.15,
+                      uncertainty: 0.25,
+                      cost_bps: 10,
+                      annual_turnover: 2,
+                      liquidity_cap_usd: 300_000,
+                      requested_capital_usd: 40_000,
+                      correlation_with_book: 0.1,
+                    },
+                  ]);
+                }}
+              >
+                Add proposal
+              </Button>
+              <Button
+                small
+                intent="primary"
+                icon="play"
+                loading={customMarket.isPending}
+                disabled={proposals.length === 0}
+                onClick={() =>
+                  customMarket.mutate({
+                    body: {
+                      proposals: proposals.map(({ _key: _, ...rest }) => rest),
+                      total_capital_usd: customCapital,
+                      max_strategy_share: maxStrategyShare,
+                      max_uncertainty: maxUncertainty,
+                      min_net_sharpe: minNetSharpe,
+                    },
+                  })
+                }
+              >
+                Run allocation
+              </Button>
+            </div>
+
+            {customMarket.isError ? (
+              <Callout intent="danger" compact>
+                {detail(customMarket.error)}
+              </Callout>
+            ) : null}
+
+            {customMarket.data ? (
+              <div className="stack-xs">
+                <div className="strip">
+                  <Figure
+                    label="Total capital"
+                    value={money(customMarket.data.total_capital_usd)}
+                  />
+                  <Figure label="Cash reserve" value={money(customMarket.data.cash_reserve_usd)} />
+                </div>
+                <Grid
+                  rows={customRows}
+                  columns={marketplaceCols}
+                  rowId={(row) => row.strategy}
+                  dark={dark}
+                  ariaLabel="Custom marketplace allocation results"
+                />
+                {Object.keys(customMarket.data.rejected).length > 0 ? (
+                  <Callout intent="warning" compact>
+                    Rejected bids:{" "}
+                    {Object.entries(customMarket.data.rejected)
+                      .map(([k, v]) => `${k} (${v})`)
+                      .join(" · ")}
+                  </Callout>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </Collapse>
+        {!customOpen ? (
+          <p className="muted caption m-0">
+            Expand to simulate custom capital proposals against uncertainty penalties and share caps
+            via POST /intelligence/marketplace.
+          </p>
+        ) : null}
+      </SectionCard>
     </div>
   );
 }
@@ -533,7 +972,18 @@ export function DnaCapacityPanel() {
   const [capStrategy, setCapStrategy] = useState("halal-etf-trend");
   const [advNotional, setAdvNotional] = useState(10_000_000);
 
+  // Custom Capacity sensitivity calculator (POST /intelligence/capacity)
+  const [calcGrossSharpe, setCalcGrossSharpe] = useState(1.2);
+  const [calcAnnualVol, setCalcAnnualVol] = useState(0.14);
+  const [calcAnnualTurnover, setCalcAnnualTurnover] = useState(2.5);
+  const [calcAdvNotional, setCalcAdvNotional] = useState(10_000_000);
+  const [calcSpreadBps, setCalcSpreadBps] = useState(5);
+  const [calcCommissionBps, setCalcCommissionBps] = useState(0);
+  const [calcImpactCoeff, setCalcImpactCoeff] = useState(0.1);
+  const [calcMaxPart, setCalcMaxPart] = useState(0.05);
+
   const dna = api.useMutation("post", "/intelligence/dna");
+  const customCap = api.useMutation("post", "/intelligence/capacity");
   const cap = api.useQuery(
     "get",
     "/intelligence/capacity/{strategy_name}",
@@ -546,11 +996,106 @@ export function DnaCapacityPanel() {
     { enabled: Boolean(capStrategy), staleTime: 60_000, retry: false },
   );
 
+  const profileCols = useMemo<ColDef<DnaProfileRow>[]>(
+    () => [
+      { field: "name", headerName: "Strategy", minWidth: 150 },
+      {
+        field: "sharpe",
+        headerName: "Sharpe",
+        valueFormatter: (p) => Number(p.value).toFixed(2),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "annual_return",
+        headerName: "Ann. ret",
+        valueFormatter: signedPercentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "annual_vol",
+        headerName: "Ann. vol",
+        valueFormatter: percentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "max_drawdown",
+        headerName: "Max DD",
+        valueFormatter: percentCell,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "annual_turnover",
+        headerName: "Turnover",
+        valueFormatter: (p) => `${Number(p.value).toFixed(1)}x`,
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "benchmark_beta",
+        headerName: "Beta",
+        valueFormatter: (p) => Number(p.value).toFixed(2),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+    ],
+    [],
+  );
+
+  const similarityCols = useMemo<ColDef<DnaSimilarityRow>[]>(
+    () => [
+      {
+        headerName: "Pair",
+        valueGetter: (p) => (p.data ? `${p.data.strategy_a} vs ${p.data.strategy_b}` : ""),
+        minWidth: 180,
+      },
+      {
+        field: "return_corr",
+        headerName: "Return corr",
+        valueFormatter: (p) => Number(p.value).toFixed(2),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "drawdown_overlap",
+        headerName: "DD overlap",
+        valueFormatter: (p) => percent(p.value, 0),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "composite_similarity",
+        headerName: "Similarity",
+        valueFormatter: (p) => percent(p.value, 0),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "is_clone",
+        headerName: "Clone?",
+        cellRenderer: (p: { value?: boolean }) => (
+          <StatusBadge
+            kind="risk"
+            value={p.value ? "elevated" : "normal"}
+            label={p.value ? "Clone" : "Distinct"}
+            compact
+          />
+        ),
+      },
+    ],
+    [],
+  );
+
   return (
     <div className="stack">
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <h2 className="panel-title m-0">Strategy DNA & clone detection</h2>
+      <SectionCard
+        title="Strategy DNA & clone detection"
+        subtitle="Computed on demand — not persisted"
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        actions={
           <Button
             small
             intent="primary"
@@ -561,7 +1106,8 @@ export function DnaCapacityPanel() {
           >
             Profile DNA
           </Button>
-        </div>
+        }
+      >
         {dna.isError ? (
           <Callout intent="danger" compact>
             {detail(dna.error)}
@@ -569,63 +1115,21 @@ export function DnaCapacityPanel() {
         ) : null}
         {dna.data ? (
           <div className="stack-xs">
-            <HTMLTable compact striped className="table-full num">
-              <thead>
-                <tr>
-                  <Th>Strategy</Th>
-                  <Th className="right">Sharpe</Th>
-                  <Th className="right">Ann. ret</Th>
-                  <Th className="right">Ann. vol</Th>
-                  <Th className="right">Max DD</Th>
-                  <Th className="right">Turnover</Th>
-                  <Th className="right">Beta</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {dna.data.profiles.map((p) => (
-                  <tr key={p.name}>
-                    <td>
-                      <strong>{p.name}</strong>
-                    </td>
-                    <td className="right">{p.sharpe.toFixed(2)}</td>
-                    <td className="right">{signedPercent(p.annual_return, 1)}</td>
-                    <td className="right">{percent(p.annual_vol, 1)}</td>
-                    <td className="right">{percent(p.max_drawdown, 1)}</td>
-                    <td className="right">{p.annual_turnover.toFixed(1)}x</td>
-                    <td className="right">{p.benchmark_beta.toFixed(2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
+            <Grid
+              rows={dna.data.profiles}
+              columns={profileCols}
+              rowId={(row) => row.name}
+              dark={dark}
+              ariaLabel="Strategy DNA profiles"
+            />
             {dna.data.similarities.length > 0 ? (
-              <HTMLTable compact className="table-full num">
-                <thead>
-                  <tr>
-                    <Th>Pair</Th>
-                    <Th className="right">Return corr</Th>
-                    <Th className="right">DD overlap</Th>
-                    <Th className="right">Similarity</Th>
-                    <Th>Clone?</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dna.data.similarities.map((s) => (
-                    <tr key={`${s.strategy_a}-${s.strategy_b}`}>
-                      <td>
-                        {s.strategy_a} vs {s.strategy_b}
-                      </td>
-                      <td className="right">{s.return_corr.toFixed(2)}</td>
-                      <td className="right">{percent(s.drawdown_overlap, 0)}</td>
-                      <td className="right">{percent(s.composite_similarity, 0)}</td>
-                      <td>
-                        <Tag minimal intent={s.is_clone ? "warning" : "none"}>
-                          {s.is_clone ? "Clone" : "Distinct"}
-                        </Tag>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </HTMLTable>
+              <Grid
+                rows={dna.data.similarities}
+                columns={similarityCols}
+                rowId={(row) => `${row.strategy_a}-${row.strategy_b}`}
+                dark={dark}
+                ariaLabel="Strategy DNA similarity pairs"
+              />
             ) : null}
           </div>
         ) : (
@@ -633,11 +1137,13 @@ export function DnaCapacityPanel() {
             Click Profile DNA to compare return signatures, turnover, beta, and behavioral overlap.
           </p>
         )}
-      </section>
+      </SectionCard>
 
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <h2 className="panel-title m-0">Strategy capacity envelope</h2>
+      <ChartCard
+        title="Strategy capacity envelope"
+        subtitle={`Estimated net Sharpe decay versus AUM for ${capStrategy}`}
+        dataNature="simulated"
+        controls={
           <div className="inline-actions">
             <HTMLSelect
               value={capStrategy}
@@ -658,7 +1164,8 @@ export function DnaCapacityPanel() {
               aria-label="ADV notional USD"
             />
           </div>
-        </div>
+        }
+      >
         <Loadable query={cap} rows={4}>
           {cap.data ? (
             <div className="stack-xs">
@@ -681,6 +1188,7 @@ export function DnaCapacityPanel() {
                   tooltip: { trigger: "axis" },
                   xAxis: {
                     type: "category",
+                    name: "AUM",
                     data: cap.data.curve.map((pt) => `$${(pt.aum_usd / 1e6).toFixed(2)}M`),
                   },
                   yAxis: { type: "value", name: "Net Sharpe" },
@@ -698,12 +1206,175 @@ export function DnaCapacityPanel() {
             </div>
           ) : null}
         </Loadable>
-      </section>
+      </ChartCard>
+
+      <ChartCard
+        title="Custom capacity sensitivity calculator"
+        subtitle="Computed on demand — not persisted · model Sharpe decay for arbitrary turnover, spread, and market impact"
+        dataNature="simulated"
+        controls={
+          <Button
+            small
+            intent="primary"
+            icon="play"
+            loading={customCap.isPending}
+            onClick={() =>
+              customCap.mutate({
+                body: {
+                  gross_sharpe: calcGrossSharpe,
+                  annual_vol: calcAnnualVol,
+                  annual_turnover: calcAnnualTurnover,
+                  adv_notional: calcAdvNotional,
+                  spread_bps: calcSpreadBps,
+                  commission_bps: calcCommissionBps,
+                  impact_coeff: calcImpactCoeff,
+                  max_participation: calcMaxPart,
+                },
+              })
+            }
+          >
+            Estimate capacity
+          </Button>
+        }
+      >
+        <div className="settings-fields">
+          <FormGroup label="Gross Sharpe" labelFor="cap-gs" className="m-0">
+            <NumericInput
+              id="cap-gs"
+              fill
+              stepSize={0.1}
+              value={calcGrossSharpe}
+              onValueChange={(v) => Number.isFinite(v) && setCalcGrossSharpe(v)}
+            />
+          </FormGroup>
+          <FormGroup label="Annual vol" labelFor="cap-vol" className="m-0">
+            <NumericInput
+              id="cap-vol"
+              fill
+              min={0.01}
+              max={2}
+              stepSize={0.01}
+              value={calcAnnualVol}
+              onValueChange={(v) => Number.isFinite(v) && setCalcAnnualVol(v)}
+            />
+          </FormGroup>
+          <FormGroup label="Annual turnover (x)" labelFor="cap-turn" className="m-0">
+            <NumericInput
+              id="cap-turn"
+              fill
+              min={0.1}
+              stepSize={0.5}
+              value={calcAnnualTurnover}
+              onValueChange={(v) => Number.isFinite(v) && setCalcAnnualTurnover(v)}
+            />
+          </FormGroup>
+          <FormGroup label="ADV notional ($)" labelFor="cap-adv" className="m-0">
+            <NumericInput
+              id="cap-adv"
+              fill
+              min={10000}
+              stepSize={1000000}
+              value={calcAdvNotional}
+              onValueChange={(v) => Number.isFinite(v) && setCalcAdvNotional(v)}
+            />
+          </FormGroup>
+          <FormGroup label="Spread (bps)" labelFor="cap-spread" className="m-0">
+            <NumericInput
+              id="cap-spread"
+              fill
+              min={0}
+              stepSize={1}
+              value={calcSpreadBps}
+              onValueChange={(v) => Number.isFinite(v) && setCalcSpreadBps(v)}
+            />
+          </FormGroup>
+          <FormGroup label="Commission (bps)" labelFor="cap-comm" className="m-0">
+            <NumericInput
+              id="cap-comm"
+              fill
+              min={0}
+              stepSize={1}
+              value={calcCommissionBps}
+              onValueChange={(v) => Number.isFinite(v) && setCalcCommissionBps(v)}
+            />
+          </FormGroup>
+          <FormGroup label="Impact coeff" labelFor="cap-imp" className="m-0">
+            <NumericInput
+              id="cap-imp"
+              fill
+              min={0}
+              stepSize={0.05}
+              value={calcImpactCoeff}
+              onValueChange={(v) => Number.isFinite(v) && setCalcImpactCoeff(v)}
+            />
+          </FormGroup>
+          <FormGroup label="Max participation" labelFor="cap-part" className="m-0">
+            <NumericInput
+              id="cap-part"
+              fill
+              min={0.005}
+              max={0.5}
+              stepSize={0.01}
+              value={calcMaxPart}
+              onValueChange={(v) => Number.isFinite(v) && setCalcMaxPart(v)}
+            />
+          </FormGroup>
+        </div>
+        {customCap.isError ? (
+          <Callout intent="danger" compact>
+            {detail(customCap.error)}
+          </Callout>
+        ) : null}
+        {customCap.data ? (
+          <div className="stack-xs">
+            <div className="m3-stat-grid">
+              <Figure
+                label="Max practical AUM"
+                value={money(customCap.data.max_practical_aum_usd)}
+              />
+              <Figure
+                label="Breakeven AUM"
+                value={
+                  customCap.data.breakeven_aum_usd == null
+                    ? "—"
+                    : money(customCap.data.breakeven_aum_usd)
+                }
+              />
+              <Figure label="Gross Sharpe" value={customCap.data.gross_sharpe.toFixed(2)} />
+              <Figure label="Turnover" value={`${customCap.data.annual_turnover.toFixed(1)}x`} />
+            </div>
+            <Chart
+              label="Custom capacity net Sharpe decay curve"
+              height={220}
+              option={{
+                tooltip: { trigger: "axis" },
+                xAxis: {
+                  type: "category",
+                  name: "AUM",
+                  data: customCap.data.curve.map((pt) => `$${(pt.aum_usd / 1e6).toFixed(2)}M`),
+                },
+                yAxis: { type: "value", name: "Net Sharpe" },
+                series: [
+                  {
+                    type: "line",
+                    name: "Net Sharpe",
+                    data: customCap.data.curve.map((pt) => Number(pt.net_sharpe.toFixed(3))),
+                    color: colors.accent,
+                    smooth: true,
+                  },
+                ],
+              }}
+            />
+          </div>
+        ) : null}
+      </ChartCard>
     </div>
   );
 }
 
 export function GraveyardPanel() {
+  const dark = useDark();
+  const phone = usePhone();
   const client = useQueryClient();
   const [filter, setFilter] = useState("");
   const [stratName, setStratName] = useState("");
@@ -723,11 +1394,48 @@ export function GraveyardPanel() {
 
   const rows = graveyard.data ?? [];
 
+  const graveyardCols = useMemo<ColDef<GraveyardEntry>[]>(
+    () => [
+      {
+        field: "recorded_at",
+        headerName: "Recorded",
+        valueFormatter: timeCell,
+        cellClass: numClass,
+        minWidth: 150,
+      },
+      {
+        field: "strategy_name",
+        headerName: "Strategy",
+        minWidth: 150,
+        cellRenderer: (p: { data?: GraveyardEntry }) =>
+          p.data ? (
+            <span>
+              <strong>{p.data.strategy_name}</strong>{" "}
+              <span className="muted num" style={{ fontSize: 10.5 }}>
+                ({p.data.spec_hash.slice(0, 8)})
+              </span>
+            </span>
+          ) : null,
+      },
+      { field: "hypothesis", headerName: "Hypothesis", flex: 1.5 },
+      {
+        headerName: "Failure reasons",
+        flex: 1.5,
+        cellClass: "loss",
+        valueGetter: (p) => (p.data ? p.data.failure_reasons.join("; ") : ""),
+      },
+      { field: "regime_context", headerName: "Regime", width: 110 },
+      { field: "retired_from", headerName: "From", width: 110 },
+    ],
+    [],
+  );
+
   return (
     <div className="stack">
-      <section className="panel stack-sm">
-        <div className="panel-head">
-          <h2 className="panel-title m-0">Strategy Graveyard</h2>
+      <SectionCard
+        title="Strategy Graveyard"
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+        actions={
           <InputGroup
             leftIcon="search"
             placeholder="Filter strategy name…"
@@ -735,89 +1443,79 @@ export function GraveyardPanel() {
             onValueChange={setFilter}
             aria-label="Filter graveyard"
           />
-        </div>
+        }
+      >
         <Loadable
           query={graveyard}
           rows={4}
           isEmpty={rows.length === 0}
           empty="No archived failed or retired hypotheses yet."
         >
-          <HTMLTable compact striped className="table-full num">
-            <thead>
-              <tr>
-                <Th>Recorded</Th>
-                <Th>Strategy</Th>
-                <Th>Hypothesis</Th>
-                <Th>Failure reasons</Th>
-                <Th>Regime</Th>
-                <Th>From</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((entry) => (
-                <tr key={entry.id}>
-                  <td className="muted">{time(entry.recorded_at)}</td>
-                  <td>
-                    <strong>{entry.strategy_name}</strong>
-                    <div className="muted" style={{ fontSize: 10.5 }}>
-                      {entry.spec_hash.slice(0, 10)}
-                    </div>
-                  </td>
-                  <td>{entry.hypothesis}</td>
-                  <td className="loss">{entry.failure_reasons.join("; ")}</td>
-                  <td>{entry.regime_context}</td>
-                  <td>
-                    <Tag minimal>{entry.retired_from}</Tag>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </HTMLTable>
+          <Grid
+            rows={rows}
+            columns={graveyardCols}
+            rowId={(row) => row.id}
+            dark={dark}
+            ariaLabel="Strategy Graveyard entries"
+          />
         </Loadable>
-      </section>
+      </SectionCard>
 
-      <section className="panel stack-sm">
-        <h3 className="panel-title m-0">Archive hypothesis manually</h3>
-        <div className="settings-fields">
-          <FormGroup label="Strategy name" labelFor="gy-name" className="m-0">
-            <InputGroup id="gy-name" value={stratName} onValueChange={setStratName} />
-          </FormGroup>
-          <FormGroup label="Hypothesis" labelFor="gy-hyp" className="m-0">
-            <InputGroup id="gy-hyp" value={hyp} onValueChange={setHyp} />
-          </FormGroup>
-          <FormGroup label="Failure reason" labelFor="gy-reason" className="m-0">
-            <InputGroup id="gy-reason" value={reason} onValueChange={setReason} />
-          </FormGroup>
-        </div>
-        <div>
-          <Button
-            small
-            outlined
-            icon="archive"
-            loading={bury.isPending}
-            disabled={!stratName.trim() || !hyp.trim() || !reason.trim()}
-            onClick={() =>
-              bury.mutate({
-                body: {
-                  strategy_name: stratName.trim(),
-                  hypothesis: hyp.trim(),
-                  spec: { name: stratName.trim() },
-                  failure_reasons: [reason.trim()],
-                  regime_context: "unknown",
-                  retired_from: "research",
-                },
-              })
-            }
-          >
-            Archive to Graveyard
-          </Button>
-        </div>
-      </section>
+      <SectionCard title="Archive hypothesis manually">
+        {phone ? (
+          <p className="muted caption m-0">
+            Desktop required to archive new entries to the Strategy Graveyard.
+          </p>
+        ) : (
+          <>
+            <div className="settings-fields">
+              <FormGroup label="Strategy name" labelFor="gy-name" className="m-0">
+                <InputGroup id="gy-name" value={stratName} onValueChange={setStratName} />
+              </FormGroup>
+              <FormGroup label="Hypothesis" labelFor="gy-hyp" className="m-0">
+                <InputGroup id="gy-hyp" value={hyp} onValueChange={setHyp} />
+              </FormGroup>
+              <FormGroup label="Failure reason" labelFor="gy-reason" className="m-0">
+                <InputGroup id="gy-reason" value={reason} onValueChange={setReason} />
+              </FormGroup>
+            </div>
+            <div>
+              <Button
+                small
+                outlined
+                icon="archive"
+                loading={bury.isPending}
+                disabled={!stratName.trim() || !hyp.trim() || !reason.trim()}
+                onClick={() =>
+                  bury.mutate({
+                    body: {
+                      strategy_name: stratName.trim(),
+                      hypothesis: hyp.trim(),
+                      spec: { name: stratName.trim() },
+                      failure_reasons: [reason.trim()],
+                      regime_context: "unknown",
+                      retired_from: "research",
+                    },
+                  })
+                }
+              >
+                Archive to Graveyard
+              </Button>
+            </div>
+            {bury.isError ? (
+              <Callout intent="danger" compact>
+                {detail(bury.error)}
+              </Callout>
+            ) : null}
+          </>
+        )}
+      </SectionCard>
     </div>
   );
 }
 
 export function ReplayPanel() {
+  const dark = useDark();
   const catalog = useStrategyCatalogQuery();
   const strategies = (catalog.data ?? []).map((s) => s.name);
   const [strategy, setStrategy] = useState("halal-etf-trend");
@@ -825,15 +1523,44 @@ export function ReplayPanel() {
 
   const replay = api.useMutation("post", "/intelligence/replay");
 
+  type SampleOrder = Record<string, unknown>;
+  const orderCols = useMemo<ColDef<SampleOrder>[]>(
+    () => [
+      { field: "date", headerName: "Date", cellClass: numClass, width: 120 },
+      { field: "symbol", headerName: "Symbol", width: 100 },
+      {
+        field: "side",
+        headerName: "Side",
+        width: 90,
+        cellClass: (p) => (p.value === "buy" ? "gain" : "loss"),
+      },
+      { field: "qty", headerName: "Qty", cellClass: numClass, type: "rightAligned", width: 100 },
+      {
+        field: "price",
+        headerName: "Price",
+        valueFormatter: (p) =>
+          typeof p.value === "number" ? money(p.value) : String(p.value ?? "—"),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+      {
+        field: "fee",
+        headerName: "Fee",
+        valueFormatter: (p) =>
+          typeof p.value === "number" ? money(p.value) : String(p.value ?? "—"),
+        cellClass: numClass,
+        type: "rightAligned",
+      },
+    ],
+    [],
+  );
+
   return (
-    <section className="panel stack-sm">
-      <div className="panel-head">
-        <div className="row">
-          <h2 className="panel-title m-0">Deterministic market replay</h2>
-          <Tag minimal round>
-            SHA-256 manifest
-          </Tag>
-        </div>
+    <SectionCard
+      title="Deterministic market replay"
+      subtitle="Computed on demand — not persisted · SHA-256 manifest"
+      badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+      actions={
         <div className="inline-actions">
           <HTMLSelect
             value={strategy}
@@ -867,7 +1594,8 @@ export function ReplayPanel() {
             Replay
           </Button>
         </div>
-      </div>
+      }
+    >
       {replay.isError ? (
         <Callout intent="danger" compact>
           {detail(replay.error)}
@@ -915,38 +1643,15 @@ export function ReplayPanel() {
             </div>
           ) : null}
           {replay.data.sample_orders.length > 0 ? (
-            <HTMLTable compact striped className="table-full num">
-              <thead>
-                <tr>
-                  <Th>Date</Th>
-                  <Th>Symbol</Th>
-                  <Th>Side</Th>
-                  <Th className="right">Qty</Th>
-                  <Th className="right">Price</Th>
-                  <Th className="right">Fee</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {replay.data.sample_orders.slice(0, 10).map((ord, idx) => (
-                  <tr key={`${String(ord.date)}-${String(ord.symbol)}-${String(idx)}`}>
-                    <td>{String(ord.date ?? "—")}</td>
-                    <td>
-                      <strong>{String(ord.symbol ?? "—")}</strong>
-                    </td>
-                    <td className={ord.side === "buy" ? "gain" : "loss"}>
-                      {String(ord.side ?? "—")}
-                    </td>
-                    <td className="right">{String(ord.qty ?? "—")}</td>
-                    <td className="right">
-                      {typeof ord.price === "number" ? money(ord.price) : String(ord.price ?? "—")}
-                    </td>
-                    <td className="right">
-                      {typeof ord.fee === "number" ? money(ord.fee) : String(ord.fee ?? "—")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
+            <Grid
+              rows={replay.data.sample_orders.slice(0, 10)}
+              columns={orderCols}
+              rowId={(row) =>
+                `${String(row.date)}-${String(row.symbol)}-${String(row.side)}-${String(row.qty)}`
+              }
+              dark={dark}
+              ariaLabel="Deterministic replay sample orders"
+            />
           ) : null}
         </div>
       ) : (
@@ -955,7 +1660,7 @@ export function ReplayPanel() {
           SHA-256 manifest. Results are computed on demand.
         </p>
       )}
-    </section>
+    </SectionCard>
   );
 }
 
@@ -970,13 +1675,15 @@ export function RoleAgentsPanel() {
   const currentRole = ROLES.find((r) => r.value === role);
 
   return (
-    <section className="panel stack-sm">
-      <div className="panel-head">
-        <h2 className="panel-title m-0">Permission-scoped AI roles</h2>
+    <SectionCard
+      title="Permission-scoped AI roles"
+      subtitle="Computed on demand — not persisted · least-privilege boundary enforcement"
+      badge={
         <Tag minimal round>
           Least privilege
         </Tag>
-      </div>
+      }
+    >
       <Callout intent="primary" compact icon="shield">
         No AI agent role may place unrestricted orders. Deterministic governance enforces every
         action boundary server-side.
@@ -1039,12 +1746,20 @@ export function RoleAgentsPanel() {
           Dispatch role agent
         </Button>
       </div>
+      {dispatch.isError ? (
+        <Callout intent="danger" compact>
+          {detail(dispatch.error)}
+        </Callout>
+      ) : null}
       {dispatch.data ? (
         <div className="m3-sub-card stack-xs">
           <div className="panel-head">
-            <Tag minimal round intent={dispatch.data.permitted ? "success" : "danger"}>
-              {dispatch.data.permitted ? "Permitted" : "Denied"}
-            </Tag>
+            <StatusBadge
+              kind="risk"
+              value={dispatch.data.permitted ? "normal" : "critical"}
+              label={dispatch.data.permitted ? "Permitted" : "Denied"}
+              compact
+            />
             <span className="muted">{dispatch.data.reason}</span>
           </div>
           {dispatch.data.answer ? (
@@ -1080,6 +1795,6 @@ export function RoleAgentsPanel() {
           ) : null}
         </div>
       ) : null}
-    </section>
+    </SectionCard>
   );
 }

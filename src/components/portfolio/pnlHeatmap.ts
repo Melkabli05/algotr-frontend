@@ -151,7 +151,7 @@ export interface HeatmapBuildResult {
 }
 
 /**
- * Transforms live or simulated position P&L rows into Recharts Treemap data,
+ * Transforms live position P&L rows into ECharts Treemap data,
  * supporting both sector-clustered and flat asset distributions plus sector filtering.
  */
 export function buildHeatmapData(

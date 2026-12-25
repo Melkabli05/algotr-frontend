@@ -1,12 +1,33 @@
+import { HotkeysProvider } from "@blueprintjs/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createElement } from "react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { vi } from "vitest";
 import { buildActionItems } from "../components/desk/actionInboxModel";
+import { WorkspaceTabs } from "../components/WorkspaceTabs";
 import { computeMaxBuySize, sharesFromDollars, sharesFromEquityPct } from "../forms/sizing";
+import { allowedOnPhone } from "../shell/mobile";
+import { setReducedMotion } from "../shell/prefs";
+import { Shell } from "../shell/Shell";
 import {
   ALL_TAB_ROUTES,
   activeTabForPath,
+  breadcrumbsForPath,
   rollupWorkspaceBadges,
   WORKSPACES,
   workspaceForPath,
 } from "../shell/workspaces";
+
+vi.mock("@blueprintjs/core", async () => {
+  const actual = await vi.importActual<typeof import("@blueprintjs/core")>("@blueprintjs/core");
+  return {
+    ...actual,
+    Icon: ({ icon }: { icon?: string }) =>
+      icon ? createElement("span", { "data-icon": String(icon), "aria-hidden": "true" }) : null,
+  };
+});
 
 describe("5-workspace navigation model", () => {
   it("organizes all routes into 5 cohesive workspaces", () => {
@@ -17,13 +38,20 @@ describe("5-workspace navigation model", () => {
       "safety",
       "system",
     ]);
-    expect(ALL_TAB_ROUTES.length).toBe(17);
+    expect(ALL_TAB_ROUTES.length).toBe(18);
   });
 
   it("resolves workspace and active tab for top-level, nested, and alias routes", () => {
-    expect(workspaceForPath("/").id).toBe("desk");
-    expect(workspaceForPath("/dashboard").id).toBe("desk");
-    expect(workspaceForPath("/command-center").id).toBe("desk");
+    const deskRoot = workspaceForPath("/");
+    expect(deskRoot.id).toBe("desk");
+    expect(activeTabForPath(deskRoot, "/").label).toBe("Overview");
+    expect(activeTabForPath(deskRoot, "/dashboard").label).toBe("Overview");
+
+    const commandCenter = workspaceForPath("/command-center");
+    expect(commandCenter.id).toBe("desk");
+    expect(activeTabForPath(commandCenter, "/command-center").label).toBe("Command Center");
+    expect(activeTabForPath(commandCenter, "/command-center").path).toBe("/command-center");
+    expect(deskRoot.tabs[0]?.match?.("/command-center")).toBe(false);
 
     const trade = workspaceForPath("/orders");
     expect(trade.id).toBe("trade");
@@ -40,6 +68,27 @@ describe("5-workspace navigation model", () => {
     const system = workspaceForPath("/settings");
     expect(system.id).toBe("system");
     expect(activeTabForPath(system, "/settings").label).toBe("Settings");
+  });
+
+  it("builds structured breadcrumbs including nested strategy details", () => {
+    expect(breadcrumbsForPath("/")).toEqual([{ label: "Desk", to: "/" }, { label: "Overview" }]);
+    expect(breadcrumbsForPath("/command-center")).toEqual([
+      { label: "Desk", to: "/" },
+      { label: "Command Center" },
+    ]);
+    expect(breadcrumbsForPath("/orders")).toEqual([
+      { label: "Trade", to: "/positions" },
+      { label: "Orders" },
+    ]);
+    expect(breadcrumbsForPath("/strategies")).toEqual([{ label: "Strategies" }]);
+    expect(breadcrumbsForPath("/strategies/momentum-v1")).toEqual([
+      { label: "Strategies", to: "/strategies" },
+      { label: "momentum-v1" },
+    ]);
+    expect(breadcrumbsForPath("/strategies/alpha%20v2")).toEqual([
+      { label: "Strategies", to: "/strategies" },
+      { label: "alpha v2" },
+    ]);
   });
 
   it("rolls up per-tab badges by highest severity onto their parent workspace", () => {
@@ -170,5 +219,142 @@ describe("Smart Order Ticket sizing", () => {
     });
     expect(capped.qty).toBe(0);
     expect(capped.limitingFactor).toBe("position_limit");
+  });
+});
+
+describe("WorkspaceTabs roving keyboard navigation & mobile safety", () => {
+  const originalMatchMedia = window.matchMedia;
+  const originalFetch = globalThis.fetch;
+
+  function stubMatchMedia(phone: boolean) {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("max-width: 599px") ? phone : false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+  }
+
+  function stubFetch() {
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    ) as typeof fetch;
+  }
+
+  afterEach(() => {
+    cleanup();
+    window.matchMedia = originalMatchMedia;
+    globalThis.fetch = originalFetch;
+    setReducedMotion(false);
+    localStorage.clear();
+  });
+
+  it("allows monitoring-safe routes including /command-center on phones while gating mutations", () => {
+    expect(allowedOnPhone("/")).toBe(true);
+    expect(allowedOnPhone("/command-center")).toBe(true);
+    expect(allowedOnPhone("/positions")).toBe(true);
+    expect(allowedOnPhone("/orders")).toBe(false);
+    expect(allowedOnPhone("/settings")).toBe(false);
+    expect(allowedOnPhone("/strategies")).toBe(false);
+  });
+
+  it("implements WAI-ARIA tablist/tab semantics with ArrowLeft/ArrowRight/Home/End roving", async () => {
+    stubMatchMedia(false);
+    stubFetch();
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(MemoryRouter, { initialEntries: ["/"] }, createElement(WorkspaceTabs)),
+      ),
+    );
+
+    const overviewTab = screen.getByRole("tab", { name: "Overview" });
+    const ccTab = screen.getByRole("tab", { name: "Command Center" });
+    expect(overviewTab).toHaveAttribute("aria-selected", "true");
+    expect(overviewTab).toHaveAttribute("tabindex", "0");
+    expect(ccTab).toHaveAttribute("aria-selected", "false");
+    expect(ccTab).toHaveAttribute("tabindex", "-1");
+
+    overviewTab.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(ccTab).toHaveAttribute("aria-selected", "true");
+    expect(ccTab).toHaveFocus();
+
+    await user.keyboard("{Home}");
+    expect(overviewTab).toHaveAttribute("aria-selected", "true");
+    expect(overviewTab).toHaveFocus();
+
+    await user.keyboard("{End}");
+    expect(ccTab).toHaveAttribute("aria-selected", "true");
+    expect(ccTab).toHaveFocus();
+
+    await user.keyboard("{ArrowLeft}");
+    expect(overviewTab).toHaveAttribute("aria-selected", "true");
+    expect(overviewTab).toHaveFocus();
+  });
+
+  it("renders shell landmarks, density/motion attributes, and gates New order FAB on phones", async () => {
+    stubMatchMedia(true);
+    stubFetch();
+    setReducedMotion(true);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    const { container } = render(
+      createElement(
+        HotkeysProvider,
+        null,
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/command-center"] },
+            createElement(
+              Routes,
+              null,
+              createElement(
+                Route,
+                { element: createElement(Shell) },
+                createElement(Route, {
+                  path: "/command-center",
+                  element: createElement("div", null, "CC body"),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    const shellEl = container.querySelector(".shell");
+    expect(shellEl).toHaveAttribute("data-density", "comfortable");
+    expect(shellEl).toHaveAttribute("data-reduced-motion", "true");
+
+    expect(screen.getByRole("link", { name: "Skip to main content" })).toBeInTheDocument();
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New order" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Search & command palette (Ctrl+K)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Kill switch" })).toHaveStyle({
+      minWidth: "44px",
+      minHeight: "44px",
+    });
+
+    const bottomNav = screen.getByRole("navigation", { name: "Primary navigation" });
+    expect(bottomNav.querySelectorAll("button")).toHaveLength(5);
   });
 });

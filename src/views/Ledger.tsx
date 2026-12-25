@@ -1,12 +1,15 @@
-import { Button, Callout, HTMLTable, NumericInput, Tag } from "@blueprintjs/core";
+import { Button, Callout, HTMLTable, NumericInput } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateLedger } from "../api/invalidation";
 import { Th } from "../components/Explained";
+import { StatusBadge } from "../components/StatusBadge";
 import { money, quantity, time } from "../format";
+import { usePhone } from "../shell/mobile";
 
 export function Reconciliation() {
+  const phone = usePhone();
   const client = useQueryClient();
   const status = api.useQuery("get", "/ledger/status", undefined, { refetchInterval: 60_000 });
   const done = { onSuccess: () => void invalidateLedger(client) };
@@ -18,17 +21,22 @@ export function Reconciliation() {
       <div className="row">
         <h2 className="panel-title grow">Ledger against Alpaca</h2>
         {found ? (
-          <Tag minimal intent={found.ok ? "success" : "danger"}>
-            {found.ok ? "matches" : `${found.differences.length} differences`}
-          </Tag>
+          <StatusBadge
+            kind={found.ok ? "connectivity" : "risk"}
+            value={found.ok ? "connected" : "critical"}
+            label={found.ok ? "Matches" : `${found.differences.length} differences`}
+            compact
+          />
         ) : null}
         <span className="muted num">
           {status.data?.activities ?? 0} activities
           {status.data?.synced ? ` · synced ${time(status.data.synced)}` : ""}
         </span>
-        <Button small icon="refresh" loading={sync.isPending} onClick={() => sync.mutate({})}>
-          Sync
-        </Button>
+        {!phone ? (
+          <Button small icon="refresh" loading={sync.isPending} onClick={() => sync.mutate({})}>
+            Sync
+          </Button>
+        ) : null}
       </div>
       {status.data?.error ? (
         <Callout intent="warning" compact>
@@ -58,7 +66,7 @@ export function Reconciliation() {
                 </td>
                 <td className="muted">{item.note}</td>
                 <td>
-                  {item.kind === "pending" ? null : (
+                  {item.kind === "pending" || phone ? null : (
                     <Button
                       small
                       loading={adopt.isPending}
@@ -83,6 +91,7 @@ export function Reconciliation() {
 }
 
 export function LotPicks({ orderId, symbol }: { orderId: string; symbol: string }) {
+  const phone = usePhone();
   const client = useQueryClient();
   const lots = api.useQuery("get", "/ledger/lots", {
     params: { query: { method: "fifo", symbol } },
@@ -108,6 +117,11 @@ export function LotPicks({ orderId, symbol }: { orderId: string; symbol: string 
   return (
     <section className="stack">
       <h3 className="panel-title">Lots this sell closes</h3>
+      {phone ? (
+        <Callout intent="warning" compact icon="mobile-phone">
+          Desktop required to modify specific lot picks.
+        </Callout>
+      ) : null}
       <HTMLTable compact striped className="num">
         <thead>
           <tr>
@@ -126,6 +140,7 @@ export function LotPicks({ orderId, symbol }: { orderId: string; symbol: string 
               <td>
                 <NumericInput
                   small
+                  disabled={phone}
                   min={0}
                   max={lot.qty}
                   className="field-xs"
@@ -142,23 +157,27 @@ export function LotPicks({ orderId, symbol }: { orderId: string; symbol: string 
       </HTMLTable>
       <div className="row">
         <span className="muted grow">Lots not chosen close first in, first out.</span>
-        <Button
-          small
-          disabled={!picks.data?.lots.length}
-          loading={clear.isPending}
-          onClick={() => clear.mutate(path)}
-        >
-          Clear
-        </Button>
-        <Button
-          small
-          intent="primary"
-          disabled={!body.lots.length}
-          loading={save.isPending}
-          onClick={() => save.mutate({ ...path, body })}
-        >
-          Save picks
-        </Button>
+        {!phone ? (
+          <>
+            <Button
+              small
+              disabled={!picks.data?.lots.length}
+              loading={clear.isPending}
+              onClick={() => clear.mutate(path)}
+            >
+              Clear
+            </Button>
+            <Button
+              small
+              intent="primary"
+              disabled={!body.lots.length}
+              loading={save.isPending}
+              onClick={() => save.mutate({ ...path, body })}
+            >
+              Save picks
+            </Button>
+          </>
+        ) : null}
       </div>
       {save.error ? (
         <Callout intent="danger" compact>

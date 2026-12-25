@@ -4,7 +4,7 @@ import type { ColDef } from "ag-grid-community";
 import { useMemo } from "react";
 import { api } from "../api/client";
 import { invalidateCompliance } from "../api/invalidation";
-import { Explained, Th } from "../components/Explained";
+import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import {
@@ -13,17 +13,21 @@ import {
   PortfolioImpactPanel,
 } from "../components/intelligence/ShariahGovernancePanels";
 import { Loadable } from "../components/Loadable";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
 import { download } from "../csv";
 import { money, percent } from "../format";
-import { page } from "../glossary";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 interface Screened {
   symbol: string;
   held: boolean;
+  allowed: boolean;
   status: string;
   authority: string;
   ratio: number | null;
@@ -33,16 +37,28 @@ const COLUMNS: ColDef<Screened>[] = [
   { field: "symbol", headerName: "Symbol", filter: true },
   {
     field: "held",
-    headerName: "Held",
-    valueFormatter: (p) => (p.value ? "Yes" : ""),
+    headerName: "Scope",
+    width: 115,
+    cellRenderer: (p: { value?: boolean }) => (
+      <Tag minimal round intent={p.value ? "primary" : "none"}>
+        {p.value ? "Held" : "Universe"}
+      </Tag>
+    ),
     filter: true,
   },
   {
     field: "status",
     headerName: "Status",
+    width: 145,
     filter: true,
-    cellClass: (p) =>
-      p.value === "Compliant" ? "gain" : p.value === "Non-compliant" ? "loss" : "muted",
+    cellRenderer: (p: { data?: Screened }) =>
+      p.data ? (
+        <StatusBadge
+          kind="shariah"
+          value={p.data.allowed ? "compliant" : "non_compliant"}
+          compact
+        />
+      ) : null,
   },
   { field: "authority", headerName: "Authority", flex: 2 },
   {
@@ -83,6 +99,7 @@ export function Compliance() {
     const held = (holdings.data ?? []).map((item) => ({
       symbol: item.symbol,
       held: true,
+      allowed: item.screening.allowed,
       status: item.screening.allowed ? "Compliant" : "Non-compliant",
       authority: item.screening.reason,
       ratio: ratio(item.symbol),
@@ -93,6 +110,7 @@ export function Compliance() {
       .map((item) => ({
         symbol: item.symbol,
         held: false,
+        allowed: item.allowed,
         status: item.allowed ? "Compliant" : "Non-compliant",
         authority: item.reason,
         ratio: ratio(item.symbol),
@@ -103,16 +121,26 @@ export function Compliance() {
   const compliant = (holdings.data ?? [])
     .filter((item) => item.screening.allowed)
     .reduce((sum, item) => sum + Math.abs(item.market_value), 0);
+  const nonCompliantHeld = (holdings.data ?? []).filter((item) => !item.screening.allowed).length;
   const month = new Date().toISOString().slice(0, 7);
   const washes = (realized.data?.rows ?? []).filter((row) => (row.disallowed ?? 0) > 0);
   const washesThisMonth = washes.filter((row) => row.closed.startsWith(month));
   const statement = purification.data;
+
+  const overallShariahState = holdings.isError
+    ? "uncertain"
+    : nonCompliantHeld > 0
+      ? "non_compliant"
+      : "compliant";
+
   const screeningTab = (
     <div className="stack">
       <PortfolioImpactPanel />
-      <section className="panel stack">
-        <div className="panel-head">
-          <h2 className="panel-title m-0 grow">Shariah screening</h2>
+      <SectionCard
+        id="compliance-screening"
+        title="Shariah screening"
+        subtitle="Active holdings and screened universe eligibility."
+        actions={
           <div className="inline-actions">
             <Button
               small
@@ -133,7 +161,8 @@ export function Compliance() {
               Re-screen all
             </Button>
           </div>
-        </div>
+        }
+      >
         <Loadable
           query={holdings}
           isEmpty={rows.filter((row) => !onlyHeld || row.held).length === 0}
@@ -148,20 +177,21 @@ export function Compliance() {
             height={420}
             empty="No lists"
             dark={dark}
+            ariaLabel="Shariah screening table"
           />
         </Loadable>
-      </section>
+      </SectionCard>
     </div>
   );
 
   const purificationTab = (
     <div className="stack">
       <div className="grid-2">
-        <section className="panel stack">
-          <div className="panel-head">
-            <h2 className="panel-title m-0 grow">
-              {statement?.year ? `Purification, ${statement.year}` : "Purification"}
-            </h2>
+        <SectionCard
+          id="compliance-purification"
+          title={statement?.year ? `Purification, ${statement.year}` : "Purification"}
+          badge={<StatusBadge kind="dataNature" value="historical" compact />}
+          actions={
             <Button
               small
               icon="download"
@@ -188,7 +218,8 @@ export function Compliance() {
             >
               Export CSV
             </Button>
-          </div>
+          }
+        >
           <Loadable
             query={purification}
             rows={4}
@@ -212,9 +243,7 @@ export function Compliance() {
                     <td>{money(Number(row.received))}</td>
                     <td>
                       {row.ratio == null ? (
-                        <Tag minimal intent="warning">
-                          no ratio
-                        </Tag>
+                        <StatusBadge kind="shariah" value="uncertain" label="No ratio" compact />
                       ) : (
                         percent(Number(row.ratio), 2)
                       )}
@@ -242,10 +271,12 @@ export function Compliance() {
               </Callout>
             ) : null}
           </Loadable>
-        </section>
-        <section className="panel stack">
-          <div className="panel-head">
-            <h2 className="panel-title m-0 grow">Wash sales</h2>
+        </SectionCard>
+        <SectionCard
+          id="compliance-wash-sales"
+          title="Wash sales"
+          badge={<StatusBadge kind="dataNature" value="historical" compact />}
+          actions={
             <Button
               small
               icon="download"
@@ -266,7 +297,8 @@ export function Compliance() {
             >
               Export CSV
             </Button>
-          </div>
+          }
+        >
           <Loadable
             query={realized}
             rows={3}
@@ -301,7 +333,7 @@ export function Compliance() {
             The disallowed loss is added to the basis of the shares bought back; their lots show it
             under Wash sale.
           </p>
-        </section>
+        </SectionCard>
       </div>
       <AaoifiAndAuditPanel />
     </div>
@@ -309,9 +341,25 @@ export function Compliance() {
 
   return (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("Compliance")}>Compliance</Explained>
-      </h1>
+      <PageHeader
+        title="Compliance"
+        glossaryKey="Compliance"
+        subtitle="Bi-temporal Shariah screening, multi-standard methodology comparison, purification accounting, and wash-sale audit."
+        breadcrumbs={breadcrumbsForPath("/compliance")}
+        badges={
+          <>
+            <StatusBadge
+              kind="shariah"
+              value={overallShariahState}
+              label={nonCompliantHeld > 0 ? `${nonCompliantHeld} non-compliant held` : undefined}
+              compact
+            />
+            <Tag minimal round>
+              AAOIFI Std 21
+            </Tag>
+          </>
+        }
+      />
       <section className="panel strip">
         <Figure lead label="Holdings compliant" value={value ? percent(compliant / value) : "—"} />
         <Figure label="Wash sales this month" value={washesThisMonth.length} />

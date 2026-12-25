@@ -1,4 +1,4 @@
-import { Button, Callout, Tooltip } from "@blueprintjs/core";
+import { Button, Callout, Icon, Tag, Tooltip } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -41,10 +41,14 @@ export function StaleBanner() {
   const other = stale.filter((feed) => feed.kind !== "quotes");
   if (stream.connected && !stale.length) return null;
   const parts = [
-    ...(stream.connected ? [] : ["Live stream disconnected: prices shown are the last received"]),
+    ...(stream.connected
+      ? []
+      : [
+          "Live stream offline — real-time updates unavailable (prices shown are the last received)",
+        ]),
     ...(quotes.length
       ? [
-          `Quotes stale for ${quotes.map((feed) => `${feed.symbol} (${feed.detail})`).join(", ")}: the ticket and positions use the last price`,
+          `Quotes stale for ${quotes.map((feed) => `${feed.symbol} (${feed.detail})`).join(", ")}: ticket and positions show last received price`,
         ]
       : []),
     ...other.map((feed) => `${feed.name}: ${feed.detail}`),
@@ -56,7 +60,7 @@ export function StaleBanner() {
     <Callout
       className="stale-banner"
       intent={severe ? "danger" : "warning"}
-      icon="time"
+      icon={!stream.connected ? "offline" : "warning-sign"}
       compact
       role="alert"
     >
@@ -85,23 +89,47 @@ export function StaleBanner() {
   );
 }
 
-const DOT = { ok: "ok", warn: "warn", error: "error", idle: "idle" } as const;
+const FEED_ICON = {
+  ok: "tick-circle",
+  warn: "warning-sign",
+  error: "error",
+  idle: "pause",
+} as const;
+
+const FEED_INTENT = {
+  ok: "success",
+  warn: "warning",
+  error: "danger",
+  idle: "none",
+} as const;
 
 export function FeedDots() {
   const freshness = useFreshness();
   const feeds = freshness.data?.feeds ?? [];
+  if (freshness.isError) {
+    return (
+      <span className="feed-chip muted" role="status">
+        <Icon icon="offline" size={11} aria-hidden="true" />
+        <span>Feed freshness unavailable</span>
+      </span>
+    );
+  }
   return (
     <span className="feed-dots">
       {feeds.map((feed) => (
-        <Tooltip key={feed.name} content={`${feed.name}: ${feed.detail}`} compact>
+        <Tooltip key={feed.name} content={`${feed.name} (${feed.level}): ${feed.detail}`} compact>
           <span className="feed-chip">
-            <span
-              className={`dot dot-${DOT[feed.level]}`}
-              role="img"
-              aria-label={`${feed.name} ${feed.level}`}
+            <Icon
+              icon={FEED_ICON[feed.level]}
+              size={11}
+              intent={FEED_INTENT[feed.level]}
+              aria-hidden="true"
             />
-            {feed.symbol ?? SHORT[feed.kind]}{" "}
-            {feed.level === "idle" ? "closed" : age(feed.age_seconds)}
+            <span className="sr-only">{`${feed.name} ${feed.level}: `}</span>
+            <span>
+              {feed.symbol ?? SHORT[feed.kind]}{" "}
+              {feed.level === "idle" ? "closed" : age(feed.age_seconds)}
+            </span>
           </span>
         </Tooltip>
       ))}
@@ -140,6 +168,9 @@ export function CriticalStrip() {
     >
       {open.slice(0, 5).map((alert) => (
         <div key={alert.id} className="row mt-2">
+          <Tag minimal round intent="danger" icon="error">
+            P0
+          </Tag>
           <span className="num muted">{time(alert.time)}</span>
           <span className="grow">
             <strong>{alert.title}</strong>

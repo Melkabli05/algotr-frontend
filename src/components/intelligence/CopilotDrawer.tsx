@@ -13,6 +13,7 @@ import { api, detail } from "../../api/client";
 import type { components } from "../../api/schema";
 import { normalizeSymbol } from "../../forms/validation";
 import { usePhone } from "../../shell/mobile";
+import { StatusBadge } from "../StatusBadge";
 
 type CopilotAnswer = components["schemas"]["CopilotAnswer"];
 
@@ -67,12 +68,21 @@ export function CopilotDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: (
       icon="chat"
     >
       <div className="drawer-pad stack">
-        <p className="muted m-0">
-          Read-only Q&A grounded in persisted decisions, risk breakers, compliance verdicts, and
-          drift records. Cannot place orders.
-        </p>
+        <Callout intent="primary" compact icon="shield">
+          <div className="panel-head">
+            <span>
+              Read-only Q&amp;A grounded in persisted decisions, risk breakers, compliance verdicts,
+              and drift records. Cannot place orders or bypass authorization gates.
+            </span>
+            <StatusBadge kind="dataNature" value="historical" label="Read-only" compact />
+          </div>
+        </Callout>
 
-        <div className="m3-copilot-chip-row">
+        <fieldset
+          className="m3-copilot-chip-row"
+          style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
+          aria-label="Suggested questions"
+        >
           {QUICK_PROMPTS.map((prompt) => (
             <Button
               key={prompt}
@@ -85,7 +95,7 @@ export function CopilotDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: (
               {prompt}
             </Button>
           ))}
-        </div>
+        </fieldset>
 
         <form
           className="stack-sm"
@@ -123,13 +133,13 @@ export function CopilotDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: (
         </form>
 
         {ask.isError ? (
-          <Callout intent="danger" compact>
+          <Callout intent="danger" compact icon="error">
             {detail(ask.error)}
           </Callout>
         ) : null}
 
         {answer ? (
-          <section className="m3-sub-card stack-sm" aria-label="Copilot answer">
+          <section className="m3-sub-card stack-sm" aria-label="Copilot answer" aria-live="polite">
             <div className="panel-head">
               <Tag minimal round intent="primary">
                 {answer.intent.replaceAll("_", " ")}

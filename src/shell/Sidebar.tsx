@@ -16,6 +16,7 @@ export interface NavItem {
   path: string;
   label: string;
   icon: IconName;
+  workspaceLabel: string;
   group: "Desk" | "Operations" | "Settings";
 }
 
@@ -24,15 +25,16 @@ export interface NavItem {
  */
 export const VIEWS: NavItem[] = ALL_TAB_ROUTES.map((tab) => ({
   path: tab.path,
-  label: tab.path === "/" ? "Dashboard" : tab.label,
+  label: tab.label,
   icon: tab.icon,
+  workspaceLabel: tab.workspace.label,
   group:
     tab.path === "/settings" ? "Settings" : tab.workspace.id === "desk" ? "Desk" : "Operations",
 }));
 
 export function routeTitle(pathname: string): string {
   if (pathname === "/" || pathname === "/dashboard") return "Desk";
-  if (pathname === "/command-center") return "Command center";
+  if (pathname === "/command-center") return "Command Center";
   const workspace = workspaceForPath(pathname);
   const tab = activeTabForPath(workspace, pathname);
   return tab.label || workspace.label;
@@ -64,11 +66,17 @@ export function Sidebar({
               key={workspace.id}
               type="button"
               className={`m3-bottom-nav-item${active ? " is-active" : ""}`}
+              style={{ minWidth: 44, minHeight: 44 }}
               aria-current={active ? "page" : undefined}
+              aria-label={
+                badge && badge.intent !== "none"
+                  ? `${workspace.label} (${badge.text})`
+                  : workspace.label
+              }
               onClick={() => navigate(target)}
             >
               <span className="m3-bottom-nav-pill">
-                <Icon icon={workspace.icon} size={18} />
+                <Icon icon={workspace.icon} size={18} aria-hidden="true" />
                 {badge && badge.intent !== "none" ? (
                   <span
                     className={`m3-nav-dot${badge.intent === "danger" ? " is-danger" : " is-warn"}`}
@@ -90,12 +98,14 @@ export function Sidebar({
   const renderWorkspace = (workspace: (typeof WORKSPACES)[number]) => {
     const active = activeWorkspace.id === workspace.id;
     const badge = workspaceBadges[workspace.id];
+    const activeTab = active ? activeTabForPath(workspace, pathname) : null;
+    const labelText = badge ? `${workspace.label} (${badge.text})` : workspace.label;
     return (
       <MenuItem
         key={workspace.id}
         icon={workspace.icon}
         text={workspace.label}
-        aria-label={workspace.label}
+        aria-label={activeTab ? `${labelText} — ${activeTab.label}` : labelText}
         aria-current={active ? "page" : undefined}
         htmlTitle={page(workspace.label) ?? workspace.label}
         active={active}
@@ -139,10 +149,11 @@ export function Sidebar({
           type="button"
           className="drawer-search-tile drawer-collapse-btn"
           aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+          aria-expanded={!collapsed}
           title={collapsed ? "Expand navigation" : "Collapse navigation"}
           onClick={onToggleCollapse}
         >
-          <Icon icon={collapsed ? "menu-open" : "menu-closed"} size={16} />
+          <Icon icon={collapsed ? "menu-open" : "menu-closed"} size={16} aria-hidden="true" />
         </button>
       </div>
       <Menu>{primaryWorkspaces.map(renderWorkspace)}</Menu>

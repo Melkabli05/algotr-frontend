@@ -1,4 +1,4 @@
-import { Tag } from "@blueprintjs/core";
+import { Icon, Tag } from "@blueprintjs/core";
 import { api } from "../api/client";
 import type { Signal } from "./xai";
 
@@ -41,13 +41,20 @@ export function intentOf(value: number | null): "success" | "warning" | "none" {
 
 export function ConfidenceBadge({ value }: { value: number | null }) {
   if (value == null) return <span className="muted">—</span>;
+  const intent = intentOf(value);
+  const icon =
+    intent === "success" ? "tick-circle" : intent === "warning" ? "warning-sign" : "info-sign";
   return (
     <Tag
       minimal
-      intent={intentOf(value)}
+      round
+      intent={intent}
       title="Share of 256 draws from the agent's own policy that make this move"
     >
-      {value.toFixed(2)}
+      <span className="status-badge-inner num">
+        <Icon icon={icon} size={11} aria-hidden="true" />
+        <span>{value.toFixed(2)}</span>
+      </span>
     </Tag>
   );
 }

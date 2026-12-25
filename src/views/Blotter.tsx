@@ -1,20 +1,38 @@
-import { Button, Drawer, DrawerSize, HTMLSelect, HTMLTable, Tab, Tabs } from "@blueprintjs/core";
+import {
+  Button,
+  Drawer,
+  DrawerSize,
+  HTMLSelect,
+  HTMLTable,
+  Tab,
+  Tabs,
+  Tag,
+} from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
+import type { EChartsOption } from "echarts/types/dist/shared";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
+import { Chart } from "../components/Chart";
+import { ChartCard } from "../components/ChartCard";
 import { moneyCell, quantityCell, timeCell } from "../components/cells";
-import { Explained, PanelTitle, Th } from "../components/Explained";
+import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
+import { StateView } from "../components/StateView";
+import { StatusBadge } from "../components/StatusBadge";
 import { download } from "../csv";
 import { money, quantity } from "../format";
-import { page } from "../glossary";
 import { ENV_COLUMN } from "../shell/EnvChip";
+import { usePhone } from "../shell/mobile";
+import { themePalette } from "../shell/palette";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
+import { breadcrumbsForPath } from "../shell/workspaces";
 
 type Trade = components["schemas"]["app__features__tca__service__Trade"];
 type Summary = components["schemas"]["Summary"];
@@ -111,6 +129,11 @@ const COLUMNS: ColDef<Trade>[] = [
 ];
 
 function BreakdownTable({ rows }: { rows: Summary[] }) {
+  if (rows.length === 0) {
+    return (
+      <StateView state="empty" icon="th-derived" message="No fills in this breakdown window." />
+    );
+  }
   return (
     <HTMLTable compact striped className="num table-full">
       <thead>
@@ -136,13 +159,6 @@ function BreakdownTable({ rows }: { rows: Summary[] }) {
             <td className="right">{bps(row.vs_twap_bps)}</td>
           </tr>
         ))}
-        {rows.length === 0 ? (
-          <tr>
-            <td colSpan={7} className="muted">
-              None in this window
-            </td>
-          </tr>
-        ) : null}
       </tbody>
     </HTMLTable>
   );
@@ -236,6 +252,7 @@ function byAlgoSymbol(trades: Trade[]): Summary[] {
 }
 
 function TradeDrawer({ trade, onClose }: { trade: Trade | undefined; onClose: () => void }) {
+  const phone = usePhone();
   const openSymbol = useSymbolDrawer();
   const algos = api.useQuery("get", "/orders/algo", undefined, { enabled: Boolean(trade?.algo) });
   const parent = (algos.data ?? []).find((item) =>
@@ -259,10 +276,13 @@ function TradeDrawer({ trade, onClose }: { trade: Trade | undefined; onClose: ()
     : [];
   return (
     <Drawer
+      className="m3-side-sheet"
       isOpen={Boolean(trade)}
       onClose={onClose}
-      size={DrawerSize.SMALL}
+      size={phone ? "100%" : DrawerSize.SMALL}
+      enforceFocus={true}
       title={trade ? `${trade.side} ${trade.qty} ${trade.symbol}` : ""}
+      icon="th-derived"
     >
       {trade ? (
         <div className="drawer-pad stack">
@@ -317,6 +337,7 @@ type BreakdownTab = "source" | "algorithm" | "symbol" | "pair";
 
 export function Blotter() {
   const dark = useDark();
+  const colors = themePalette(dark);
   const [days, setDays] = usePref("blotter-days", 30);
   const [breakdownTab, setBreakdownTab] = usePref<BreakdownTab>("blotter-breakdown-tab", "source");
   const found = api.useQuery("get", "/tca", { params: { query: { days } } }, { staleTime: 60_000 });
@@ -328,90 +349,188 @@ export function Blotter() {
     0,
   );
   const pairs = useMemo(() => byAlgoSymbol(data?.trades ?? []), [data]);
+
+  const activeRows = useMemo<Summary[]>(() => {
+    if (breakdownTab === "source") return data?.sources ?? [];
+    if (breakdownTab === "algorithm") return data?.algorithms ?? [];
+    if (breakdownTab === "symbol") return data?.symbols ?? [];
+    return pairs;
+  }, [breakdownTab, data?.sources, data?.algorithms, data?.symbols, pairs]);
+
+  const shortfallChartOption = useMemo<EChartsOption>(() => {
+    const topRows = activeRows.slice(0, 12);
+    return {
+      grid: { left: 8, right: 24, top: 10, bottom: 8, containLabel: true },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+      },
+      xAxis: {
+        type: "value",
+        axisLabel: { formatter: (v: number) => `${v.toFixed(1)} bps` },
+      },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: topRows.map((r) => r.name),
+      },
+      series: [
+        {
+          name: "Shortfall (bps)",
+          type: "bar",
+          barMaxWidth: 18,
+          data: topRows.map((r) => ({
+            value: r.shortfall_bps ?? 0,
+            itemStyle: {
+              color: (r.shortfall_bps ?? 0) > 0 ? colors.loss : colors.gain,
+              borderRadius: 4,
+            },
+          })),
+        },
+        {
+          name: "vs VWAP (bps)",
+          type: "bar",
+          barMaxWidth: 18,
+          data: topRows.map((r) => ({
+            value: r.vs_vwap_bps ?? 0,
+            itemStyle: {
+              color: colors.accent,
+              opacity: 0.7,
+              borderRadius: 4,
+            },
+          })),
+        },
+      ],
+    };
+  }, [activeRows, colors]);
+
   return (
     <div className="stack">
-      <div className="row">
-        <h1 className="panel-title grow">
-          <Explained text={page("Trade blotter")}>Trade blotter</Explained>
-        </h1>
-        <HTMLSelect
-          aria-label="Window"
-          value={days}
-          options={[7, 30, 90].map((value) => ({ value, label: `Last ${value} days` }))}
-          onChange={(event) => setDays(Number(event.currentTarget.value))}
-        />
-        <Button small icon="print" onClick={() => window.print()}>
-          PDF
-        </Button>
-        <Button
-          small
-          icon="download"
-          disabled={!data?.trades.length}
-          onClick={() =>
-            data &&
-            download(
-              `tca-${days}d.csv`,
-              data.trades.map((trade) => ({ ...trade })),
-            )
-          }
-        >
-          Export CSV
-        </Button>
-      </div>
-      <section className="panel stack">
-        <div className="strip">
-          <Figure
-            lead
-            label="Notional traded"
-            value={money(total?.notional)}
-            note={`${total?.trades ?? 0} orders`}
-          />
-          <Figure
-            label="Fees"
-            value={money(fees)}
-            note={`${bps(total?.fee_bps)} bps on coins; stocks are commission-free`}
-          />
-        </div>
-        <div className="metric-grid">
-          {METRICS.map((metric) => (
-            <Metric
-              key={metric.key}
-              label={metric.label}
-              trades={data?.trades ?? []}
-              field={metric.key}
+      <PageHeader
+        title="Trade blotter"
+        glossaryKey="Trade blotter"
+        subtitle="Realized transaction cost analysis (TCA), benchmark slippage, and execution fills."
+        breadcrumbs={breadcrumbsForPath("/blotter")}
+        badges={
+          <>
+            <StatusBadge kind="dataNature" value="historical" compact />
+            <Tag minimal round className="num">
+              {days}d window
+            </Tag>
+          </>
+        }
+        actions={
+          <>
+            <HTMLSelect
+              aria-label="Window"
+              value={days}
+              options={[7, 30, 90].map((value) => ({ value, label: `Last ${value} days` }))}
+              onChange={(event) => setDays(Number(event.currentTarget.value))}
             />
-          ))}
-        </div>
-      </section>
-      <section className="panel stack">
-        <PanelTitle>Execution cost breakdown</PanelTitle>
-        <Tabs
-          id="blotter-breakdown"
-          selectedTabId={breakdownTab}
-          onChange={(next) => setBreakdownTab(next as BreakdownTab)}
-          renderActiveTabPanelOnly
+            <Button small icon="print" onClick={() => window.print()}>
+              PDF
+            </Button>
+            <Button
+              small
+              icon="download"
+              disabled={!data?.trades.length}
+              onClick={() =>
+                data &&
+                download(
+                  `tca-${days}d.csv`,
+                  data.trades.map((trade) => ({ ...trade })),
+                )
+              }
+            >
+              Export CSV
+            </Button>
+          </>
+        }
+      />
+
+      <SectionCard
+        id="blotter-summary"
+        title="Transaction cost summary"
+        badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      >
+        <Loadable
+          query={found}
+          rows={2}
+          isEmpty={!data?.trades.length}
+          empty="No executed fills in this window."
+          emptyIcon="th-derived"
         >
-          <Tab
-            id="source"
-            title="By source"
-            panel={<BreakdownTable rows={data?.sources ?? []} />}
-          />
-          <Tab
-            id="algorithm"
-            title="By algorithm"
-            panel={<BreakdownTable rows={data?.algorithms ?? []} />}
-          />
-          <Tab
-            id="symbol"
-            title="By symbol"
-            panel={<BreakdownTable rows={data?.symbols ?? []} />}
-          />
-          <Tab id="pair" title="Algo × Symbol" panel={<BreakdownTable rows={pairs} />} />
-        </Tabs>
-      </section>
+          <div className="stack">
+            <div className="strip">
+              <Figure
+                lead
+                label="Notional traded"
+                value={money(total?.notional)}
+                note={`${total?.trades ?? 0} orders`}
+              />
+              <Figure
+                label="Fees"
+                value={money(fees)}
+                note={`${bps(total?.fee_bps)} bps on coins; stocks are commission-free`}
+              />
+            </div>
+            <div className="metric-grid">
+              {METRICS.map((metric) => (
+                <Metric
+                  key={metric.key}
+                  label={metric.label}
+                  trades={data?.trades ?? []}
+                  field={metric.key}
+                />
+              ))}
+            </div>
+          </div>
+        </Loadable>
+      </SectionCard>
+
+      <ChartCard
+        id="blotter-breakdown-chart"
+        title="Execution cost breakdown"
+        subtitle="Positive basis points add execution cost; negative values beat the arrival/VWAP benchmark."
+        dataNature="historical"
+        controls={
+          <Tabs
+            id="blotter-breakdown"
+            selectedTabId={breakdownTab}
+            onChange={(next) => setBreakdownTab(next as BreakdownTab)}
+          >
+            <Tab id="source" title="By source" />
+            <Tab id="algorithm" title="By algorithm" />
+            <Tab id="symbol" title="By symbol" />
+            <Tab id="pair" title="Algo × Symbol" />
+          </Tabs>
+        }
+      >
+        <Loadable
+          query={found}
+          rows={3}
+          isEmpty={activeRows.length === 0}
+          empty="No fills in this breakdown window."
+          emptyIcon="chart"
+        >
+          <div className="stack">
+            <Chart
+              label="Execution shortfall and VWAP slippage breakdown in basis points"
+              height={Math.max(180, Math.min(340, activeRows.slice(0, 12).length * 32 + 48))}
+              option={shortfallChartOption}
+            />
+            <BreakdownTable rows={activeRows} />
+          </div>
+        </Loadable>
+      </ChartCard>
+
       <TradeDrawer trade={chosen} onClose={() => setChosen(undefined)} />
-      <section className="panel stack">
-        <PanelTitle>Every order</PanelTitle>
+
+      <SectionCard
+        id="blotter-trades"
+        title="Every order"
+        subtitle="Select a row (click or Enter/Space) to inspect decision-to-fill price steps and child slices."
+      >
         <Loadable
           query={found}
           isEmpty={!data?.trades.length}
@@ -426,6 +545,7 @@ export function Blotter() {
             height={480}
             empty="No fills in this window"
             dark={dark}
+            ariaLabel="Executed fills blotter"
           />
         </Loadable>
         {(data?.notes ?? []).map((note) => (
@@ -436,7 +556,7 @@ export function Blotter() {
         <p className="muted m-0">
           Positive basis points add execution cost; negative values beat the benchmark.
         </p>
-      </section>
+      </SectionCard>
     </div>
   );
 }

@@ -1,10 +1,10 @@
 /* Google Material Design 3 (M3) Design System for algotr-terminal.
-   Plus Jakarta Sans (geometric humanist sans) + IBM Plex Mono (tabular numbers)
+   IBM Plex Sans (calm, legible institutional sans) + IBM Plex Mono (tabular numbers)
    are bundled via @fontsource in src/main.tsx. */
 
 :root {
   /* M3 Typography */
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   /* Institutional Financial M3 Light Color Scheme */
@@ -32,7 +32,7 @@
   --md-sys-color-surface-container-highest: #dfe5ea;
   --md-sys-color-on-surface: #171c1f;
   --md-sys-color-on-surface-variant: #444d54;
-  --md-sys-color-outline: #747d85;
+  --md-sys-color-outline: #6c767e;
   --md-sys-color-outline-variant: #c4cdd3;
   --md-sys-color-inverse-surface: #2c3135;
   --md-sys-color-inverse-on-surface: #eef2f5;
@@ -81,8 +81,9 @@
   --md-sys-motion-duration-short2: 100ms;
   --md-sys-motion-duration-short4: 200ms;
   --md-sys-motion-duration-medium2: 300ms;
-  --md-sys-motion-standard: var(--md-sys-motion-duration-short4)
-    var(--md-sys-motion-easing-standard);
+  --motion-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-standard: 200ms cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-standard: var(--motion-standard);
   --md-sys-state-hover-opacity: 8%;
   --md-sys-state-focus-opacity: 10%;
   --md-sys-state-pressed-opacity: 12%;
@@ -98,13 +99,47 @@
   --warn-container: #ffddb5;
   --on-warn-container: #2d1600;
   --paper: #8c5000;
+  --paper-container: var(--md-sys-color-tertiary-container);
+  --on-paper-container: var(--md-sys-color-on-tertiary-container);
   --live: #b3261e;
   --info: #0e5a6d;
 
-  /* Mapped App Surfaces & Spacing */
+  /* Decision Lifecycle Semantic Tokens */
+  --decision-proposed: var(--md-sys-color-tertiary);
+  --decision-proposed-container: var(--md-sys-color-tertiary-container);
+  --on-decision-proposed-container: var(--md-sys-color-on-tertiary-container);
+  --decision-evaluated: var(--md-sys-color-primary);
+  --decision-evaluated-container: var(--md-sys-color-primary-container);
+  --on-decision-evaluated-container: var(--md-sys-color-on-primary-container);
+  --decision-authorized: var(--gain);
+  --decision-authorized-container: var(--gain-container);
+  --on-decision-authorized-container: var(--on-gain-container);
+  --decision-rejected: var(--loss);
+  --decision-rejected-container: var(--loss-container);
+  --on-decision-rejected-container: var(--on-loss-container);
+  --decision-submitted: var(--warn);
+  --decision-submitted-container: var(--warn-container);
+  --on-decision-submitted-container: var(--on-warn-container);
+  --decision-filled: var(--gain);
+  --decision-filled-container: var(--gain-container);
+  --on-decision-filled-container: var(--on-gain-container);
+
+  /* Shariah Governance Semantic Tokens */
+  --shariah-compliant: var(--gain);
+  --shariah-compliant-container: var(--gain-container);
+  --on-shariah-compliant-container: var(--on-gain-container);
+  --shariah-noncompliant: var(--loss);
+  --shariah-noncompliant-container: var(--loss-container);
+  --on-shariah-noncompliant-container: var(--on-loss-container);
+  --shariah-uncertain: var(--warn);
+  --shariah-uncertain-container: var(--warn-container);
+  --on-shariah-uncertain-container: var(--on-warn-container);
+
+  /* Mapped App Surfaces, Control Boundaries & Spacing */
   --page: var(--md-sys-color-surface);
   --panel: var(--md-sys-color-surface-container);
   --rule: var(--md-sys-color-outline-variant);
+  --control-border: var(--md-sys-color-outline);
   --muted: var(--md-sys-color-on-surface-variant);
   --accent: var(--md-sys-color-primary);
   --bp-intent-primary-rest: var(--md-sys-color-primary);
@@ -120,6 +155,13 @@
   );
   --bp-intent-primary-foreground: var(--md-sys-color-on-primary);
   --bp-surface-border-radius: var(--md-sys-shape-corner-medium);
+
+  /* Density defaults (comfortable) */
+  --density-panel-pad: 18px 20px;
+  --density-stack-gap: 16px;
+  --density-subcard-pad: 12px 14px;
+  --density-control-height: 36px;
+  --density-table-cell-pad: 6px 10px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -181,12 +223,44 @@
   --warn-container: #473008;
   --on-warn-container: #fde4b8;
   --paper: #f6bd60;
+  --paper-container: var(--md-sys-color-tertiary-container);
+  --on-paper-container: var(--md-sys-color-on-tertiary-container);
   --live: #f2b8b5;
   --info: #7fd0e3;
+
+  --decision-proposed: var(--md-sys-color-tertiary);
+  --decision-proposed-container: var(--md-sys-color-tertiary-container);
+  --on-decision-proposed-container: var(--md-sys-color-on-tertiary-container);
+  --decision-evaluated: var(--md-sys-color-primary);
+  --decision-evaluated-container: var(--md-sys-color-primary-container);
+  --on-decision-evaluated-container: var(--md-sys-color-on-primary-container);
+  --decision-authorized: var(--gain);
+  --decision-authorized-container: var(--gain-container);
+  --on-decision-authorized-container: var(--on-gain-container);
+  --decision-rejected: var(--loss);
+  --decision-rejected-container: var(--loss-container);
+  --on-decision-rejected-container: var(--on-loss-container);
+  --decision-submitted: var(--warn);
+  --decision-submitted-container: var(--warn-container);
+  --on-decision-submitted-container: var(--on-warn-container);
+  --decision-filled: var(--gain);
+  --decision-filled-container: var(--gain-container);
+  --on-decision-filled-container: var(--on-gain-container);
+
+  --shariah-compliant: var(--gain);
+  --shariah-compliant-container: var(--gain-container);
+  --on-shariah-compliant-container: var(--on-gain-container);
+  --shariah-noncompliant: var(--loss);
+  --shariah-noncompliant-container: var(--loss-container);
+  --on-shariah-noncompliant-container: var(--on-loss-container);
+  --shariah-uncertain: var(--warn);
+  --shariah-uncertain-container: var(--warn-container);
+  --on-shariah-uncertain-container: var(--on-warn-container);
 
   --page: var(--md-sys-color-surface);
   --panel: var(--md-sys-color-surface-container);
   --rule: var(--md-sys-color-outline-variant);
+  --control-border: var(--md-sys-color-outline);
   --muted: var(--md-sys-color-on-surface-variant);
   --accent: var(--md-sys-color-primary);
   --bp-intent-primary-rest: var(--md-sys-color-primary);
@@ -234,6 +308,19 @@ body.bp6-dark {
 :is(body, .bp6-dark) a:not(.tile-link, .bp6-button, .bp6-menu-item):hover {
   color: var(--md-sys-color-primary);
   text-decoration: underline;
+}
+
+:is(body, .bp6-dark) a:not(.tile-link, .bp6-button, .bp6-menu-item):focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+  border-radius: var(--md-sys-shape-corner-extra-small);
+}
+
+.num,
+table,
+.ag-theme-quartz,
+input[type="number"] {
+  font-variant-numeric: tabular-nums;
 }
 
 .num {
@@ -468,9 +555,11 @@ body.bp6-dark {
   grid-column: 2;
   grid-row: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-5);
+  gap: var(--space-2) var(--space-3);
+  min-height: 64px;
+  padding: 4px var(--space-5);
   border-bottom: 1px solid var(--rule);
   background: var(--md-sys-color-surface-container-low);
 }
@@ -488,7 +577,8 @@ body.bp6-dark {
 }
 
 .top-spacer {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .shell-main {
@@ -587,11 +677,11 @@ body.bp6-dark {
   background: var(--panel);
   border: 1px solid transparent;
   border-radius: var(--md-sys-shape-corner-large);
-  padding: 18px 20px;
+  padding: var(--density-panel-pad);
   min-width: 0;
   transition:
-    border-color var(--md-sys-motion-standard),
-    background-color var(--md-sys-motion-standard);
+    border-color var(--motion-standard),
+    background-color var(--motion-standard);
 }
 
 .panel-title {
@@ -642,7 +732,7 @@ h1.panel-title {
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--density-stack-gap);
   min-width: 0;
 }
 
@@ -866,7 +956,7 @@ h1.panel-title {
 :is(body, body.bp6-dark) .bp6-button.bp6-outlined {
   background-color: transparent;
   box-shadow: none;
-  border-color: var(--md-sys-color-outline);
+  border-color: var(--control-border);
   color: var(--md-sys-color-primary);
 }
 
@@ -1278,7 +1368,7 @@ h1.panel-title {
 }
 
 :is(body, body.bp6-dark) .bp6-button.m3-filter-chip.bp6-outlined:not(:disabled) {
-  border: 1px solid var(--md-sys-color-outline);
+  border: 1px solid var(--control-border);
   background-color: transparent;
   color: var(--md-sys-color-on-surface-variant);
 }
@@ -1350,7 +1440,7 @@ h1.panel-title {
 
 :is(body, body.bp6-dark) .bp6-segmented-control {
   background-color: transparent;
-  border: 1px solid var(--md-sys-color-outline);
+  border: 1px solid var(--control-border);
   border-radius: var(--md-sys-shape-corner-full);
   padding: 0;
   gap: 0;
@@ -1480,7 +1570,7 @@ h1.panel-title {
   color: var(--md-sys-color-on-secondary-container);
 }
 
-/* Official M3 Outlined Text Fields & Selects (4px extra-small corner, 36px unified height, 1px outline, 2px primary focus) */
+/* Official M3 Outlined Text Fields & Selects (4px extra-small corner, density-aware height, 1px control-border, 2px primary focus) */
 .bp6-input,
 .bp6-dark .bp6-input,
 .bp6-html-select select,
@@ -1488,19 +1578,20 @@ h1.panel-title {
   border-radius: var(--md-sys-shape-corner-extra-small);
   background-color: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface);
-  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  box-shadow: inset 0 0 0 1px var(--control-border);
   font-family: var(--font-sans);
   font-size: 13.5px;
-  height: 36px;
-  min-height: 36px;
+  height: var(--density-control-height);
+  min-height: var(--density-control-height);
   transition:
-    box-shadow var(--md-sys-motion-standard),
-    background-color var(--md-sys-motion-standard);
+    box-shadow var(--motion-standard),
+    background-color var(--motion-standard);
 }
 
 .bp6-numeric-input .bp6-input {
   width: 100%;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 :is(body, body.bp6-dark) .bp6-input.bp6-small,
@@ -1617,7 +1708,7 @@ h1.panel-title {
   border-radius: var(--md-sys-shape-corner-extra-small);
   background-color: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface);
-  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  box-shadow: inset 0 0 0 1px var(--control-border);
   font-family: var(--font-sans);
 }
 
@@ -1630,7 +1721,7 @@ h1.panel-title {
   border-radius: var(--md-sys-shape-corner-extra-small);
   background-color: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface-variant);
-  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  box-shadow: inset 0 0 0 1px var(--control-border);
 }
 
 :is(body, body.bp6-dark) .bp6-file-upload-input::after {
@@ -2593,6 +2684,7 @@ h1.panel-title {
   background-color: var(--md-sys-color-surface-container-highest);
   color: var(--md-sys-color-on-surface);
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
   font-size: 11.5px;
   padding: 2px 8px;
@@ -2920,10 +3012,15 @@ body.env-live-page {
   color: inherit;
 }
 
-.rung-button:hover,
+.rung-button:hover {
+  text-decoration: underline;
+}
+
 .rung-button:focus-visible {
   text-decoration: underline;
-  outline: none;
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+  border-radius: var(--md-sys-shape-corner-extra-small);
 }
 
 .skeleton-row {
@@ -3354,207 +3451,7 @@ body.env-live-page {
 }
 
 /* ============================================================================
-   Recharts Streaming Equity Curve & Portfolio P&L Visualizations (M3)
-   ============================================================================ */
-
-.chart-panel-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px 16px;
-  margin-bottom: 14px;
-}
-
-.chart-panel-title-block {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.chart-panel-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.stream-status-text {
-  display: inline-flex;
-  align-items: center;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.chart-kpi-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 10px;
-  font-size: 12.5px;
-}
-
-.chart-kpi-primary {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--md-sys-color-on-surface);
-}
-
-.chart-panel-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.chart-panel-controls > * {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.chart-link {
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  padding: 4px 6px;
-}
-
-.recharts-stage {
-  width: 100%;
-  min-width: 0;
-}
-
-.recharts-stage .recharts-surface:focus {
-  outline: none;
-}
-
-.chart-panel-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px 16px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.chart-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px;
-}
-
-.chart-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.chart-swatch {
-  display: inline-block;
-  width: 14px;
-  height: 2.5px;
-  border-radius: 2px;
-}
-
-.chart-swatch-dashed {
-  height: 0;
-  border-top: 2px dashed;
-  background: transparent;
-}
-
-.chart-swatch-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--md-sys-shape-corner-full);
-}
-
-.m3-chart-tooltip {
-  min-width: 196px;
-  padding: 10px 14px;
-  border-radius: var(--md-sys-shape-corner-medium);
-  background: var(--md-sys-color-surface-container-high);
-  color: var(--md-sys-color-on-surface);
-  box-shadow: var(--md-sys-elevation-2);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.m3-chart-tooltip-time {
-  margin-bottom: 6px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface);
-}
-
-.m3-chart-tooltip-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 16px;
-  padding: 1.5px 0;
-}
-
-.m3-chart-tooltip-mark {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  margin-top: 6px;
-  padding-top: 5px;
-  border-top: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
-  font-weight: 500;
-}
-
-.pnl-summary-strip {
-  padding-bottom: 14px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
-}
-
-.pnl-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
-.pnl-grid-compact {
-  display: block;
-}
-
-.pnl-subchart {
-  min-width: 0;
-}
-
-.pnl-subchart-divider {
-  padding-left: 20px;
-  border-left: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
-}
-
-.pnl-subchart-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  margin-bottom: 8px;
-}
-
-/* ============================================================================
-   Recharts Streaming Equity Curve & Portfolio P&L Visualizations (M3)
+   ECharts / Lightweight Charts Panel Framing & Legend System (M3)
    ============================================================================ */
 
 .chart-panel-head {
@@ -4211,7 +4108,7 @@ body.env-live-page {
   .shell,
   .shell.shell-collapsed {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 64px minmax(0, 1fr);
+    grid-template-rows: minmax(64px, auto) minmax(0, 1fr);
   }
 
   .shell-side {
@@ -4221,9 +4118,9 @@ body.env-live-page {
   .shell-top {
     grid-column: 1;
     grid-row: 1;
-    gap: var(--space-1);
-    padding: 0 var(--space-3);
-    overflow: hidden;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 4px var(--space-2);
   }
 
   .shell-top .env {
@@ -4334,9 +4231,7 @@ body.env-live-page {
   }
 
   .shell .ticket-button,
-  body.is-phone .shell-top .bp6-button[aria-label="Command palette"],
   body.is-phone .bp6-button[aria-label="New order"],
-  body.is-phone .shell-main .bp6-button.bp6-intent-danger:not(.kill),
   body.is-phone .ag-selection-checkbox {
     display: none;
   }
@@ -4426,7 +4321,7 @@ body.env-live-page {
   background: var(--md-sys-color-inverse-surface);
   color: var(--md-sys-color-inverse-on-surface);
   font-size: var(--md-sys-typescale-label-large-size);
-  box-shadow: var(--md-sys-elevation-level3);
+  box-shadow: var(--md-sys-elevation-3);
 }
 
 .m3-order-summary {
@@ -4487,7 +4382,7 @@ body.env-live-page {
   gap: var(--space-3);
   width: 100%;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--control-border);
   border-radius: var(--md-sys-shape-corner-medium);
   background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface);
@@ -4496,7 +4391,7 @@ body.env-live-page {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--md-sys-motion-standard);
+  transition: background-color var(--motion-standard);
 }
 
 .m3-disclosure-btn:hover {
@@ -5159,17 +5054,24 @@ body.bp6-dark .vol-color-ramp {
   :is(body, body.bp6-dark) .bp6-button,
   .watchlist-row-btn,
   .m3-disclosure-btn,
-  .workspace-tab {
+  .workspace-tab,
+  .pipeline-stage,
+  .drawer-search-tile,
+  .m3-nav-disclosure,
+  .bp6-tab,
+  .shell-side .bp6-menu-item {
     min-height: 48px;
   }
 
-  :is(body, body.bp6-dark) .bp6-button.bp6-minimal {
+  :is(body, body.bp6-dark) .bp6-button.bp6-minimal,
+  .drawer-search-tile {
     min-width: 48px;
     min-height: 48px;
   }
 
   .bp6-control.bp6-checkbox,
-  .bp6-control.bp6-switch {
+  .bp6-control.bp6-switch,
+  .bp6-control.bp6-radio {
     min-height: 48px;
     display: inline-flex;
     align-items: center;
@@ -5191,49 +5093,254 @@ body.bp6-dark .vol-color-ramp {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root,
+  .shell {
+    --motion-fast: 0.01ms;
+    --motion-standard: 0.01ms;
+    --md-sys-motion-standard: 0.01ms;
+  }
+
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms;
     animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    scroll-behavior: auto;
   }
+}
+
+[data-reduced-motion="true"] {
+  --motion-fast: 0.01ms;
+  --motion-standard: 0.01ms;
+  --md-sys-motion-standard: 0.01ms;
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  transition-duration: 0.01ms;
+  animation-duration: 0.01ms;
+  animation-iteration-count: 1;
+  scroll-behavior: auto;
 }
 
 /* ============================================================================
    M3 Density Modes (compact / comfortable / expanded)
    ============================================================================ */
 
-[data-density="compact"] .panel {
-  padding: 12px 14px;
+.shell[data-density="comfortable"],
+[data-density="comfortable"] {
+  --density-panel-pad: 18px 20px;
+  --density-stack-gap: 16px;
+  --density-subcard-pad: 12px 14px;
+  --density-control-height: 36px;
+  --density-table-cell-pad: 6px 10px;
 }
 
-[data-density="compact"] .stack {
+.shell[data-density="compact"],
+[data-density="compact"] {
+  --density-panel-pad: 12px 14px;
+  --density-stack-gap: 10px;
+  --density-subcard-pad: 8px 10px;
+  --density-control-height: 30px;
+  --density-table-cell-pad: 4px 8px;
+}
+
+.shell[data-density="expanded"],
+[data-density="expanded"] {
+  --density-panel-pad: 22px 24px;
+  --density-stack-gap: 20px;
+  --density-subcard-pad: 14px 16px;
+  --density-control-height: 40px;
+  --density-table-cell-pad: 10px 12px;
+}
+
+:is(body, body.bp6-dark) [data-density] table.bp6-html-table.bp6-compact :is(th, td) {
+  padding: var(--density-table-cell-pad);
+}
+
+/* ============================================================================
+   Shared Blueprint-Backed Primitives (PageHeader, StatusBadge, StateView)
+   ============================================================================ */
+
+.page-header {
+  margin-bottom: var(--space-1);
+}
+
+.page-breadcrumbs-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--md-sys-typescale-label-medium-size);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.page-breadcrumbs-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-breadcrumbs-sep {
+  color: var(--md-sys-color-outline);
+}
+
+.page-breadcrumbs-link {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.page-breadcrumbs-link:hover {
+  color: var(--md-sys-color-primary);
+}
+
+.page-breadcrumbs-current {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 500;
+}
+
+.page-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.page-header-main {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.page-header-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
 }
 
-:is(body, body.bp6-dark) [data-density="compact"] table.bp6-html-table.bp6-compact :is(th, td) {
-  padding: 4px 8px;
+.page-header-title {
+  font-family: var(--font-sans);
+  font-size: var(--md-sys-typescale-headline-small-size);
+  line-height: var(--md-sys-typescale-headline-small-line-height);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  color: var(--md-sys-color-on-surface);
 }
 
-[data-density="expanded"] .panel {
-  padding: 22px 24px;
+.page-header-subtitle {
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  max-width: 72ch;
 }
 
-[data-density="expanded"] .stack {
-  gap: 20px;
+.page-header-actions {
+  align-self: center;
 }
 
-:is(body, body.bp6-dark) [data-density="expanded"] table.bp6-html-table.bp6-compact :is(th, td) {
-  padding: 10px 12px;
+.section-card-heading {
+  min-width: 0;
+}
+
+.status-badge {
+  white-space: nowrap;
+}
+
+.status-badge-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.status-badge-compact {
+  font-size: 11px;
+  padding: 1px 7px;
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-decision-proposed {
+  background-color: var(--decision-proposed-container);
+  color: var(--on-decision-proposed-container);
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-decision-evaluated {
+  background-color: var(--decision-evaluated-container);
+  color: var(--on-decision-evaluated-container);
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-decision-authorized,
+:is(body, body.bp6-dark) .bp6-tag.status-badge-decision-filled {
+  background-color: var(--decision-authorized-container);
+  color: var(--on-decision-authorized-container);
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-decision-rejected {
+  background-color: var(--decision-rejected-container);
+  color: var(--on-decision-rejected-container);
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-decision-submitted {
+  background-color: var(--decision-submitted-container);
+  color: var(--on-decision-submitted-container);
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-shariah-compliant {
+  background-color: var(--shariah-compliant-container);
+  color: var(--on-shariah-compliant-container);
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-shariah-noncompliant {
+  background-color: var(--shariah-noncompliant-container);
+  color: var(--on-shariah-noncompliant-container);
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-shariah-uncertain {
+  background-color: var(--shariah-uncertain-container);
+  color: var(--on-shariah-uncertain-container);
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-mode-paper {
+  background-color: var(--paper-container);
+  color: var(--on-paper-container);
+}
+
+:is(body, body.bp6-dark) .bp6-tag.status-badge-conn-unavailable {
+  background-color: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.state-view-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.state-view-unavailable {
+  border-color: color-mix(in srgb, var(--warn) 35%, var(--rule));
 }
 
 /* ============================================================================
    Autonomous Intelligence Core & Governance M3 Components
    ============================================================================ */
 
+@keyframes m3-evaluating-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+  }
+}
+
 .decision-pipeline {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -5241,16 +5348,16 @@ body.bp6-dark .vol-color-ramp {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px 14px;
+  padding: var(--density-subcard-pad);
   border-radius: var(--md-sys-shape-corner-medium);
   background: var(--md-sys-color-surface-container-high);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--control-border);
   color: var(--md-sys-color-on-surface);
   text-decoration: none;
   min-width: 0;
   transition:
-    background-color var(--md-sys-motion-standard),
-    border-color var(--md-sys-motion-standard);
+    background-color var(--motion-standard),
+    border-color var(--motion-standard);
 }
 
 .pipeline-stage:hover {
@@ -5262,6 +5369,16 @@ body.bp6-dark .vol-color-ramp {
   border-color: var(--md-sys-color-primary);
   text-decoration: none;
   color: var(--md-sys-color-on-surface);
+}
+
+.pipeline-stage:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.pipeline-stage.is-evaluating {
+  border-color: var(--md-sys-color-primary);
+  animation: m3-evaluating-pulse 2.4s var(--md-sys-motion-easing-standard) infinite;
 }
 
 .pipeline-stage-head {
@@ -5356,7 +5473,7 @@ body.bp6-dark .vol-color-ramp {
 }
 
 .m3-sub-card {
-  padding: 12px 14px;
+  padding: var(--density-subcard-pad);
   border-radius: var(--md-sys-shape-corner-medium);
   background: var(--md-sys-color-surface-container-low);
   border: 1px solid var(--md-sys-color-outline-variant);
@@ -5393,7 +5510,13 @@ body.is-phone .shell-top .m3-bottom-nav-item {
   min-height: 48px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
+  .decision-pipeline {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 839px) {
   .decision-pipeline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

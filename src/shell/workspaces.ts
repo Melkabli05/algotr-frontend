@@ -23,6 +23,11 @@ export interface BadgeState {
   intent: "warning" | "danger" | "none";
 }
 
+export interface BreadcrumbItem {
+  label: string;
+  to?: string;
+}
+
 export const WORKSPACES: WorkspaceDef[] = [
   {
     id: "desk",
@@ -34,7 +39,12 @@ export const WORKSPACES: WorkspaceDef[] = [
         path: "/",
         label: "Overview",
         icon: "dashboard",
-        match: (p) => p === "/" || p === "/dashboard" || p === "/command-center",
+        match: (p) => p === "/" || p === "/dashboard",
+      },
+      {
+        path: "/command-center",
+        label: "Command Center",
+        icon: "control",
       },
     ],
   },
@@ -116,6 +126,48 @@ export function activeTabForPath(workspace: WorkspaceDef, pathname: string): Wor
   return (
     workspace.tabs.find((tab) => tabMatches(tab, pathname)) ?? (workspace.tabs[0] as WorkspaceTab)
   );
+}
+
+/**
+ * Builds structured breadcrumbs (Workspace -> Tab -> optional nested detail)
+ * for PageHeader navigation without duplicating identical Workspace/Tab labels.
+ */
+export function breadcrumbsForPath(pathname: string): BreadcrumbItem[] {
+  const cleanPath = pathname.split("?")[0] || "/";
+  const workspace = workspaceForPath(cleanPath);
+  const tab = activeTabForPath(workspace, cleanPath);
+
+  let detailLabel: string | null = null;
+  if (cleanPath.startsWith("/strategies/")) {
+    const rawName = cleanPath.slice("/strategies/".length).split("/")[0] ?? "";
+    if (rawName) {
+      try {
+        detailLabel = decodeURIComponent(rawName);
+      } catch {
+        detailLabel = rawName;
+      }
+    }
+  }
+
+  const crumbs: BreadcrumbItem[] = [
+    {
+      label: workspace.label,
+      to: tab.label !== workspace.label || detailLabel ? workspace.defaultPath : undefined,
+    },
+  ];
+
+  if (tab.label !== workspace.label) {
+    crumbs.push({
+      label: tab.label,
+      to: detailLabel ? tab.path : undefined,
+    });
+  }
+
+  if (detailLabel) {
+    crumbs.push({ label: detailLabel });
+  }
+
+  return crumbs;
 }
 
 const INTENT_RANK: Record<BadgeState["intent"], number> = {

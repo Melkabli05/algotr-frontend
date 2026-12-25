@@ -86,18 +86,20 @@ function textOf(children: ReactNode): string {
 export function Explained({ children, text }: { children: ReactNode; text?: string }) {
   const label = textOf(children);
   const normalized = label.replace(/&amp;/g, "&").replace(/\s+/g, " ").trim().toLowerCase();
-  if (normalized && PLAIN_LABELS.has(normalized)) return <>{children}</>;
+  if (normalized && PLAIN_LABELS.has(normalized) && !text) return <>{children}</>;
   const tip = text ?? (isJargon(label) ? explain(label) : undefined);
   if (!tip) return <>{children}</>;
+
   return (
     <Tooltip
       content={<span className="tip">{tip}</span>}
       placement="auto"
       hoverOpenDelay={250}
       compact
+      openOnTargetFocus
     >
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the tooltip opens on keyboard focus */}
-      <span className="explained" tabIndex={0}>
+      <span className="explained" tabIndex={0} aria-description={tip}>
         {children}
       </span>
     </Tooltip>

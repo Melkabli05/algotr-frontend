@@ -5,20 +5,34 @@ import { api } from "../../api/client";
 import {
   useAutomationQuery,
   useCommandCenterQuery,
+  useComplianceHoldingsQuery,
   useComplianceImpactQuery,
+  useLedgerReconciliationQuery,
+  useModelsHealthQuery,
   useSystemStatusQuery,
 } from "../../api/queries";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
-import { buildActionItems } from "./actionInboxModel";
+import { SectionCard } from "../SectionCard";
+import { StatusBadge } from "../StatusBadge";
+import { type ActionSeverity, buildActionItems } from "./actionInboxModel";
 
 interface ActionInboxProps {
   dayPl?: number | null;
   lastEquity?: number | null;
 }
 
+function severityToRiskBadge(severity: ActionSeverity): {
+  value: "critical" | "warn" | "normal";
+  label: string;
+} {
+  if (severity === "critical") return { value: "critical", label: "Critical" };
+  if (severity === "warning") return { value: "warn", label: "Warning" };
+  return { value: "normal", label: "Info" };
+}
+
 /**
- * Prioritized "Needs your decision" queue on Desk.
- * Reuses cached TanStack queries already polled by the shell so zero extra API traffic is added.
+ * Prioritized Attention Center ("Needs your decision") rendered on Desk & Command Center.
+ * Reuses cached TanStack queries polled by the shell and renders non-color severity StatusBadges.
  */
 export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
   const navigate = useNavigate();
@@ -28,13 +42,11 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
   const status = useSystemStatusQuery();
   const cc = useCommandCenterQuery("SPUS", 10);
   const impact = useComplianceImpactQuery("AAOIFI_21");
+  const holdings = useComplianceHoldingsQuery();
+  const ledger = useLedgerReconciliationQuery();
+  const modelsHealth = useModelsHealthQuery();
   const limits = api.useQuery("get", "/orders/limits", undefined, { staleTime: 60_000 });
-  const holdings = api.useQuery("get", "/compliance/holdings", undefined, { staleTime: 30_000 });
   const drift = api.useQuery("get", "/drift/status", undefined, {
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
-  const ledger = api.useQuery("get", "/ledger/reconciliation", undefined, {
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
@@ -68,6 +80,10 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
         action_required: item.action_required,
       }));
 
+    const technicalModelFailures = (modelsHealth.data ?? [])
+      .filter((m) => m.failure_type === "technical")
+      .map((m) => ({ subject: m.subject, reason: m.reason }));
+
     return buildActionItems({
       killState: automation.data?.kill_state,
       haltedReason: automation.data?.halted,
@@ -81,6 +97,7 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
       activeBreakers: cc.data?.active_breaker_count,
       recentRejections: cc.data?.recent_rejection_count,
       nonCompliantImpacts,
+      technicalModelFailures,
     });
   }, [
     automation.data?.kill_state,
@@ -95,6 +112,7 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
     cc.data?.active_breaker_count,
     cc.data?.recent_rejection_count,
     impact.data,
+    modelsHealth.data,
   ]);
 
   const backendOffline = automation.isError || status.isError || holdings.isError || ledger.isError;
@@ -108,13 +126,13 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
         <section
           className="action-inbox-clear action-inbox-offline"
           role="status"
-          aria-label="Desk status"
+          aria-label="Attention center status"
         >
-          <Icon icon="offline" size={16} className="action-inbox-offline-icon" />
+          <StatusBadge kind="connectivity" value="offline" compact />
           <span className="grow">
             Backend offline — live risk, Shariah, and reconciliation checks are unavailable.
           </span>
-          <Button small outlined onClick={() => navigate("/system")}>
+          <Button small outlined icon="pulse" onClick={() => navigate("/system")}>
             System health
           </Button>
         </section>
@@ -122,16 +140,16 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
     }
     if (checking) {
       return (
-        <section className="action-inbox-clear" role="status" aria-label="Desk status">
-          <Icon icon="time" size={16} />
+        <section className="action-inbox-clear" role="status" aria-label="Attention center status">
+          <Icon icon="time" size={16} aria-hidden="true" />
           <span>Checking risk, Shariah compliance, and reconciliation…</span>
         </section>
       );
     }
     return (
-      <section className="action-inbox-clear" role="status" aria-label="Desk status">
-        <Icon icon="tick-circle" size={16} className="action-inbox-clear-icon" />
-        <span>All clear — Shariah compliant, risk within limits, no pending decisions.</span>
+      <section className="action-inbox-clear" role="status" aria-label="Attention center status">
+        <StatusBadge kind="risk" value="clear" label="All clear" compact />
+        <span>Shariah compliant, risk within limits, and no pending operator decisions.</span>
       </section>
     );
   }
@@ -139,51 +157,51 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
   const criticalCount = items.filter((item) => item.severity === "critical").length;
 
   return (
-    <section
-      className={`panel action-inbox stack-sm${criticalCount > 0 ? " panel-warn" : ""}`}
-      aria-labelledby="action-inbox-title"
-    >
-      <div className="panel-head">
-        <div className="row">
-          <h2 className="panel-title m-0" id="action-inbox-title">
-            Needs your decision
-          </h2>
-          <Tag minimal round intent={criticalCount > 0 ? "danger" : "warning"}>
+    <SectionCard
+      id="action-inbox"
+      title="Attention center"
+      subtitle="Prioritized risk, Shariah, drift, and execution items requiring operator awareness."
+      tone={criticalCount > 0 ? "warn" : "default"}
+      className="action-inbox"
+      badge={
+        <div className="m3-badge-row">
+          <StatusBadge
+            kind="risk"
+            value={criticalCount > 0 ? "critical" : "warn"}
+            label={criticalCount > 0 ? `${criticalCount} critical` : `${items.length} attention`}
+            compact
+          />
+          <Tag minimal round>
             {items.length}
           </Tag>
         </div>
-      </div>
+      }
+    >
       <ul className="action-inbox-list">
-        {items.map((item) => (
-          <li key={item.id} className="action-inbox-row">
-            <span
-              className={`dot ${
-                item.severity === "critical"
-                  ? "dot-error"
-                  : item.severity === "warning"
-                    ? "dot-warn"
-                    : "dot-ok"
-              }`}
-              aria-hidden="true"
-            />
-            <div className="action-inbox-copy">
-              <strong className="action-inbox-title">{item.title}</strong>
-              <span className="muted">{item.detail}</span>
-            </div>
-            <Button
-              small
-              outlined
-              intent={item.severity === "critical" ? "danger" : "none"}
-              onClick={() => {
-                if (item.symbol) openSymbol(item.symbol);
-                else if (item.route) navigate(item.route);
-              }}
-            >
-              {item.actionLabel}
-            </Button>
-          </li>
-        ))}
+        {items.map((item) => {
+          const riskBadge = severityToRiskBadge(item.severity);
+          return (
+            <li key={item.id} className="action-inbox-row">
+              <StatusBadge kind="risk" value={riskBadge.value} label={riskBadge.label} compact />
+              <div className="action-inbox-copy">
+                <strong className="action-inbox-title">{item.title}</strong>
+                <span className="muted">{item.detail}</span>
+              </div>
+              <Button
+                small
+                outlined
+                intent={item.severity === "critical" ? "danger" : "none"}
+                onClick={() => {
+                  if (item.symbol) openSymbol(item.symbol);
+                  else if (item.route) navigate(item.route);
+                }}
+              >
+                {item.actionLabel}
+              </Button>
+            </li>
+          );
+        })}
       </ul>
-    </section>
+    </SectionCard>
   );
 }

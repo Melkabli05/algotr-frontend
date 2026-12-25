@@ -2,13 +2,13 @@ import {
   Button,
   Callout,
   Checkbox,
+  Collapse,
   Dialog,
   DialogBody,
   DialogFooter,
   FileInput,
   FormGroup,
   HTMLSelect,
-  HTMLTable,
   Icon,
   InputGroup,
   NumericInput,
@@ -17,17 +17,25 @@ import {
   TextArea,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
+import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, detail, fetchClient } from "../api/client";
 import { invalidateStrategies } from "../api/invalidation";
+import { useStrategySchemaQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { Chart } from "../components/Chart";
-import { Th } from "../components/Explained";
+import { ChartCard } from "../components/ChartCard";
+import { numClass, timeCell } from "../components/cells";
 import { Figure } from "../components/Figure";
+import { Grid } from "../components/Grid";
+import { Loadable } from "../components/Loadable";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBadge } from "../components/StatusBadge";
 import { useDebounced } from "../debounce";
-import { day, percent, time } from "../format";
+import { day, percent } from "../format";
 import { normalizeSymbol, slugifyStrategyName } from "../forms/validation";
+import { usePhone } from "../shell/mobile";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
 import { notifySuccess } from "../toaster";
@@ -47,6 +55,56 @@ export { changed, type Draft, described, rewordedOnly, SIGNALS };
 
 type Preview = components["schemas"]["StrategyPreview"];
 type SymbolCheck = components["schemas"]["SymbolCheck"];
+type StrategySummary = components["schemas"]["StrategySummary"];
+type VersionEntry = components["schemas"]["StrategyDefinition"]["history"][number];
+
+function SchemaReferenceSection() {
+  const [open, setOpen] = useState(false);
+  const schema = useStrategySchemaQuery(open);
+
+  return (
+    <div className="stack-xs mb-2">
+      <button
+        type="button"
+        className="m3-disclosure-btn"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>
+          <strong>JSON schema reference</strong>{" "}
+          <span className="muted caption">· /strategies/schema</span>
+        </span>
+        <Icon icon={open ? "chevron-up" : "chevron-down"} size={14} />
+      </button>
+      <Collapse isOpen={open}>
+        <div className="m3-sub-card stack-xs mt-2">
+          <Loadable query={schema} rows={3} isEmpty={!schema.data} empty="Schema unavailable">
+            <div className="panel-head">
+              <span className="muted caption">
+                Canonical JSON Schema used to validate strategy definitions and imports.
+              </span>
+              <Button
+                small
+                minimal
+                icon="clipboard"
+                onClick={() => {
+                  if (!schema.data) return;
+                  void navigator.clipboard?.writeText(JSON.stringify(schema.data, null, 2));
+                  void notifySuccess("Copied strategy JSON schema");
+                }}
+              >
+                Copy schema
+              </Button>
+            </div>
+            <pre className="payload" style={{ maxHeight: 220, overflow: "auto" }}>
+              {JSON.stringify(schema.data, null, 2)}
+            </pre>
+          </Loadable>
+        </div>
+      </Collapse>
+    </div>
+  );
+}
 
 function symbolTag(found: SymbolCheck | undefined) {
   if (!found) return {};
@@ -520,6 +578,7 @@ export function StrategyEditor({ mode, onClose }: { mode: EditorMode; onClose: (
             onValueChange={setNote}
           />
         </FormGroup>
+        <SchemaReferenceSection />
         {warnings.length ? (
           <Callout intent="warning" className="mb-2">
             {warnings.map((warning) => (
@@ -586,11 +645,16 @@ function PreviewPanel({ found, stale }: { found: Preview; stale: boolean }) {
   const colors = themePalette(dark);
   const result = found.result;
   return (
-    <section className="panel mt-2">
-      <h2 className="panel-title">
-        Backtest, {day(result.start)} to {day(result.end)}
-        {stale ? " · the draft has changed since" : ""}
-      </h2>
+    <ChartCard
+      className="mt-2"
+      title={`Backtest, ${day(result.start)} to ${day(result.end)}${stale ? " · draft changed since" : ""}`}
+      subtitle="Computed on demand — backtest counts toward deflated Sharpe trials"
+      dataNature="historical"
+      asOf={day(result.end)}
+      controls={
+        <StatusBadge kind="dataNature" value="simulated" label="On-demand preview" compact />
+      }
+    >
       <div className="strip">
         <Figure
           lead
@@ -620,7 +684,7 @@ function PreviewPanel({ found, stale }: { found: Preview; stale: boolean }) {
           <span>{item.name}</span>
         </div>
       ))}
-      <p className="muted">
+      <p className="muted m-0">
         {found.new_trial
           ? `A new rule: the search now counts ${found.trials} distinct rules.`
           : `Tried before, so no new trial; the search counts ${found.trials} rules.`}
@@ -651,7 +715,7 @@ function PreviewPanel({ found, stale }: { found: Preview; stale: boolean }) {
           ],
         }}
       />
-    </section>
+    </ChartCard>
   );
 }
 
@@ -688,7 +752,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     else setProblem(result.error);
   };
   return (
-    <Dialog isOpen onClose={onClose} title="Import strategies">
+    <Dialog isOpen onClose={onClose} title="Import strategies" className="m3-wide-dialog">
       <DialogBody>
         <FormGroup label="Strategy file" helperText="A .strategy.json exported from this platform">
           <FileInput
@@ -709,6 +773,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
           checked={copy}
           onChange={(event) => setCopy(event.currentTarget.checked)}
         />
+        <SchemaReferenceSection />
         <p className="muted">
           Each one is checked and starts in research with no capital. Results in the file are shown
           for reference only; the platform tests every strategy itself.
@@ -748,9 +813,21 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
 }
 
 export function LibraryBar() {
+  const phone = usePhone();
   const [editing, setEditing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  if (phone) {
+    return (
+      <Button
+        small
+        icon="export"
+        onClick={() => downloadExport().catch((error) => setExportError(detail(error)))}
+      >
+        Export all
+      </Button>
+    );
+  }
   return (
     <>
       <Button small icon="plus" intent="primary" onClick={() => setEditing(true)}>
@@ -777,6 +854,8 @@ export function LibraryBar() {
 
 export function Archived() {
   const client = useQueryClient();
+  const dark = useDark();
+  const phone = usePhone();
   const [open, setOpen] = useState(false);
   const listed = api.useQuery(
     "get",
@@ -791,51 +870,80 @@ export function Archived() {
     },
   });
   const archived = (listed.data ?? []).filter((item) => item.archived);
+  const columns = useMemo<ColDef<StrategySummary>[]>(
+    () => [
+      { field: "title", headerName: "Strategy", minWidth: 200 },
+      {
+        field: "version",
+        headerName: "Version",
+        valueFormatter: (p) => `v${p.value}`,
+        cellClass: numClass,
+        width: 110,
+      },
+      { field: "updated", headerName: "Archived", valueFormatter: timeCell, cellClass: numClass },
+      {
+        headerName: "Action",
+        sortable: false,
+        width: 130,
+        cellRenderer: (p: { data?: StrategySummary }) =>
+          p.data && !phone ? (
+            <Button
+              small
+              loading={restore.isPending}
+              onClick={() => p.data && restore.mutate({ params: { path: { name: p.data.name } } })}
+            >
+              Restore
+            </Button>
+          ) : (
+            <span className="muted caption">{phone ? "Desktop only" : "—"}</span>
+          ),
+      },
+    ],
+    [phone, restore],
+  );
+
   return (
-    <section className="panel">
-      <Switch label="Show archived" checked={open} onChange={() => setOpen(!open)} />
+    <SectionCard
+      title="Archived strategies"
+      actions={
+        <Switch
+          className="m-0"
+          label="Show archived"
+          checked={open}
+          onChange={() => setOpen(!open)}
+        />
+      }
+    >
       {open ? (
-        archived.length ? (
-          <HTMLTable compact className="table-full">
-            <thead>
-              <tr>
-                <Th>Strategy</Th>
-                <Th>Version</Th>
-                <Th>Archived</Th>
-                <Th>{""}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {archived.map((item) => (
-                <tr key={item.name}>
-                  <td>{item.title}</td>
-                  <td className="num">v{item.version}</td>
-                  <td className="num">{time(item.updated)}</td>
-                  <td>
-                    <Button
-                      small
-                      loading={restore.isPending}
-                      onClick={() => restore.mutate({ params: { path: { name: item.name } } })}
-                    >
-                      Restore
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </HTMLTable>
-        ) : (
-          <p className="muted">Nothing archived</p>
-        )
-      ) : null}
+        <Loadable
+          query={listed}
+          rows={3}
+          isEmpty={archived.length === 0}
+          empty="Nothing archived"
+          emptyIcon="archive"
+        >
+          <Grid
+            rows={archived}
+            columns={columns}
+            rowId={(row) => row.name}
+            dark={dark}
+            ariaLabel="Archived strategies"
+          />
+        </Loadable>
+      ) : (
+        <p className="muted caption m-0">
+          Toggle "Show archived" to inspect or restore retired strategy definitions.
+        </p>
+      )}
       {restore.error ? <Callout intent="danger">{detail(restore.error)}</Callout> : null}
-    </section>
+    </SectionCard>
   );
 }
 
 export function DefinitionActions({ name }: { name: string }) {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const phone = usePhone();
   const found = api.useQuery("get", "/strategies/{name}", { params: { path: { name } } });
   const [mode, setMode] = useState<EditorMode | null>(null);
   const [archiving, setArchiving] = useState(false);
@@ -849,6 +957,17 @@ export function DefinitionActions({ name }: { name: string }) {
   });
   const current = found.data;
   if (!current) return null;
+  if (phone) {
+    return (
+      <Button
+        small
+        icon="export"
+        onClick={() => downloadExport(name).catch((error) => setExportError(detail(error)))}
+      >
+        Export
+      </Button>
+    );
+  }
   return (
     <>
       <Button
@@ -905,6 +1024,7 @@ export function DefinitionActions({ name }: { name: string }) {
 }
 
 export function VersionHistory({ name }: { name: string }) {
+  const dark = useDark();
   const found = api.useQuery("get", "/strategies/{name}", { params: { path: { name } } });
   const [shown, setShown] = useState<number | null>(null);
   const version = api.useQuery(
@@ -914,41 +1034,71 @@ export function VersionHistory({ name }: { name: string }) {
     { enabled: shown != null },
   );
   const current = found.data;
+  const columns = useMemo<ColDef<VersionEntry>[]>(
+    () => [
+      {
+        field: "version",
+        headerName: "Version",
+        valueFormatter: (p) =>
+          `v${p.value}${current && p.value === current.version ? " · current" : ""}`,
+        cellClass: numClass,
+        width: 140,
+      },
+      { field: "created", headerName: "Saved", valueFormatter: timeCell, cellClass: numClass },
+      {
+        headerName: "What changed",
+        flex: 2,
+        valueGetter: (p) =>
+          p.data ? changed(p.data.changes) || (p.data.version === 1 ? "first version" : "") : "",
+      },
+      { field: "note", headerName: "Note" },
+      {
+        headerName: "Inspect",
+        sortable: false,
+        width: 100,
+        cellRenderer: (p: { data?: VersionEntry }) =>
+          p.data ? (
+            <Button small minimal onClick={() => p.data && setShown(p.data.version)}>
+              View
+            </Button>
+          ) : null,
+      },
+    ],
+    [current],
+  );
+
+  const versionRows = useMemo(
+    () =>
+      version.data
+        ? STRATEGY_LABELS.map(([key, label]) => ({
+            field: label,
+            value: described(key, version.data[key]),
+          }))
+        : [],
+    [version.data],
+  );
+
+  const versionCols = useMemo<ColDef<{ field: string; value: string }>[]>(
+    () => [
+      { field: "field", headerName: "Parameter", minWidth: 160 },
+      { field: "value", headerName: "Value", cellClass: numClass, flex: 1 },
+    ],
+    [],
+  );
+
   if (!current) return null;
   return (
-    <section className="panel">
-      <h2 className="panel-title">
-        Versions · {current.source === "template" ? "built in" : current.source}
-      </h2>
-      <HTMLTable compact className="table-full">
-        <thead>
-          <tr>
-            <Th>Version</Th>
-            <Th>Saved</Th>
-            <Th>What changed</Th>
-            <Th>Note</Th>
-            <Th>{""}</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {current.history.map((item) => (
-            <tr key={item.version}>
-              <td className="num">
-                v{item.version}
-                {item.version === current.version ? " · current" : ""}
-              </td>
-              <td className="num">{time(item.created)}</td>
-              <td>{changed(item.changes) || (item.version === 1 ? "first version" : "")}</td>
-              <td>{item.note ?? ""}</td>
-              <td>
-                <Button small minimal onClick={() => setShown(item.version)}>
-                  View
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </HTMLTable>
+    <SectionCard
+      title={`Versions · ${current.source === "template" ? "built in" : current.source}`}
+    >
+      <Grid
+        rows={current.history}
+        columns={columns}
+        rowId={(row) => String(row.version)}
+        onRow={(row) => setShown(row.version)}
+        dark={dark}
+        ariaLabel="Strategy version history"
+      />
       <Dialog
         isOpen={shown != null}
         onClose={() => setShown(null)}
@@ -956,20 +1106,21 @@ export function VersionHistory({ name }: { name: string }) {
       >
         <DialogBody>
           {version.data ? (
-            <HTMLTable compact className="table-full">
-              <tbody>
-                {STRATEGY_LABELS.map(([key, label]) => (
-                  <tr key={key}>
-                    <td>{label}</td>
-                    <td className="num">{described(key, version.data[key])}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
-          ) : null}
+            <Grid
+              rows={versionRows}
+              columns={versionCols}
+              rowId={(row) => row.field}
+              dark={dark}
+              ariaLabel="Version parameters"
+            />
+          ) : (
+            <Loadable query={version} rows={4}>
+              {null}
+            </Loadable>
+          )}
         </DialogBody>
         <DialogFooter actions={<Button onClick={() => setShown(null)}>Close</Button>} />
       </Dialog>
-    </section>
+    </SectionCard>
   );
 }

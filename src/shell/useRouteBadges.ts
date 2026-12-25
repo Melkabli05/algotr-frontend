@@ -34,6 +34,15 @@ export function useRouteBadges(): Record<string, BadgeState> {
 
   const badges: Record<string, BadgeState> = {};
 
+  if (automation.data?.halted) {
+    badges["/command-center"] = { text: "halted", intent: "danger" };
+  } else if ((cc.data?.recent_rejection_count ?? 0) > 0) {
+    badges["/command-center"] = {
+      text: `${cc.data?.recent_rejection_count ?? 0} rej`,
+      intent: "warning",
+    };
+  }
+
   const open = (orders.data ?? []).filter((order) => OPEN_STATUSES.includes(order.status)).length;
   if (open) badges["/orders"] = { text: String(open), intent: "none" };
 

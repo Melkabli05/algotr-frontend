@@ -2,16 +2,10 @@ import { Button } from "@blueprintjs/core";
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api/client";
-import { useAutomationQuery } from "../api/queries";
+import { useAutomationQuery, useBreakersQuery, useSystematicOverviewQuery } from "../api/queries";
 import { summarizeAutopilot } from "./autopilotSummary";
 import { Figure } from "./Figure";
-
-const TONE_DOT: Record<string, string> = {
-  ok: "dot-ok",
-  warn: "dot-warn",
-  error: "dot-error",
-  neutral: "",
-};
+import { StatusBadge } from "./StatusBadge";
 
 /**
  * Compact Autopilot status and approvals strip shared between Strategies and Automation.
@@ -20,9 +14,9 @@ const TONE_DOT: Record<string, string> = {
 export function AutopilotStrip({ showAutomationLink = true }: { showAutomationLink?: boolean }) {
   const navigate = useNavigate();
   const automation = useAutomationQuery();
-  const overview = api.useQuery("get", "/systematic/overview", undefined, { staleTime: 60_000 });
+  const overview = useSystematicOverviewQuery();
   const lifecycle = api.useQuery("get", "/lifecycle", undefined, { staleTime: 60_000 });
-  const breakers = api.useQuery("get", "/breakers", undefined, { staleTime: 30_000 });
+  const breakers = useBreakersQuery(50);
 
   const summary = useMemo(() => {
     const openBreakersCount = (breakers.data?.breakers ?? []).filter(
@@ -51,6 +45,10 @@ export function AutopilotStrip({ showAutomationLink = true }: { showAutomationLi
   const hasAutomation = Boolean(automation.data || overview.data);
   const hasLifecycle = Boolean(lifecycle.data);
   const hasBreakers = Boolean(breakers.data);
+  const rawMode = automation.data?.config.mode ?? overview.data?.status.config.mode ?? "off";
+  const badgeKind = summary.tone === "error" || summary.tone === "warn" ? "risk" : "mode";
+  const badgeValue =
+    summary.tone === "error" ? "halted" : summary.tone === "warn" ? "elevated" : rawMode;
 
   return (
     <section
@@ -61,12 +59,7 @@ export function AutopilotStrip({ showAutomationLink = true }: { showAutomationLi
         <Figure
           label="Autopilot"
           value={
-            <span className="autopilot-mode-val">
-              {TONE_DOT[summary.tone] ? (
-                <span className={`dot ${TONE_DOT[summary.tone]}`} aria-hidden="true" />
-              ) : null}
-              {summary.modeLabel}
-            </span>
+            <StatusBadge kind={badgeKind} value={badgeValue} label={summary.modeLabel} compact />
           }
         />
         <Figure
@@ -86,11 +79,18 @@ export function AutopilotStrip({ showAutomationLink = true }: { showAutomationLi
         <Figure
           label="Circuit breakers"
           value={
-            !hasBreakers
-              ? "—"
-              : summary.openBreakersCount > 0
-                ? `${summary.openBreakersCount} open`
-                : "All closed"
+            !hasBreakers ? (
+              "—"
+            ) : (
+              <StatusBadge
+                kind="risk"
+                value={summary.openBreakersCount > 0 ? "tripped" : "normal"}
+                label={
+                  summary.openBreakersCount > 0 ? `${summary.openBreakersCount} open` : "All closed"
+                }
+                compact
+              />
+            )
           }
           tone={hasBreakers && summary.openBreakersCount > 0 ? "loss" : undefined}
         />
