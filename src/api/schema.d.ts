@@ -8427,7 +8427,7 @@ export interface components {
             uncertainty: number;
             /**
              * Model Version
-             * @default regime-hmm-garch-v1
+             * @default regime-hmm-garch-v2
              */
             model_version: string;
         };
