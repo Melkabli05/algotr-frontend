@@ -5,6 +5,9 @@ const api = "http://localhost:8000";
 
 export default defineConfig({
   base: "/ui/",
+  optimizeDeps: {
+    include: ["d3"],
+  },
   plugins: [
     react(),
     {

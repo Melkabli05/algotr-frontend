@@ -17,6 +17,10 @@ pnpm build    # production build into dist/
 Open `http://localhost:5173/ui/`; the development server also redirects `/` and
 `/ui` to this address while preserving query parameters.
 
+D3 is prebundled at development startup for the lazy-loaded Risk knowledge graph.
+If a page module fails to load after a dependency update, use **Reload view** to
+fetch the current modules; ordinary rendering errors still support **Try again**.
+
 ## Workspaces (5 workspaces, 17 routes)
 
 | Workspace | Routes | Purpose |

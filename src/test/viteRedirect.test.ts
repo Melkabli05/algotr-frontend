@@ -1,5 +1,8 @@
 // @vitest-environment node
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
 import config from "../../vite.config";
@@ -9,7 +12,9 @@ it("redirects terminal root URLs without intercepting application or API paths",
   await new Promise<void>((resolve) => backend.listen(0, "127.0.0.1", resolve));
   const address = backend.address();
   if (!address || typeof address === "string") throw new Error("Backend did not start");
+  const cacheDir = await mkdtemp(join(tmpdir(), "algotr-vite-test-"));
   const server = await createServer({
+    cacheDir,
     configFile: false,
     base: config.base,
     plugins: config.plugins,
@@ -42,5 +47,6 @@ it("redirects terminal root URLs without intercepting application or API paths",
     await new Promise<void>((resolve, reject) =>
       backend.close((error) => (error ? reject(error) : resolve())),
     );
+    await rm(cacheDir, { recursive: true, force: true });
   }
 });
