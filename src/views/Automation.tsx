@@ -51,6 +51,14 @@ const STAGES: { value: Stage; label: string }[] = [
   { value: "retired", label: "Retired" },
 ];
 
+export function allowedManualStages(current: Stage): Stage[] {
+  if (current === "retired") return [];
+  return STAGES.filter(
+    (option, index) =>
+      option.value === "retired" || index < STAGES.findIndex((item) => item.value === current),
+  ).map((option) => option.value);
+}
+
 function modelTypeLabel(value: string): string {
   if (value === "rl_agent") return "RL agent";
   if (value === "classifier") return "Text classifier";
@@ -178,6 +186,8 @@ function StageTransitionDialog({
 
   const reasonError = validateReason(reason, 3);
   const showError = touched && Boolean(reasonError);
+  const allowed = target ? allowedManualStages(target.stage) : [];
+  const selected = allowed.includes(stage) ? stage : allowed[0];
 
   return (
     <Dialog
@@ -190,16 +200,17 @@ function StageTransitionDialog({
         {target ? (
           <div className="stack-sm">
             <Callout intent="warning" compact>
-              Manual stage transitions override automated promotion gates and are permanently
-              recorded in the lifecycle audit log. Current stage: <strong>{target.stage}</strong>.
+              Manual changes only demote or retire strategies. Promotions require backend gates and
+              explicit approval. Changes are recorded in the lifecycle audit log. Current stage:{" "}
+              <strong>{target.stage}</strong>.
             </Callout>
             <FormGroup label="Target stage" labelFor="lifecycle-target-stage" className="m-0">
               <HTMLSelect
                 id="lifecycle-target-stage"
                 fill
-                value={stage}
+                value={selected ?? ""}
                 onChange={(e) => setStage(e.currentTarget.value as Stage)}
-                options={STAGES.map((opt) => ({
+                options={STAGES.filter((opt) => allowed.includes(opt.value)).map((opt) => ({
                   value: opt.value,
                   label: opt.value === target.stage ? `${opt.label} (current)` : opt.label,
                 }))}
@@ -216,7 +227,7 @@ function StageTransitionDialog({
             >
               <InputGroup
                 id="lifecycle-stage-reason"
-                placeholder="Reason for manual stage override"
+                placeholder="Reason for demotion or retirement"
                 value={reason}
                 intent={showError ? "danger" : "none"}
                 aria-invalid={showError}
@@ -237,13 +248,14 @@ function StageTransitionDialog({
             <Button onClick={close}>Cancel</Button>
             <Button
               intent="warning"
-              disabled={!target || Boolean(reasonError) || stage === target.stage}
+              disabled={!target || !selected || Boolean(reasonError) || change.isPending}
               loading={change.isPending}
               onClick={() =>
                 target &&
+                selected &&
                 change.mutate({
                   params: { path: { name: target.name } },
-                  body: { stage, reason: reason.trim() },
+                  body: { stage: selected, reason: reason.trim() },
                 })
               }
             >
@@ -368,10 +380,10 @@ function Lifecycle({ setAsk }: { setAsk: (ask: Ask) => void }) {
                   intent="success"
                   onClick={() =>
                     setAsk({
-                      title: `Approve ${item.title} for live`,
+                      title: `Approve ${item.title} for production stage`,
                       action: "Approve",
                       intent: "success",
-                      note: "The canary passed every gate. Live trades its full allocation.",
+                      note: "The backend rechecks canary evidence and authorization. Production stage does not change the brokerage account environment.",
                       run: async (reason) => {
                         await approve.mutateAsync({
                           params: { path: { name: item.name } },
@@ -382,11 +394,16 @@ function Lifecycle({ setAsk }: { setAsk: (ask: Ask) => void }) {
                     })
                   }
                 >
-                  Approve live
+                  Approve production
                 </Button>
               ) : null}
-              <Button small outlined onClick={() => setTransitionTarget(item)}>
-                Change stage
+              <Button
+                small
+                outlined
+                disabled={item.stage === "retired"}
+                onClick={() => setTransitionTarget(item)}
+              >
+                Demote or retire
               </Button>
             </div>
           );
@@ -734,6 +751,16 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
         cellClass: numClass,
       },
       {
+        field: "promoted_by",
+        headerName: "Promotion actor",
+        minWidth: 160,
+      },
+      {
+        field: "promotion_reason",
+        headerName: "Promotion evidence",
+        minWidth: 230,
+      },
+      {
         headerName: "Action",
         sortable: false,
         minWidth: 170,
@@ -765,6 +792,9 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
                 Roll back
               </Button>
             );
+          }
+          if (item.model_type === "rl_agent" && !item.promoted_at) {
+            return <span className="muted caption">Automated forward gate</span>;
           }
           return (
             <Button

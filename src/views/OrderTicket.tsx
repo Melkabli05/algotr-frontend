@@ -626,7 +626,14 @@ export function OrderTicket({
     takeProfit,
     stopLoss,
   };
-  const request = requestOf(form);
+  const decisionId =
+    initial?.decisionId &&
+    route === "direct" &&
+    side === "buy" &&
+    normalizeSymbol(initial.symbol) === normalizedSymbol
+      ? initial.decisionId
+      : undefined;
+  const request = { ...requestOf(form), ...(decisionId ? { decision_id: decisionId } : {}) };
   const pending = useDebounced(request, 550);
   const ready = isOpen && pending.symbol.length > 0 && pending.qty > 0 && !hasFieldErrors;
   const check = api.useQuery(
@@ -1462,6 +1469,11 @@ export function OrderTicket({
                 intent={side === "buy" ? "success" : "danger"}
                 disabled={phone || hasFieldErrors || !verdict?.allowed || !confirmed}
                 loading={placing}
+                title={
+                  decisionId
+                    ? "Submit with explicit decision provenance; independent checks still apply"
+                    : undefined
+                }
                 onClick={submit}
               >
                 {side === "buy" ? "Buy" : "Sell"} {request.symbol || "order"}

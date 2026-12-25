@@ -52,10 +52,8 @@ describe("drift retraining status", () => {
         sharpe: null,
         target: {},
         unexplained: 0,
-        retrain_pending: true,
         challenger: {
           version: 3,
-          trained: "2026-12-22",
           days: 2,
           needed: 30,
           sharpe: 0.3,
@@ -73,8 +71,8 @@ describe("drift retraining status", () => {
       "Rule-based strategy; no model to retrain.",
     );
     const text = driftRetrainingStatus(stream, status);
-    expect(text).toContain("v3 trained 2026-12-22: 2/30 out-of-sample sessions");
-    expect(text).toContain("Retrain queued after challenger evaluation");
+    expect(text).toContain("v3: 2/30 out-of-sample sessions");
+    expect(text).not.toContain("Retrain queued");
     expect(text).not.toContain("within 30 minutes");
   });
 

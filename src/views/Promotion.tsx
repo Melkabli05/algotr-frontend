@@ -1,20 +1,16 @@
-import { Callout, ProgressBar } from "@blueprintjs/core";
+import { Callout } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useMemo } from "react";
 import { api } from "../api/client";
-import { useSystematicOverviewQuery } from "../api/queries";
 import { Chart } from "../components/Chart";
 import { ChartCard } from "../components/ChartCard";
 import { numClass } from "../components/cells";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
 import { SectionCard } from "../components/SectionCard";
-import { StatusBadge } from "../components/StatusBadge";
 import { signedPercent } from "../format";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
-
-const DAYS = 10;
 
 export function nextPromotion(days: number, from = new Date()): string {
   const found = new Date(from);
@@ -38,7 +34,7 @@ interface PromotionRow {
   active: boolean;
   streak: number;
   stageLabel: string;
-  checks: { name: string; passed: boolean }[];
+  checks: { name: string; passed: boolean; detail: string }[];
   daysInStage: number;
   nextStep: string;
 }
@@ -53,141 +49,41 @@ interface ExecutionSummaryRow {
 
 export function Promotion() {
   const dark = useDark();
-  const overview = useSystematicOverviewQuery();
+  const lifecycle = api.useQuery("get", "/lifecycle");
   const execution = api.useQuery("get", "/systematic/execution", undefined, { staleTime: 300_000 });
-  const mode = overview.data?.status.config.mode ?? "off";
-
-  const rows: PromotionRow[] = useMemo(
-    () => [
-      ...(overview.data?.strategies ?? []).map((item) => {
-        const passing = Math.max(item.streak, 0);
-        const failing = Math.max(-item.streak, 0);
-        return {
-          name: item.spec.title,
-          active: item.active,
-          streak: item.streak,
-          stageLabel: stage(item.active, item.streak, mode),
-          checks: item.research?.checks ?? [],
-          daysInStage: Math.abs(item.streak),
-          nextStep: item.active
-            ? failing
-              ? `stops after ${DAYS - failing} more failing days`
-              : "holds while the gates pass"
-            : passing
-              ? `trades on ${nextPromotion(DAYS - passing)} if it keeps passing`
-              : "needs every gate to pass",
-        };
-      }),
-      ...(overview.data
-        ? [
-            {
-              name: "Agent ensemble",
-              active: overview.data.ensemble_active,
-              streak: overview.data.ensemble_streak,
-              stageLabel: stage(overview.data.ensemble_active, overview.data.ensemble_streak, mode),
-              checks: [],
-              daysInStage: Math.abs(overview.data.ensemble_streak),
-              nextStep: overview.data.ensemble_active
-                ? Math.max(-overview.data.ensemble_streak, 0)
-                  ? `stops after ${DAYS - Math.max(-overview.data.ensemble_streak, 0)} more failing days`
-                  : "holds while the gates pass"
-                : Math.max(overview.data.ensemble_streak, 0)
-                  ? `trades on ${nextPromotion(DAYS - Math.max(overview.data.ensemble_streak, 0))} if it keeps passing`
-                  : "needs every gate to pass",
-            },
-          ]
-        : []),
-    ],
-    [overview.data, mode],
-  );
-
+  const rows: PromotionRow[] = (lifecycle.data ?? []).map((item) => ({
+    name: item.title,
+    active: item.stage === "live",
+    streak: 0,
+    stageLabel: item.stage === "live" ? "Production stage" : item.stage,
+    checks: item.gates,
+    daysInStage: Math.max(0, Math.floor((Date.now() - Date.parse(item.stage_since)) / 86_400_000)),
+    nextStep: item.awaiting_approval
+      ? "Explicit approval required"
+      : item.next_stage
+        ? `Backend gates for ${item.next_stage}`
+        : "No next stage reported",
+  }));
   const promotionCols = useMemo<ColDef<PromotionRow>[]>(
     () => [
       { field: "name", headerName: "Strategy", minWidth: 180 },
-      {
-        field: "stageLabel",
-        headerName: "Stage",
-        minWidth: 150,
-        cellRenderer: (p: { data?: PromotionRow }) => {
-          if (!p.data) return null;
-          const kind = p.data.active ? "mode" : "risk";
-          const val = p.data.active
-            ? mode === "paper"
-              ? "paper"
-              : mode === "dry-run"
-                ? "dry_run"
-                : "manual"
-            : p.data.streak > 0
-              ? "elevated"
-              : "normal";
-          return <StatusBadge kind={kind} value={val} label={p.data.stageLabel} compact />;
-        },
-      },
+      { field: "stageLabel", headerName: "Lifecycle stage", minWidth: 150 },
       {
         headerName: "Gates",
-        minWidth: 140,
         valueGetter: (p) =>
           p.data?.checks.length
             ? `${p.data.checks.filter((c) => c.passed).length}/${p.data.checks.length}`
-            : "see Research",
-        cellRenderer: (p: { data?: PromotionRow }) => {
-          const row = p.data;
-          if (!row) return null;
-          if (!row.checks.length) return <span className="muted">see Research</span>;
-          const passed = row.checks.filter((c) => c.passed).length;
-          return (
-            <span
-              className="gate-row"
-              title={row.checks
-                .map((check) => `${check.passed ? "pass" : "fail"}: ${check.name}`)
-                .join("\n")}
-            >
-              {row.checks.map((check) => (
-                <span
-                  key={check.name}
-                  className={`gate ${check.passed ? "gate-pass" : "gate-fail"}`}
-                />
-              ))}
-              <span className="num muted">
-                {" "}
-                {passed}/{row.checks.length}
-              </span>
-            </span>
-          );
-        },
+            : "Not evaluated",
+        tooltipValueGetter: (p) =>
+          p.data?.checks
+            .map((c) => `${c.passed ? "Pass" : "Fail"}: ${c.name} — ${c.detail}`)
+            .join("\n"),
       },
-      {
-        headerName: "Days in a row",
-        minWidth: 130,
-        sortable: false,
-        cellRenderer: (p: { data?: PromotionRow }) => {
-          const row = p.data;
-          if (!row) return null;
-          const passing = Math.max(row.streak, 0);
-          const failing = Math.max(-row.streak, 0);
-          return (
-            <div style={{ display: "flex", alignItems: "center", height: "100%" }}>
-              <ProgressBar
-                animate={false}
-                stripes={false}
-                intent={row.active ? (failing ? "danger" : "success") : "warning"}
-                value={row.active ? 1 - failing / DAYS : passing / DAYS}
-              />
-            </div>
-          );
-        },
-      },
-      {
-        field: "daysInStage",
-        headerName: "Days in stage",
-        cellClass: numClass,
-        type: "rightAligned",
-      },
-      { field: "nextStep", headerName: "Next step", flex: 1.5, cellClass: "muted" },
+      { field: "daysInStage", headerName: "Calendar days in stage" },
+      { field: "nextStep", headerName: "Next step", flex: 1.5 },
     ],
-    [mode],
+    [],
   );
-
   const executionCols = useMemo<ColDef<ExecutionSummaryRow>[]>(
     () => [
       { field: "asset", headerName: "Asset", minWidth: 110 },
@@ -221,10 +117,10 @@ export function Promotion() {
   return (
     <SectionCard
       title="Promotion readiness"
-      badge={<StatusBadge kind="dataNature" value="historical" compact />}
+      info="Backend lifecycle gates determine promotion. Historical results do not replace forward evidence."
     >
       <Loadable
-        query={overview}
+        query={lifecycle}
         isEmpty={rows.length === 0}
         empty="No promotion state recorded yet"
       >

@@ -92,7 +92,7 @@ describe("Autopilot summary computation", () => {
     });
 
     expect(summary.modeLabel).toBe("Paper autopilot");
-    expect(summary.tone).toBe("ok");
+    expect(summary.tone).toBe("neutral");
     expect(summary.activeCount).toBe(2); // momentum + ensemble
     expect(summary.pausedCount).toBe(1);
     expect(summary.totalStrategies).toBe(4);

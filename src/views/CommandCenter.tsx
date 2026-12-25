@@ -19,6 +19,8 @@ import {
 import type { components } from "../api/schema";
 import { numClass } from "../components/cells";
 import { ActionInbox } from "../components/desk/ActionInbox";
+import { AutonomousReadiness } from "../components/desk/AutonomousReadiness";
+import { ExecutionTrace } from "../components/desk/ExecutionTrace";
 import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
 import { Grid } from "../components/Grid";
 import { EvaluateDecisionDialog } from "../components/intelligence/DecisionDetail";
@@ -766,6 +768,8 @@ export function CommandCenter() {
           </>
         }
       />
+      <AutonomousReadiness />
+      <ExecutionTrace />
       <Recovery />
       <SystemOverviewStrip />
       <ActionInbox

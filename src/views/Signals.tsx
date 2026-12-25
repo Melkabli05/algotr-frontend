@@ -61,21 +61,11 @@ export function driftRetrainingStatus(
   const agent = status.agents.find((entry) => entry.algorithm.toLowerCase() === algo);
   if (!agent) return "No matching agent found.";
 
-  const parts: string[] = [];
   if (agent.challenger) {
     const ch = agent.challenger;
-    parts.push(
-      `v${ch.version} trained ${ch.trained}: ${ch.days}/${ch.needed} out-of-sample sessions.`,
-    );
+    return `v${ch.version}: ${ch.days}/${ch.needed} out-of-sample sessions.`;
   }
-  if (agent.retrain_pending) {
-    parts.push(
-      agent.challenger
-        ? "Retrain queued after challenger evaluation."
-        : "Retrain queued for next cycle.",
-    );
-  }
-  return parts.length > 0 ? parts.join(" ") : "No retrain queued.";
+  return "No challenger reported; retraining queue status unavailable.";
 }
 
 function DriftBanner() {

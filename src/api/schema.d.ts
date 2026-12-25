@@ -886,6 +886,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/intelligence/decisions/{decision_id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Decision Trace
+         * @description Only explicitly linked order commands, not symbol or time matches.
+         */
+        get: operations["read_decision_trace_intelligence_decisions__decision_id__trace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/intelligence/decisions": {
         parameters: {
             query?: never;
@@ -1970,6 +1990,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/systematic/research-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Research Catalog
+         * @description Evidence-backed research candidates with readiness derived from persisted coverage.
+         */
+        get: operations["read_research_catalog_systematic_research_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/systematic/ai-challengers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Ai Challengers
+         * @description Read-only research evidence; never a source of production model approvals.
+         */
+        get: operations["read_ai_challengers_systematic_ai_challengers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/systematic/ai-benchmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Ai Benchmarks
+         * @description Comparable research records, not production rankings or authorization.
+         */
+        get: operations["read_ai_benchmarks_systematic_ai_benchmarks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/systematic/execution-trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Execution Trace
+         * @description Persisted arbitration, command events, linked orders and fills (including children).
+         */
+        get: operations["read_execution_trace_systematic_execution_trace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/systematic/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Readiness */
+        get: operations["read_readiness_systematic_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/systematic/overview": {
         parameters: {
             query?: never;
@@ -2458,7 +2575,7 @@ export interface paths {
         put?: never;
         /**
          * Run Evaluation
-         * @description Run the eight variants on the stored panel and judge them together, with the caveats.
+         * @description Run the pre-registered variants on the stored panel and judge them together.
          */
         post: operations["run_evaluation_scanner_evaluate_post"];
         delete?: never;
@@ -3394,11 +3511,6 @@ export interface components {
              */
             unexplained: number;
             challenger?: components["schemas"]["ChallengerStatus"] | null;
-            /**
-             * Retrain Pending
-             * @default false
-             */
-            retrain_pending: boolean;
         };
         /** AgentsStatus */
         AgentsStatus: {
@@ -3787,6 +3899,54 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** ArbitrationTrace */
+        ArbitrationTrace: {
+            /** Id */
+            id: number;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Target Batch Id */
+            target_batch_id: string | null;
+            /** Equity */
+            equity: number;
+            /** Targets */
+            targets: {
+                [key: string]: unknown;
+            }[];
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /** Notes */
+            notes: string[];
+            /** Orders */
+            orders: {
+                [key: string]: unknown;
+            }[];
+            /** Detail */
+            detail: string | null;
+            /** Command Id */
+            command_id: string | null;
+            command?: components["schemas"]["Command"] | null;
+            /**
+             * Events
+             * @default []
+             */
+            events: components["schemas"]["CommandEvent"][];
+            /**
+             * Node Orders
+             * @default []
+             */
+            node_orders: components["schemas"]["NodeOrder"][];
+            /**
+             * Fills
+             * @default []
+             */
+            fills: components["schemas"]["NodeFill"][];
+        };
         /** AuditTrail */
         AuditTrail: {
             verification: components["schemas"]["Verification"];
@@ -3971,6 +4131,30 @@ export interface components {
             close: number;
             /** Volume */
             volume: number;
+        };
+        /** BenchmarkGroup */
+        BenchmarkGroup: {
+            /** Comparison Id */
+            comparison_id: string;
+            /** Data Hash */
+            data_hash: string;
+            /** Configuration */
+            configuration: {
+                [key: string]: unknown;
+            };
+            /** Results */
+            results: components["schemas"]["app__features__systematic__challengers__Status"][];
+            /**
+             * Matched Samples
+             * @default false
+             */
+            matched_samples: boolean;
+            /**
+             * Trading Eligible
+             * @default false
+             * @constant
+             */
+            trading_eligible: false;
         };
         /** Bias */
         Bias: {
@@ -4415,11 +4599,6 @@ export interface components {
         ChallengerStatus: {
             /** Version */
             version: number;
-            /**
-             * Trained
-             * Format: date
-             */
-            trained: string;
             /** Days */
             days: number;
             /** Needed */
@@ -4529,6 +4708,46 @@ export interface components {
              */
             reported: number;
         };
+        /** Command */
+        Command: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created
+             * Format: date-time
+             */
+            created: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "submit" | "cancel" | "modify" | "cancel_all" | "close_position" | "rebalance";
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Source */
+            source: string;
+            /** Status */
+            status: string;
+            /** Attempts */
+            attempts: number;
+            /** Client Order Id */
+            client_order_id: string | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /** Decision Id */
+            decision_id?: string | null;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error: string | null;
+        };
         /** CommandCenterSnapshot */
         CommandCenterSnapshot: {
             /** Benchmark */
@@ -4543,6 +4762,32 @@ export interface components {
             recent_drift_count: number;
             /** Recent Decision Count */
             recent_decision_count: number;
+        };
+        /** CommandEvent */
+        CommandEvent: {
+            /** Id */
+            id: number;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Status */
+            status: string;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** CommandTrace */
+        CommandTrace: {
+            command: components["schemas"]["Command"] | null;
+            /** Events */
+            events: components["schemas"]["CommandEvent"][];
+            /** Node Orders */
+            node_orders: components["schemas"]["NodeOrder"][];
+            /** Fills */
+            fills: components["schemas"]["NodeFill"][];
         };
         /**
          * Compared
@@ -4965,6 +5210,16 @@ export interface components {
             };
             /** Residual */
             residual: number;
+        };
+        /** DecisionExecutionTrace */
+        DecisionExecutionTrace: {
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
+            /** Commands */
+            commands: components["schemas"]["CommandTrace"][];
         };
         /**
          * DecisionRequest
@@ -5397,7 +5652,9 @@ export interface components {
          * @description The same rule through two engines over the same days: the gap is what the fast one misses.
          *
          *     The event-driven run trades whole shares out of one account, pays its fee on what it fills,
-         *     leaves changes inside the 5% band alone and fills each order at the next bar's open.
+         *     leaves changes inside the 5% band alone. The open/close-only path uses assumed
+         *     bar range and volume, and buy orders use cash-budgeted IOC price caps.
+         *     Neither this diagnostic nor a small gap establishes execution parity.
          */
         EventCheck: {
             /** Strategy */
@@ -5418,6 +5675,16 @@ export interface components {
             fills: number;
             /** Commissions */
             commissions: number;
+            /**
+             * Execution Assumptions
+             * @default legacy open/close diagnostic; assumptions not verified
+             */
+            execution_assumptions: string;
+            /**
+             * Trading Eligible
+             * @default false
+             */
+            trading_eligible: boolean;
         };
         /** EventStudyRequest */
         EventStudyRequest: {
@@ -5552,9 +5819,14 @@ export interface components {
             /** Var 995 */
             var_995: number;
             /** Expected Shortfall 99 */
-            expected_shortfall_99: number;
+            expected_shortfall_99: number | null;
             /** Expected Shortfall 995 */
-            expected_shortfall_995: number;
+            expected_shortfall_995: number | null;
+            /**
+             * Expected Shortfall Valid
+             * @default true
+             */
+            expected_shortfall_valid: boolean;
             /** Tail Index */
             tail_index: number | null;
         };
@@ -5621,6 +5893,12 @@ export interface components {
             total_cost_bps: number;
             /** Total Cost Usd */
             total_cost_usd: number;
+            /**
+             * Calibration Status
+             * @default assumption_based
+             * @constant
+             */
+            calibration_status: "assumption_based";
         };
         /** ExecutionCostRequest */
         ExecutionCostRequest: {
@@ -5721,7 +5999,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "approved" | "rejected";
+            verdict: "approved" | "rejected" | "inconclusive";
             /** Oos Days */
             oos_days: number;
             /** Net Sharpe */
@@ -5736,6 +6014,11 @@ export interface components {
             deflated_sharpe: number;
             /** Pbo */
             pbo: number | null;
+            /**
+             * Trial Count
+             * @default 0
+             */
+            trial_count: number;
             /** Benchmark Alpha Annual */
             benchmark_alpha_annual: number;
             /** Benchmark Beta */
@@ -6774,6 +7057,13 @@ export interface components {
             fee_bps: number;
             /** Initial Equity */
             initial_equity: number;
+            /** Pbo */
+            pbo?: number | null;
+            /**
+             * Trial Count
+             * @default 0
+             */
+            trial_count: number;
         };
         /** LaboratoryRequest */
         LaboratoryRequest: {
@@ -6959,6 +7249,12 @@ export interface components {
             rejected: {
                 [key: string]: string;
             };
+            /**
+             * Allocation Method
+             * @default book_adjusted_heuristic
+             * @enum {string}
+             */
+            allocation_method: "book_adjusted_heuristic" | "pairwise_correlation_adjusted_heuristic";
         };
         /** MarketplaceRequest */
         MarketplaceRequest: {
@@ -6981,6 +7277,12 @@ export interface components {
              * @default 0.2
              */
             min_net_sharpe: number;
+            /** Correlations */
+            correlations?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            } | null;
         };
         /** MeasuredCost */
         MeasuredCost: {
@@ -7143,6 +7445,26 @@ export interface components {
              */
             sentiment: components["schemas"]["SentimentStatus"];
         };
+        /** NodeFill */
+        NodeFill: {
+            /** Trade Id */
+            trade_id: string;
+            /** Client Order Id */
+            client_order_id: string;
+            /** Instrument Id */
+            instrument_id: string;
+            /** Side */
+            side: string;
+            /** Quantity */
+            quantity: string;
+            /** Price */
+            price: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+        };
         /**
          * NodeHealth
          * @description Whether the trading node is running, from its last heartbeat and its own state.
@@ -7160,6 +7482,62 @@ export interface components {
             open_orders: number | null;
             /** Waiting */
             waiting: number | null;
+        };
+        /**
+         * NodeOrder
+         * @description One order as the trading node last wrote it; the node is its only writer.
+         */
+        NodeOrder: {
+            /** Client Order Id */
+            client_order_id: string;
+            /** Venue Order Id */
+            venue_order_id: string | null;
+            /** Command Id */
+            command_id: unknown | null;
+            /** Primary Id */
+            primary_id: string | null;
+            /** Exec Algorithm */
+            exec_algorithm: string | null;
+            /** Strategy Id */
+            strategy_id: string;
+            /** Instrument Id */
+            instrument_id: string;
+            /** Side */
+            side: string;
+            /** Order Type */
+            order_type: string;
+            /** Time In Force */
+            time_in_force: string;
+            /** Quantity */
+            quantity: string;
+            /** Filled Qty */
+            filled_qty: string;
+            /** Avg Px */
+            avg_px: string | null;
+            /** Price */
+            price: string | null;
+            /** Trigger Price */
+            trigger_price: string | null;
+            /** Status */
+            status: string;
+            /** Is Open */
+            is_open: boolean;
+            /** Is Closed */
+            is_closed: boolean;
+            /**
+             * Created
+             * Format: date-time
+             */
+            created: string;
+            /**
+             * Updated
+             * Format: date-time
+             */
+            updated: string;
+            /** Last Event */
+            last_event: string;
+            /** Reason */
+            reason: string | null;
         };
         /** OpportunitiesRequest */
         OpportunitiesRequest: {
@@ -7310,6 +7688,8 @@ export interface components {
         };
         /** OrderRequest */
         OrderRequest: {
+            /** Decision Id */
+            decision_id?: string | null;
             /** Symbol */
             symbol: string;
             /**
@@ -7817,6 +8197,44 @@ export interface components {
             /** Passed */
             passed: boolean;
         };
+        /** Readiness */
+        Readiness: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "blocked" | "degraded" | "unknown";
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Checks
+             * @default []
+             */
+            checks: components["schemas"]["ReadinessCheck"][];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /**
+             * Authorization Verified
+             * @default false
+             * @constant
+             */
+            authorization_verified: false;
+        };
+        /** ReadinessCheck */
+        ReadinessCheck: {
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "clear" | "blocked" | "degraded" | "unknown";
+            /** Detail */
+            detail: string;
+        };
         /** Reading */
         Reading: {
             /** Depth */
@@ -8009,7 +8427,7 @@ export interface components {
             uncertainty: number;
             /**
              * Model Version
-             * @default regime-hmm-garch-v1
+             * @default regime-hmm-garch-v2
              */
             model_version: string;
         };
@@ -8112,6 +8530,37 @@ export interface components {
              * @default 100000
              */
             initial_equity: number;
+        };
+        /** ResearchCandidate */
+        ResearchCandidate: {
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Family */
+            family: string;
+            /** Hypothesis */
+            hypothesis: string;
+            /** Method */
+            method: string;
+            /** Required Data */
+            required_data: string[];
+            /** Current Data Gaps */
+            current_data_gaps: string[];
+            /** Evidence */
+            evidence: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "shadow" | "research_ready" | "blocked_data" | "deferred";
+            /**
+             * Trading Eligible
+             * @default false
+             */
+            trading_eligible: boolean;
+            /** Notes */
+            notes: string;
         };
         /** ResearchResult */
         ResearchResult: {
@@ -8351,6 +8800,8 @@ export interface components {
              * Format: date-time
              */
             time: string;
+            /** Target Batch Id */
+            target_batch_id?: string | null;
             /** Strategies */
             strategies: string[];
             /**
@@ -10181,6 +10632,28 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** Status */
+        app__features__systematic__challengers__Status: {
+            /** Model */
+            model: string;
+            /** Description */
+            description: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_evaluated" | "attempted" | "evaluated" | "blocked_data" | "failed";
+            /** Latest */
+            latest?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Trading Eligible
+             * @default false
+             * @constant
+             */
+            trading_eligible: false;
+        };
         /** Gate */
         app__features__systematic__judging__Gate: {
             /** Name */
@@ -11870,6 +12343,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TradeDecision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_decision_trace_intelligence_decisions__decision_id__trace_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionExecutionTrace"];
                 };
             };
             /** @description Validation Error */
@@ -13702,6 +14206,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_research_catalog_systematic_research_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchCandidate"][];
+                };
+            };
+        };
+    };
+    read_ai_challengers_systematic_ai_challengers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__features__systematic__challengers__Status"][];
+                };
+            };
+        };
+    };
+    read_ai_benchmarks_systematic_ai_benchmarks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkGroup"][];
+                };
+            };
+        };
+    };
+    read_execution_trace_systematic_execution_trace_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                batch?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArbitrationTrace"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_readiness_systematic_readiness_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
                 };
             };
         };
