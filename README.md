@@ -1,6 +1,6 @@
 # algotr-terminal
 
-The React trading terminal for **algotr** — the Shariah-compliant algorithmic trading platform on Alpaca (paper accounts only, long only, cash, no leverage, no derivatives).
+The React **Material Design 3** Autonomous Investment Operations Platform for **algotr** — the Shariah-compliant algorithmic trading platform on Alpaca (paper accounts only, long-only, cash-only, no leverage, no derivatives).
 
 The backend lives in a separate repository: **algotr-backend**. This repo is only the terminal. The terminal talks to the API on the same origin (`window.location.origin` — see `src/api/client.ts`), so there is no separate API URL to configure.
 
@@ -8,40 +8,46 @@ The backend lives in a separate repository: **algotr-backend**. This repo is onl
 
 ```bash
 pnpm install
-pnpm dev      # local dev server (needs the backend API running)
+pnpm dev      # local dev server (proxies API + /stream to localhost:8000)
+pnpm types    # regenerate src/api/schema.d.ts from backend OpenAPI JSON
+pnpm check    # Biome lint/format, TypeScript typecheck, and Vitest suite
 pnpm build    # production build into dist/
-pnpm check    # lint, formatting and types
 ```
+
+## Workspaces (5 workspaces, 17 routes)
+
+| Workspace | Routes | Purpose |
+| --- | --- | --- |
+| **Desk** | `/` (`/dashboard`, `/command-center`) | Autonomous system status, 5-stage decision pipeline, actionable inbox, and inspectable `TradeDecision` history |
+| **Trade** | `/positions`, `/orders`, `/blotter`, `/markets`, `/book` | Market regime, reliability scoring, opportunity scanner, cross-market & event studies, charts, execution |
+| **Strategies** | `/strategies`, `/automation`, `/signals`, `/backtesting`, `/research` | Research Factory, Digital Market Lab, Strategy DNA & Capacity, Graveyard, Deterministic Replay, AI Roles, Signals & Counterfactuals |
+| **Safety** | `/risk`, `/compliance`, `/reconciliation`, `/audit` | Digital Twin, EVT tail risk, Knowledge Graph, Portfolio Mandates (policy profiles), Shariah governance (AAOIFI 21 / DJIM / S&P / MSCI), purification, audit log |
+| **System** | `/system`, `/settings` | Operational readiness fault attribution, data quality hash chain, reliability probe, density/theme preferences |
+
+See [docs/INTEGRATION_BLUEPRINT.md](docs/INTEGRATION_BLUEPRINT.md) for the full endpoint mapping, persistence vs on-demand boundaries, and mobile read-only safety matrix.
+
+## Design System & Fonts
+
+Built with an institutional **Material Design 3** tonal palette (light & dark themes, `#0e5a6d` / `#7fd0e3` primary accents, configurable `compact` / `comfortable` / `expanded` density wired to both CSS and AG Grid). `Plus Jakarta Sans`, `IBM Plex Sans`, and `IBM Plex Mono` (`tabular-nums`) are bundled via `@fontsource/*` in `src/main.tsx`.
 
 ## How it connects to the backend
 
-This repo ships its own Docker image (`Dockerfile` + `nginx.conf.template`):
-nginx serves the built terminal at `/ui` (`/` redirects there) and proxies
-every other path, and `/stream`, to the backend (`API_UPSTREAM`, default
-`api:8000`). The backend's
-`docker-compose.yml` builds this image straight from this repo and puts
-the terminal on :8080. The API itself serves no web pages.
-
-Local dev (`pnpm dev`) uses the same shape: Vite serves `/ui/` and
-proxies everything else to the API on localhost:8000 (see `vite.config.ts`).
-
-## Fonts
-
-IBM Plex Sans/Mono come from npm (`@fontsource/ibm-plex-sans`,
-`@fontsource/ibm-plex-mono`, imported in `src/main.tsx`) and are bundled
-into `dist/assets` by Vite. The repo keeps no binary font files, so a
-clone builds the exact same terminal.
+This repo ships its own Docker image (`Dockerfile` + `nginx.conf.template`): nginx serves the built terminal at `/ui` (`/` redirects there) and proxies every other path and `/stream` to the backend (`API_UPSTREAM`, default `api:8000`). The backend's `docker-compose.yml` builds this image and serves the terminal on `:8080`.
 
 ## Stack
 
-React + Vite + TypeScript, openapi-fetch / openapi-react-query against the backend's OpenAPI schema (`src/api/schema.d.ts`), Biome for lint/format.
+React 19, Vite 8, TypeScript 5.9, React Router 8, TanStack Query 5, BlueprintJS v6 (M3 token bridge), AG Grid 36, ECharts, Lightweight Charts, KLineCharts, Recharts, D3, `openapi-fetch` + `openapi-react-query` strictly typed against `src/api/schema.d.ts` (**159** backend OpenAPI paths), Biome, and Vitest.
 
 ## Layout
 
 | Path | What it holds |
 | --- | --- |
-| `src/api/` | generated OpenAPI schema + API client |
-| `src/views/` | terminal views: markets, positions, orders, strategies, signals, backtests, research, risk, compliance, audit log, settings |
-| `src/components/chart/` | the chart: indicators, overlays, drawing, rule trades |
+| `src/api/` | generated OpenAPI schema, client, shared query hooks, and invalidation groups |
+| `src/components/intelligence/` | reusable `DecisionDetail`, `DecisionDrawer`, `EvaluateDecisionDialog`, `CopilotDrawer`, Digital Twin, Knowledge Graph, Portfolio Mandates, Shariah Governance, Research, and Market panels |
+| `src/components/desk/` | `IntelligenceOverview`, `ActionInbox`, `DeskBrief` |
+| `src/components/chart/` | candlestick charts, indicators, overlays, drawing, rule trades |
+| `src/components/portfolio/` | live P&L stream, chart, and M3 heatmap |
+| `src/components/volatility/` | interactive 3D volatility surface |
+| `src/views/` | workspace screens wired to typed backend contracts |
+| `src/shell/` | adaptive shell, M3 theme palette, density metrics, Command Palette (`Ctrl+K`), hotkeys, mobile safety guard, badges |
 | `src/stream/` | live price streaming store |
-| `src/shell/` | terminal shell and theme |

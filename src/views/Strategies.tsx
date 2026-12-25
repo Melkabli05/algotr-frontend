@@ -11,9 +11,10 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
+import { useGraveyardQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { AutopilotStrip } from "../components/AutopilotStrip";
 import { Chart } from "../components/Chart";
@@ -235,6 +236,110 @@ export function shown(value: unknown): string {
   return WORDS[String(value)] ?? String(value);
 }
 
+function StrategyIntelligenceSummary({ name }: { name: string }) {
+  const capacity = api.useQuery(
+    "get",
+    "/intelligence/capacity/{strategy_name}",
+    { params: { path: { strategy_name: name }, query: { adv_notional: 10_000_000 } } },
+    { enabled: Boolean(name), staleTime: 60_000, retry: false },
+  );
+  const graveyard = useGraveyardQuery(name, 5, Boolean(name));
+  const replay = api.useMutation("post", "/intelligence/replay");
+  const priorFailures = graveyard.data ?? [];
+
+  return (
+    <section className="panel stack-sm">
+      <div className="panel-head">
+        <div className="row">
+          <PanelTitle>Capacity, Graveyard & replay</PanelTitle>
+          <Tag minimal round>
+            On-demand
+          </Tag>
+        </div>
+        <div className="inline-actions">
+          <Button
+            small
+            outlined
+            icon="play"
+            loading={replay.isPending}
+            onClick={() =>
+              replay.mutate({ body: { strategy_name: name, initial_equity: 100_000 } })
+            }
+          >
+            Deterministic replay
+          </Button>
+          <Link to="/research" className="chart-link">
+            Open Research
+          </Link>
+        </div>
+      </div>
+
+      {priorFailures.length > 0 ? (
+        <Callout intent="warning" compact icon="archive">
+          {priorFailures.length} archived failure{priorFailures.length === 1 ? "" : "s"} in the
+          Strategy Graveyard: {priorFailures[0]?.failure_reasons.join("; ")}
+        </Callout>
+      ) : null}
+
+      {capacity.data ? (
+        <div className="m3-stat-grid">
+          <Figure label="Max practical AUM" value={money(capacity.data.max_practical_aum_usd)} />
+          <Figure
+            label="Breakeven AUM"
+            value={
+              capacity.data.breakeven_aum_usd == null ? "—" : money(capacity.data.breakeven_aum_usd)
+            }
+          />
+          <Figure label="Annual turnover" value={`${capacity.data.annual_turnover.toFixed(1)}x`} />
+          <Figure label="Gross Sharpe" value={capacity.data.gross_sharpe.toFixed(2)} />
+        </div>
+      ) : capacity.isError ? (
+        <p className="muted m-0">
+          Capacity estimate unavailable for {name} (requires cached daily return history).
+        </p>
+      ) : null}
+
+      {replay.isError ? (
+        <Callout intent="danger" compact>
+          {detail(replay.error)}
+        </Callout>
+      ) : null}
+
+      {replay.data ? (
+        <div className="m3-sub-card">
+          <div className="m3-stat-grid">
+            <Figure label="Sessions" value={replay.data.sessions} />
+            <Figure
+              label="Initial → Final"
+              value={`${money(replay.data.initial_equity)} → ${money(replay.data.final_equity)}`}
+            />
+            <Figure label="Total orders" value={replay.data.total_orders} />
+            <Figure
+              label="Manifest SHA-256"
+              value={
+                <span className="inline-actions">
+                  <span>{replay.data.manifest_sha256.slice(0, 14)}</span>
+                  <Button
+                    small
+                    minimal
+                    icon="clipboard"
+                    aria-label="Copy manifest SHA-256"
+                    onClick={() => {
+                      if (!replay.data) return;
+                      void navigator.clipboard?.writeText(replay.data.manifest_sha256);
+                      void notifySuccess("Copied manifest SHA-256");
+                    }}
+                  />
+                </span>
+              }
+            />
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export function StrategyDetail() {
   const { name = "" } = useParams();
   const dark = useDark();
@@ -360,6 +465,7 @@ export function StrategyDetail() {
         </section>
       </div>
       <VersionHistory name={name} />
+      <StrategyIntelligenceSummary name={name} />
       <section className="panel">
         <PanelTitle>Recent signals</PanelTitle>
         <Loadable
