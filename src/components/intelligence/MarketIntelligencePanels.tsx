@@ -1,69 +1,99 @@
-import { Button, Callout, FormGroup, HTMLTable, InputGroup, Tag } from "@blueprintjs/core";
+import {
+  Button,
+  Callout,
+  Drawer,
+  FormGroup,
+  HTMLTable,
+  InputGroup,
+  Position,
+  Tag,
+} from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api, detail } from "../../api/client";
-import { useRegimeQuery } from "../../api/queries";
+import { useDecisionsQuery, useRegimeQuery } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { percent, signedPercent, time } from "../../format";
 import { normalizeSymbol } from "../../forms/validation";
+import { usePhone } from "../../shell/mobile";
+import { themePalette } from "../../shell/palette";
 import { useDark } from "../../shell/theme";
+import { Chart } from "../Chart";
 import { Th } from "../Explained";
 import { Figure } from "../Figure";
 import { Grid } from "../Grid";
 import { Loadable } from "../Loadable";
-import { RegimeProbBar } from "./DecisionDetail";
+import {
+  DecisionDrawer,
+  decisionActionMeta,
+  EvaluateDecisionDialog,
+  RegimeProbBar,
+  type TradeDecision,
+} from "./DecisionDetail";
 
 type Opportunity = components["schemas"]["Opportunity"];
 
-const OPP_COLUMNS: ColDef<Opportunity>[] = [
+export interface EnrichedOpportunity extends Opportunity {
+  regime: string;
+  uncertainty: number;
+  shariahStatus: string;
+  riskSummary: string;
+}
+
+export function uncertaintyFromConfidence(confidence: number): number {
+  return Math.max(0, Math.min(1, 1 - confidence));
+}
+
+const OPP_COLUMNS: ColDef<EnrichedOpportunity>[] = [
   { field: "symbol", headerName: "Instrument", width: 100, filter: true },
   {
     field: "kind",
     headerName: "Opportunity",
     valueFormatter: (p) => String(p.value ?? "").replaceAll("_", " "),
-    minWidth: 160,
+    minWidth: 150,
   },
   {
-    field: "direction",
-    headerName: "Bias",
-    valueFormatter: (p) => (p.value === 1 ? "Long" : p.value === -1 ? "Avoid" : "Neutral"),
-    cellClass: (p) => (p.value === 1 ? "gain" : p.value === -1 ? "loss" : "muted"),
-    width: 90,
+    field: "regime",
+    headerName: "Regime",
+    width: 110,
   },
   {
     field: "score",
-    headerName: "Strength",
-    valueFormatter: (p) => percent(p.value, 0),
-    cellClass: "num",
-    width: 95,
+    headerName: "Signal strength",
+    valueFormatter: (p) => {
+      const z = p.data?.z_score;
+      return `${percent(p.value, 0)}${z != null ? ` (${z.toFixed(1)}σ)` : ""}`;
+    },
+    cellClass: (p) =>
+      p.data?.direction === 1 ? "num gain" : p.data?.direction === -1 ? "num loss" : "num muted",
+    minWidth: 135,
   },
   {
-    field: "z_score",
-    headerName: "Z-score",
-    valueFormatter: (p) => (p.value == null ? "—" : Number(p.value).toFixed(2)),
-    cellClass: "num",
-    width: 90,
-  },
-  {
-    field: "confidence",
-    headerName: "Confidence",
+    field: "uncertainty",
+    headerName: "Uncertainty",
     valueFormatter: (p) => percent(p.value, 0),
     cellClass: "num",
     width: 105,
   },
   {
-    field: "expected_holding_days",
-    headerName: "Horizon",
-    valueFormatter: (p) => `${p.value}d`,
+    field: "shariahStatus",
+    headerName: "Shariah",
+    cellClass: (p) =>
+      p.value === "Compliant" ? "gain" : p.value === "Not compliant" ? "loss" : "muted",
+    width: 115,
+  },
+  {
+    field: "riskSummary",
+    headerName: "Risk",
     cellClass: "num",
-    width: 85,
+    width: 115,
   },
   {
     field: "evidence",
     headerName: "Evidence",
     valueFormatter: (p) => (Array.isArray(p.value) ? p.value.join(" · ") : ""),
     flex: 2,
-    minWidth: 220,
+    minWidth: 200,
   },
 ];
 
@@ -115,16 +145,202 @@ export function RegimeAndReliabilityStrip({ symbol }: { symbol: string }) {
   );
 }
 
+function OpportunityDrawer({
+  opportunity,
+  onClose,
+  onFocusChart,
+}: {
+  opportunity: EnrichedOpportunity | null;
+  onClose: () => void;
+  onFocusChart: (sym: string) => void;
+}) {
+  const phone = usePhone();
+  const sym = opportunity?.symbol ?? "";
+  const enabled = Boolean(opportunity);
+  const [evalOpen, setEvalOpen] = useState(false);
+  const [decisionOpen, setDecisionOpen] = useState<TradeDecision | null>(null);
+
+  const reliability = api.useQuery(
+    "get",
+    "/data-quality/reliability/{symbol}",
+    { params: { path: { symbol: sym } } },
+    { enabled, staleTime: 60_000, retry: false },
+  );
+  const screen = api.useQuery(
+    "get",
+    "/compliance/screen/{symbol}",
+    { params: { path: { symbol: sym } } },
+    { enabled, staleTime: 60_000, retry: false },
+  );
+  const decisions = useDecisionsQuery(50, enabled);
+  const matchingDecision = useMemo(() => {
+    if (!sym) return null;
+    const clean = sym.replace("/", "").toUpperCase();
+    return (
+      (decisions.data ?? []).find((d) => d.instrument.replace("/", "").toUpperCase() === clean) ??
+      null
+    );
+  }, [decisions.data, sym]);
+  const meta = matchingDecision ? decisionActionMeta(matchingDecision.action) : null;
+
+  return (
+    <Drawer
+      className="m3-side-sheet"
+      isOpen={enabled}
+      onClose={onClose}
+      position={Position.RIGHT}
+      size={phone ? "100%" : "480px"}
+      title={opportunity ? `Opportunity · ${opportunity.symbol}` : "Opportunity"}
+      icon="search-template"
+    >
+      {opportunity ? (
+        <div className="drawer-pad stack">
+          <div className="inline-actions">
+            <Button
+              small
+              outlined
+              icon="timeline-line-chart"
+              onClick={() => {
+                onFocusChart(opportunity.symbol);
+                onClose();
+              }}
+            >
+              Focus in chart
+            </Button>
+            <Button small intent="primary" icon="shield" onClick={() => setEvalOpen(true)}>
+              Evaluate decision
+            </Button>
+          </div>
+          <p className="muted m-0">
+            Discovery, decision approval, and order execution remain separate steps. Use Evaluate
+            decision to run risk, data-reliability, and Shariah checks before any ticket action.
+          </p>
+
+          <section className="m3-sub-card stack-xs">
+            <div className="strip">
+              <Figure label="Kind" value={opportunity.kind.replaceAll("_", " ")} />
+              <Figure
+                label="Bias"
+                value={
+                  opportunity.direction === 1
+                    ? "Long"
+                    : opportunity.direction === -1
+                      ? "Avoid"
+                      : "Neutral"
+                }
+              />
+              <Figure label="Strength" value={percent(opportunity.score, 0)} />
+              <Figure label="Uncertainty" value={percent(opportunity.uncertainty, 0)} />
+              <Figure label="Horizon" value={`${opportunity.expected_holding_days}d`} />
+              <Figure label="Ann. vol" value={percent(opportunity.annual_volatility, 1)} />
+            </div>
+            <ul className="m-0 pl-4">
+              {opportunity.evidence.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="m3-sub-card stack-xs">
+            <div className="panel-head">
+              <h3 className="panel-title m-0">Data reliability</h3>
+              {reliability.data ? (
+                <Tag minimal round intent={reliability.data.tradable ? "success" : "danger"}>
+                  {reliability.data.score.toFixed(0)}/100 ·{" "}
+                  {reliability.data.tradable ? "Tradable" : "Blocked"}
+                </Tag>
+              ) : null}
+            </div>
+            {reliability.data ? (
+              <span className="muted num">
+                Missing {reliability.data.missing_sessions} · Stale{" "}
+                {reliability.data.stale_sessions} · Dups {reliability.data.duplicate_timestamps} ·
+                Anomalies {reliability.data.anomalies}
+              </span>
+            ) : (
+              <span className="muted">Reliability score unavailable.</span>
+            )}
+          </section>
+
+          <section className="m3-sub-card stack-xs">
+            <div className="panel-head">
+              <h3 className="panel-title m-0">Shariah screening</h3>
+              {screen.data ? (
+                <Tag minimal round intent={screen.data.allowed ? "success" : "danger"}>
+                  {screen.data.allowed ? "Compliant" : "Not compliant"}
+                </Tag>
+              ) : null}
+            </div>
+            <span className="muted">{screen.data?.reason ?? "Screening status unavailable."}</span>
+          </section>
+
+          {matchingDecision && meta ? (
+            <section className="m3-sub-card stack-xs">
+              <div className="panel-head">
+                <div className="row">
+                  <strong style={{ fontSize: 12.5 }}>Latest decision</strong>
+                  <Tag minimal round intent={meta.intent} icon={meta.icon}>
+                    {meta.label}
+                  </Tag>
+                </div>
+                <Button
+                  small
+                  minimal
+                  icon="shield"
+                  onClick={() => setDecisionOpen(matchingDecision)}
+                >
+                  Inspect
+                </Button>
+              </div>
+              <span className="muted num">
+                {matchingDecision.strategy} · {matchingDecision.as_of}
+              </span>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+      <EvaluateDecisionDialog
+        isOpen={evalOpen}
+        onClose={() => setEvalOpen(false)}
+        initialSymbol={sym || "SPUS"}
+      />
+      <DecisionDrawer decision={decisionOpen} onClose={() => setDecisionOpen(null)} />
+    </Drawer>
+  );
+}
+
 export function OpportunityScannerPanel({ onPickSymbol }: { onPickSymbol: (sym: string) => void }) {
   const dark = useDark();
+  const [selected, setSelected] = useState<EnrichedOpportunity | null>(null);
   const snapshot = api.useQuery(
     "get",
     "/intelligence/opportunities/snapshot",
     { params: { query: { benchmark: "SPUS", top_k: 25 } } },
     { staleTime: 60_000, retry: false },
   );
+  const universe = api.useQuery("get", "/compliance/universe", undefined, { staleTime: 300_000 });
+  const benchRegime = useRegimeQuery("SPUS");
 
   const data = snapshot.data;
+  const rows = useMemo<EnrichedOpportunity[]>(() => {
+    const compMap = new Map(
+      (universe.data ?? []).map((item) => [
+        item.symbol.replace("/", "").toUpperCase(),
+        item.allowed ? "Compliant" : "Not compliant",
+      ]),
+    );
+    const regimeLabel = benchRegime.data ? `${benchRegime.data.dominant_regime}` : "—";
+    return (data?.opportunities ?? []).map((opp) => {
+      const key = opp.symbol.replace("/", "").toUpperCase();
+      return {
+        ...opp,
+        regime: regimeLabel,
+        uncertainty: uncertaintyFromConfidence(opp.confidence),
+        shariahStatus: compMap.get(key) ?? "Unscreened",
+        riskSummary: `${percent(opp.annual_volatility, 0)} vol · ${opp.expected_holding_days}d`,
+      };
+    });
+  }, [data?.opportunities, universe.data, benchRegime.data]);
 
   return (
     <section className="panel stack-sm">
@@ -152,31 +368,38 @@ export function OpportunityScannerPanel({ onPickSymbol }: { onPickSymbol: (sym: 
         </div>
       </div>
       <p className="muted m-0">
-        Select an opportunity to inspect its chart, data reliability, Shariah status, and evidence
-        before evaluating a trade decision.
+        Select an opportunity to open contextual evidence, data reliability, Shariah status, and
+        decision evaluation.
       </p>
       <Loadable
         query={snapshot}
         rows={4}
-        isEmpty={(data?.opportunities ?? []).length === 0}
+        isEmpty={rows.length === 0}
         empty="No anomalies detected across the catalog universe."
         emptyIcon="search"
       >
         <Grid
-          rows={data?.opportunities ?? []}
+          rows={rows}
           columns={OPP_COLUMNS}
           rowId={(row) => `${row.symbol}-${row.kind}`}
-          onRow={(row) => onPickSymbol(row.symbol)}
+          onRow={(row) => setSelected(row)}
           height={320}
           empty="No opportunities"
           dark={dark}
         />
       </Loadable>
+      <OpportunityDrawer
+        opportunity={selected}
+        onClose={() => setSelected(null)}
+        onFocusChart={onPickSymbol}
+      />
     </section>
   );
 }
 
 export function CrossMarketAndEventsPanel({ activeSymbol }: { activeSymbol: string }) {
+  const dark = useDark();
+  const colors = themePalette(dark);
   const [symbolsRaw, setSymbolsRaw] = useState("SPUS, HLAL, UMMA, SPSK, BTC/USD");
   const [eventDatesRaw, setEventDatesRaw] = useState("2025-01-15, 2025-04-15, 2025-07-15");
 
@@ -209,6 +432,8 @@ export function CrossMarketAndEventsPanel({ activeSymbol }: { activeSymbol: stri
       },
     });
   };
+
+  const momentumEntries = cross.data ? Object.entries(cross.data.momentum_20d) : [];
 
   return (
     <div className="grid-2">
@@ -247,6 +472,32 @@ export function CrossMarketAndEventsPanel({ activeSymbol }: { activeSymbol: stri
                 tone={cross.data.correlation_stress ? "loss" : "flat"}
               />
             </div>
+            {momentumEntries.length > 0 ? (
+              <Chart
+                label="20-day cross-market momentum"
+                height={Math.max(140, 36 + momentumEntries.length * 28)}
+                option={{
+                  tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+                  xAxis: {
+                    type: "value",
+                    axisLabel: { formatter: (v: number) => `${(v * 100).toFixed(0)}%` },
+                  },
+                  yAxis: {
+                    type: "category",
+                    data: momentumEntries.map(([sym]) => sym),
+                  },
+                  series: [
+                    {
+                      type: "bar",
+                      data: momentumEntries.map(([, val]) => ({
+                        value: val,
+                        itemStyle: { color: val >= 0 ? colors.gain : colors.loss },
+                      })),
+                    },
+                  ],
+                }}
+              />
+            ) : null}
             <HTMLTable compact striped className="table-full num">
               <thead>
                 <tr>
@@ -254,6 +505,7 @@ export function CrossMarketAndEventsPanel({ activeSymbol }: { activeSymbol: stri
                   <Th className="right">20d</Th>
                   <Th className="right">60d</Th>
                   <Th className="right">Shift</Th>
+                  <Th className="right">1d lead-lag</Th>
                 </tr>
               </thead>
               <tbody>
@@ -265,6 +517,7 @@ export function CrossMarketAndEventsPanel({ activeSymbol }: { activeSymbol: stri
                     <td className="right">{p.corr_20d.toFixed(2)}</td>
                     <td className="right">{p.corr_60d.toFixed(2)}</td>
                     <td className="right">{(p.corr_20d - p.corr_60d).toFixed(2)}</td>
+                    <td className="right">{p.lead_lag_1d_corr.toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>

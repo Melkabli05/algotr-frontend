@@ -20,10 +20,16 @@ import { AgGridReact } from "ag-grid-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, detail } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
+import { useDecisionsQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { moneyCell, numClass, quantityCell, timeCell } from "../components/cells";
 import { Explained, Th } from "../components/Explained";
 import { aligned, darkGrid, lightGrid } from "../components/Grid";
+import {
+  DecisionDrawer,
+  decisionActionMeta,
+  type TradeDecision,
+} from "../components/intelligence/DecisionDetail";
 import { Loadable } from "../components/Loadable";
 import { money, quantity, time } from "../format";
 import { matchesPhrase } from "../forms/validation";
@@ -277,8 +283,20 @@ function OrderDrawer({
 }) {
   const openSymbol = useSymbolDrawer();
   const openTicket = useTicket();
+  const decisions = useDecisionsQuery(50, Boolean(order));
+  const [decisionOpen, setDecisionOpen] = useState<TradeDecision | null>(null);
+  const matchingDecision = useMemo(() => {
+    if (!order) return null;
+    const clean = order.symbol.replace("/", "").toUpperCase();
+    return (
+      (decisions.data ?? []).find((d) => d.instrument.replace("/", "").toUpperCase() === clean) ??
+      null
+    );
+  }, [decisions.data, order]);
+  const meta = matchingDecision ? decisionActionMeta(matchingDecision.action) : null;
   return (
     <Drawer
+      className="m3-side-sheet"
       isOpen={Boolean(order)}
       onClose={onClose}
       size={DrawerSize.STANDARD}
@@ -314,6 +332,42 @@ function OrderDrawer({
               Trade {order.symbol}
             </Button>
           </div>
+          {matchingDecision && meta ? (
+            <section className="m3-sub-card stack-xs" aria-label="Governance decision summary">
+              <div className="panel-head">
+                <div className="row">
+                  <strong style={{ fontSize: 12.5 }}>Latest decision</strong>
+                  <Tag minimal round intent={meta.intent} icon={meta.icon}>
+                    {meta.label}
+                  </Tag>
+                </div>
+                <Button
+                  small
+                  minimal
+                  icon="shield"
+                  onClick={() => setDecisionOpen(matchingDecision)}
+                >
+                  Inspect decision
+                </Button>
+              </div>
+              <div className="m3-badge-row num">
+                <span className="muted">{matchingDecision.strategy}</span>
+                <span className="muted">{matchingDecision.as_of}</span>
+                <Tag
+                  minimal
+                  intent={matchingDecision.risk_assessment.approved ? "success" : "danger"}
+                >
+                  Risk {matchingDecision.risk_assessment.approved ? "OK" : "Block"}
+                </Tag>
+                <Tag
+                  minimal
+                  intent={matchingDecision.shariah_assessment.allowed ? "success" : "danger"}
+                >
+                  Shariah {matchingDecision.shariah_assessment.allowed ? "OK" : "Block"}
+                </Tag>
+              </div>
+            </section>
+          ) : null}
           <section>
             <h3 className="panel-title">Lifecycle</h3>
             <HTMLTable compact className="table-full">
@@ -370,6 +424,7 @@ function OrderDrawer({
           {order.side === "sell" ? <LotPicks orderId={order.id} symbol={order.symbol} /> : null}
         </div>
       ) : null}
+      <DecisionDrawer decision={decisionOpen} onClose={() => setDecisionOpen(null)} />
     </Drawer>
   );
 }

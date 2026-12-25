@@ -14,7 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, detail } from "../../api/client";
 import { invalidateIntelligence } from "../../api/invalidation";
-import { useGraveyardQuery, useStrategyCatalogQuery } from "../../api/queries";
+import { useDecisionsQuery, useGraveyardQuery, useStrategyCatalogQuery } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { money, percent, signedPercent, time } from "../../format";
 import { themePalette } from "../../shell/palette";
@@ -56,12 +56,61 @@ const ACTIONS: { value: AgentAction; label: string }[] = [
   { value: "place_unrestricted_order", label: "Place unrestricted order (always denied)" },
 ];
 
+export function ResearchOverviewPanel({
+  onSelectTab,
+}: {
+  onSelectTab: (
+    tab: "experiments" | "strategy-lab" | "dna" | "agents" | "graveyard" | "replay",
+  ) => void;
+}) {
+  const catalog = useStrategyCatalogQuery();
+  const graveyard = useGraveyardQuery(undefined, 100);
+  const decisions = useDecisionsQuery(50);
+
+  return (
+    <section className="panel stack-sm">
+      <div className="panel-head">
+        <h2 className="panel-title m-0">Research health</h2>
+        <span className="m3-notice-inline">
+          Reproducible hypothesis → OOS validation → competition → replay
+        </span>
+      </div>
+      <div className="m3-stat-grid">
+        <Figure label="Catalog strategies" value={catalog.data ? catalog.data.length : "—"} />
+        <Figure label="Graveyard archives" value={graveyard.data ? graveyard.data.length : "—"} />
+        <Figure label="Persisted decisions" value={decisions.data ? decisions.data.length : "—"} />
+      </div>
+      <div className="m3-badge-row">
+        <Button small outlined icon="lab-test" onClick={() => onSelectTab("experiments")}>
+          Experiments
+        </Button>
+        <Button small outlined icon="comparison" onClick={() => onSelectTab("strategy-lab")}>
+          Strategy Lab
+        </Button>
+        <Button small outlined icon="diagram-tree" onClick={() => onSelectTab("dna")}>
+          Strategy DNA
+        </Button>
+        <Button small outlined icon="people" onClick={() => onSelectTab("agents")}>
+          Agents
+        </Button>
+        <Button small outlined icon="archive" onClick={() => onSelectTab("graveyard")}>
+          Graveyard
+        </Button>
+        <Button small outlined icon="history" onClick={() => onSelectTab("replay")}>
+          Replay & Markets
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 export function ResearchFactoryPanel() {
   const client = useQueryClient();
   const catalog = useStrategyCatalogQuery();
   const strategies = (catalog.data ?? []).map((s) => s.name);
 
   const [strategy, setStrategy] = useState("halal-etf-trend");
+  const priorFailures = useGraveyardQuery(strategy, 5);
   const [hypothesis, setHypothesis] = useState("");
   const [benchmark, setBenchmark] = useState("SPUS");
   const [trainFraction, setTrainFraction] = useState(0.6);
@@ -125,6 +174,13 @@ export function ResearchFactoryPanel() {
             />
           </FormGroup>
         </div>
+        {(priorFailures.data ?? []).length > 0 ? (
+          <Callout intent="warning" compact icon="archive">
+            {(priorFailures.data ?? []).length} prior archived failure
+            {(priorFailures.data ?? []).length === 1 ? "" : "s"} found in the Strategy Graveyard for{" "}
+            <strong>{strategy}</strong>: {(priorFailures.data ?? [])[0]?.failure_reasons.join("; ")}
+          </Callout>
+        ) : null}
         <FormGroup label="Hypothesis" labelFor="rf-hyp" className="m-0">
           <InputGroup
             id="rf-hyp"
@@ -818,7 +874,7 @@ export function ReplayPanel() {
         </Callout>
       ) : null}
       {replay.data ? (
-        <div className="stack-xs">
+        <div className="stack-sm">
           <div className="m3-stat-grid">
             <Figure label="Sessions" value={replay.data.sessions} />
             <Figure
@@ -826,13 +882,71 @@ export function ReplayPanel() {
               value={`${money(replay.data.initial_equity)} → ${money(replay.data.final_equity)}`}
             />
             <Figure label="Total orders" value={replay.data.total_orders} />
-            <Figure label="Manifest SHA-256" value={replay.data.manifest_sha256.slice(0, 14)} />
+            <Figure
+              label="Manifest SHA-256"
+              value={
+                <span className="inline-actions">
+                  <span>{replay.data.manifest_sha256.slice(0, 14)}</span>
+                  <Button
+                    small
+                    minimal
+                    icon="clipboard"
+                    aria-label="Copy manifest SHA-256"
+                    onClick={() => {
+                      if (!replay.data) return;
+                      void navigator.clipboard?.writeText(replay.data.manifest_sha256);
+                      void notifySuccess("Copied manifest SHA-256");
+                    }}
+                  />
+                </span>
+              }
+            />
             <Figure label="Spec hash" value={replay.data.spec_hash.slice(0, 14)} />
           </div>
+          {Object.keys(replay.data.data_fingerprint).length > 0 ? (
+            <div className="m3-sub-card">
+              <div className="m3-badge-row num">
+                {Object.entries(replay.data.data_fingerprint).map(([k, v]) => (
+                  <span key={k} className="muted" style={{ fontSize: 11.5 }}>
+                    <strong>{k}:</strong> {String(v)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {replay.data.sample_orders.length > 0 ? (
-            <pre className="payload">
-              {JSON.stringify(replay.data.sample_orders.slice(0, 8), null, 2)}
-            </pre>
+            <HTMLTable compact striped className="table-full num">
+              <thead>
+                <tr>
+                  <Th>Date</Th>
+                  <Th>Symbol</Th>
+                  <Th>Side</Th>
+                  <Th className="right">Qty</Th>
+                  <Th className="right">Price</Th>
+                  <Th className="right">Fee</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {replay.data.sample_orders.slice(0, 10).map((ord, idx) => (
+                  <tr key={`${String(ord.date)}-${String(ord.symbol)}-${String(idx)}`}>
+                    <td>{String(ord.date ?? "—")}</td>
+                    <td>
+                      <strong>{String(ord.symbol ?? "—")}</strong>
+                    </td>
+                    <td className={ord.side === "buy" ? "gain" : "loss"}>
+                      {String(ord.side ?? "—")}
+                    </td>
+                    <td className="right">{String(ord.qty ?? "—")}</td>
+                    <td className="right">
+                      {typeof ord.price === "number" ? money(ord.price) : String(ord.price ?? "—")}
+                    </td>
+                    <td className="right">
+                      {typeof ord.fee === "number" ? money(ord.fee) : String(ord.fee ?? "—")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </HTMLTable>
           ) : null}
         </div>
       ) : (

@@ -434,7 +434,67 @@ export function AaoifiAndAuditPanel() {
             {detail(aaoifi.error)}
           </Callout>
         ) : null}
-        {aaoifi.data ? <pre className="payload">{JSON.stringify(aaoifi.data, null, 2)}</pre> : null}
+        {aaoifi.data ? (
+          <div className="stack-sm">
+            <div className="panel-head">
+              <div className="strip">
+                <Figure label="Year" value={aaoifi.data.year} />
+                <Figure label="Methodology" value={aaoifi.data.methodology} />
+                <Figure label="Total owed" value={money(Number(aaoifi.data.owed))} />
+              </div>
+              <Button
+                small
+                icon="download"
+                disabled={aaoifi.data.rows.length === 0}
+                onClick={() =>
+                  aaoifi.data &&
+                  download(
+                    `aaoifi-purification-${aaoifi.data.year}.csv`,
+                    aaoifi.data.rows.map((r) => ({
+                      symbol: r.symbol,
+                      shares: r.shares,
+                      impure_income_per_share: r.impure_income_per_share ?? "",
+                      owed: r.owed ?? "",
+                    })),
+                  )
+                }
+              >
+                Export CSV
+              </Button>
+            </div>
+            {aaoifi.data.missing.length > 0 ? (
+              <Callout intent="warning" compact>
+                Missing impure-income-per-share data for: {aaoifi.data.missing.join(", ")}
+              </Callout>
+            ) : null}
+            <HTMLTable compact striped className="table-full num">
+              <thead>
+                <tr>
+                  <Th>Symbol</Th>
+                  <Th className="right">Shares</Th>
+                  <Th className="right">Impure / share</Th>
+                  <Th className="right">Owed</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {aaoifi.data.rows.map((row) => (
+                  <tr key={row.symbol}>
+                    <td>
+                      <strong>{row.symbol}</strong>
+                    </td>
+                    <td className="right">{row.shares}</td>
+                    <td className="right">
+                      {row.impure_income_per_share == null
+                        ? "—"
+                        : money(Number(row.impure_income_per_share))}
+                    </td>
+                    <td className="right">{row.owed == null ? "—" : money(Number(row.owed))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </HTMLTable>
+          </div>
+        ) : null}
       </section>
 
       <section className="panel stack-sm">

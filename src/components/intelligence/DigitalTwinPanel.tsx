@@ -280,6 +280,33 @@ export function DigitalTwinPanel() {
               </div>
             </div>
 
+            {twinData.factor_variance_shares.length > 0 ? (
+              <Chart
+                label="PCA factor variance shares"
+                height={180}
+                option={{
+                  tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+                  xAxis: {
+                    type: "category",
+                    data: twinData.factor_variance_shares.map((_, i) => `PC${i + 1}`),
+                  },
+                  yAxis: {
+                    type: "value",
+                    max: 1,
+                    axisLabel: { formatter: (v: number) => `${(v * 100).toFixed(0)}%` },
+                  },
+                  series: [
+                    {
+                      type: "bar",
+                      name: "Variance share",
+                      data: twinData.factor_variance_shares,
+                      color: colors.tertiary,
+                    },
+                  ],
+                }}
+              />
+            ) : null}
+
             {stressData ? (
               <div className="m3-sub-card stack-xs">
                 <div className="strip">
@@ -534,19 +561,50 @@ export function DigitalTwinPanel() {
           </Button>
         </div>
         {cashFlow.data ? (
-          <div className="m3-stat-grid">
-            <Figure label="Required reserve" value={money(cashFlow.data.required_reserve_usd)} />
-            <Figure
-              label="Investable capital"
-              value={money(cashFlow.data.investable_capital_usd)}
-            />
-            <Figure label="p10 terminal" value={money(cashFlow.data.p10_terminal)} />
-            <Figure label="Median terminal" value={money(cashFlow.data.median_terminal)} />
-            <Figure label="p90 terminal" value={money(cashFlow.data.p90_terminal)} />
-            <Figure
-              label="Depletion prob."
-              value={percent(cashFlow.data.prob_depletion, 1)}
-              tone={cashFlow.data.prob_depletion > 0.05 ? "loss" : "gain"}
+          <div className="stack-sm">
+            <div className="m3-stat-grid">
+              <Figure label="Required reserve" value={money(cashFlow.data.required_reserve_usd)} />
+              <Figure
+                label="Investable capital"
+                value={money(cashFlow.data.investable_capital_usd)}
+              />
+              <Figure label="p10 terminal" value={money(cashFlow.data.p10_terminal)} />
+              <Figure label="Median terminal" value={money(cashFlow.data.median_terminal)} />
+              <Figure label="p90 terminal" value={money(cashFlow.data.p90_terminal)} />
+              <Figure
+                label="Depletion prob."
+                value={percent(cashFlow.data.prob_depletion, 1)}
+                tone={cashFlow.data.prob_depletion > 0.05 ? "loss" : "gain"}
+              />
+            </div>
+            <Chart
+              label="Cash-flow terminal distribution"
+              height={190}
+              option={{
+                tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+                xAxis: {
+                  type: "category",
+                  data: ["Reserve", "p10", "Median", "p90"],
+                },
+                yAxis: {
+                  type: "value",
+                  axisLabel: { formatter: (v: number) => `$${(v / 1000).toFixed(0)}k` },
+                },
+                series: [
+                  {
+                    type: "bar",
+                    data: [
+                      {
+                        value: cashFlow.data.required_reserve_usd,
+                        itemStyle: { color: colors.warn },
+                      },
+                      { value: cashFlow.data.p10_terminal, itemStyle: { color: colors.loss } },
+                      { value: cashFlow.data.median_terminal, itemStyle: { color: colors.accent } },
+                      { value: cashFlow.data.p90_terminal, itemStyle: { color: colors.gain } },
+                    ],
+                  },
+                ],
+              }}
             />
           </div>
         ) : null}

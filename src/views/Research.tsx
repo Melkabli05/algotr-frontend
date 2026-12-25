@@ -11,6 +11,7 @@ import {
   LaboratoryPanel,
   ReplayPanel,
   ResearchFactoryPanel,
+  ResearchOverviewPanel,
   RoleAgentsPanel,
 } from "../components/intelligence/ResearchIntelligencePanels";
 import { Loadable } from "../components/Loadable";
@@ -482,21 +483,24 @@ function VolatilityLab() {
 }
 
 const TABS = [
-  "factory",
-  "laboratory",
+  "overview",
+  "experiments",
+  "strategy-lab",
   "dna",
+  "agents",
   "graveyard",
   "replay",
-  "roles",
-  "lab",
-  "agents",
-  "finrl",
-  "scanner",
-  "volatility",
 ] as const;
 
+export type ResearchTab = (typeof TABS)[number];
+
+export function normalizeResearchTab(raw: string | undefined): ResearchTab {
+  return TABS.includes(raw as ResearchTab) ? (raw as ResearchTab) : "overview";
+}
+
 export function Research() {
-  const [tab, setTab] = usePref<(typeof TABS)[number]>("research-tab", "factory");
+  const [storedTab, setTab] = usePref<string>("research-tab", "overview");
+  const tab = normalizeResearchTab(storedTab);
   return (
     <div className="stack">
       <h1 className="panel-title m-0">
@@ -505,20 +509,57 @@ export function Research() {
       <Tabs
         id="research"
         selectedTabId={tab}
-        onChange={(next) => setTab(next as (typeof TABS)[number])}
+        onChange={(next) => setTab(next as ResearchTab)}
         renderActiveTabPanelOnly
       >
-        <Tab id="factory" title="Factory" panel={<ResearchFactoryPanel />} />
-        <Tab id="laboratory" title="Lab & Market" panel={<LaboratoryPanel />} />
-        <Tab id="dna" title="DNA & Capacity" panel={<DnaCapacityPanel />} />
+        <Tab
+          id="overview"
+          title="Overview"
+          panel={<ResearchOverviewPanel onSelectTab={(next) => setTab(next)} />}
+        />
+        <Tab
+          id="experiments"
+          title="Experiments"
+          panel={
+            <div className="stack">
+              <ResearchFactoryPanel />
+              <RuleLab />
+            </div>
+          }
+        />
+        <Tab
+          id="strategy-lab"
+          title="Strategy Lab"
+          panel={
+            <div className="stack">
+              <LaboratoryPanel />
+              <Finrl />
+            </div>
+          }
+        />
+        <Tab id="dna" title="Strategy DNA" panel={<DnaCapacityPanel />} />
+        <Tab
+          id="agents"
+          title="Agents"
+          panel={
+            <div className="stack">
+              <RoleAgentsPanel />
+              <Agents />
+            </div>
+          }
+        />
         <Tab id="graveyard" title="Graveyard" panel={<GraveyardPanel />} />
-        <Tab id="replay" title="Replay" panel={<ReplayPanel />} />
-        <Tab id="roles" title="AI Roles" panel={<RoleAgentsPanel />} />
-        <Tab id="lab" title="Rule lab" panel={<RuleLab />} />
-        <Tab id="agents" title="RL Agents" panel={<Agents />} />
-        <Tab id="finrl" title="FinRL" panel={<Finrl />} />
-        <Tab id="scanner" title="Scanner" panel={<Scanner />} />
-        <Tab id="volatility" title="Volatility" panel={<VolatilityLab />} />
+        <Tab
+          id="replay"
+          title="Replay & Markets"
+          panel={
+            <div className="stack">
+              <ReplayPanel />
+              <Scanner />
+              <VolatilityLab />
+            </div>
+          }
+        />
       </Tabs>
     </div>
   );

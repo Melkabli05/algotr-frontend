@@ -1,4 +1,4 @@
-import { Button, HTMLTable, Tag } from "@blueprintjs/core";
+import { Button, HTMLSelect, HTMLTable, Tag } from "@blueprintjs/core";
 import * as d3 from "d3";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
@@ -157,11 +157,45 @@ export function KnowledgeGraphPanel() {
             </Tag>
           ) : null}
         </div>
-        {blastFrom ? (
-          <Button small minimal icon="cross" onClick={() => setBlastFrom(null)}>
-            Clear focus ({blastFrom})
-          </Button>
-        ) : null}
+        <div className="inline-actions">
+          {data && data.graph.nodes.length > 0 ? (
+            <HTMLSelect
+              value={blastFrom ?? ""}
+              onChange={(e) => setBlastFrom(e.currentTarget.value || null)}
+              options={[
+                { value: "", label: "Inspect node blast radius…" },
+                ...data.graph.nodes.map((n) => ({
+                  value: n.id,
+                  label: `${n.kind}: ${n.label}`,
+                })),
+              ]}
+              aria-label="Select node for blast radius"
+            />
+          ) : null}
+          {blastFrom ? (
+            <Button small minimal icon="cross" onClick={() => setBlastFrom(null)}>
+              Clear
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      <div className="m3-badge-row">
+        <span className="m3-notice-inline">
+          <span className="dot" style={{ background: colors.accent }} aria-hidden="true" />
+          Strategy
+        </span>
+        <span className="m3-notice-inline">
+          <span className="dot" style={{ background: colors.gain }} aria-hidden="true" />
+          Instrument
+        </span>
+        <span className="m3-notice-inline">
+          <span className="dot" style={{ background: colors.tertiary }} aria-hidden="true" />
+          Sector
+        </span>
+        <span className="m3-notice-inline">
+          <span className="dot" style={{ background: colors.warn }} aria-hidden="true" />
+          Compliance
+        </span>
       </div>
       <p className="muted m-0">
         Canonical server snapshot linking catalog strategies, instruments, sectors, and compliance

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { vi } from "vitest";
 import { INTELLIGENCE_PATHS } from "../api/invalidation";
 import { buildActionItems } from "../components/desk/actionInboxModel";
 import {
@@ -8,7 +9,19 @@ import {
   decisionActionMeta,
   type TradeDecision,
 } from "../components/intelligence/DecisionDetail";
+import { uncertaintyFromConfidence } from "../components/intelligence/MarketIntelligencePanels";
 import { THEME_PALETTE } from "../shell/palette";
+import { normalizeResearchTab } from "../views/Research";
+
+// Prevent Blueprint6 async SVG icon loader warnings inside jsdom unit tests.
+vi.mock("@blueprintjs/core", async () => {
+  const actual = await vi.importActual<typeof import("@blueprintjs/core")>("@blueprintjs/core");
+  return {
+    ...actual,
+    Icon: ({ icon }: { icon?: string }) =>
+      icon ? <span data-icon={String(icon)} aria-hidden="true" /> : null,
+  };
+});
 
 function makeDecision(overrides: Partial<TradeDecision> = {}): TradeDecision {
   return {
@@ -193,6 +206,19 @@ describe("Intelligence Core UI contracts", () => {
     expect(items.find((i) => i.id === "active-breakers")?.severity).toBe("critical");
     expect(items.find((i) => i.id === "shariah-impact-XYZ")?.severity).toBe("critical");
     expect(items.find((i) => i.id === "recent-rejections")?.severity).toBe("warning");
+  });
+
+  it("normalizes Research tab IDs gracefully and clamps opportunity uncertainty", () => {
+    expect(normalizeResearchTab("experiments")).toBe("experiments");
+    expect(normalizeResearchTab("strategy-lab")).toBe("strategy-lab");
+    expect(normalizeResearchTab("dna")).toBe("dna");
+    expect(normalizeResearchTab("factory")).toBe("overview");
+    expect(normalizeResearchTab("finrl")).toBe("overview");
+    expect(normalizeResearchTab(undefined)).toBe("overview");
+
+    expect(uncertaintyFromConfidence(0.8)).toBeCloseTo(0.2, 5);
+    expect(uncertaintyFromConfidence(1.5)).toBe(0);
+    expect(uncertaintyFromConfidence(-0.2)).toBe(1);
   });
 
   it("keeps institutional M3 palette aligned across dark and light themes and registers invalidation paths", () => {

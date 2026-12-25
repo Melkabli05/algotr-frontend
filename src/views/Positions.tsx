@@ -19,11 +19,22 @@ import { useMemo, useState } from "react";
 import { useLocation } from "react-router";
 import { api, detail, fetchClient } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
-import { useAccountQuery, useMarketClockQuery, usePositionsQuery } from "../api/queries";
+import {
+  useAccountQuery,
+  useDecisionsQuery,
+  useMarketClockQuery,
+  usePositionsQuery,
+} from "../api/queries";
 import { numClass } from "../components/cells";
 import { Explained, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { aligned, darkGrid, lightGrid } from "../components/Grid";
+import {
+  DecisionDrawer,
+  decisionActionMeta,
+  EvaluateDecisionDialog,
+  type TradeDecision,
+} from "../components/intelligence/DecisionDetail";
 import { Loadable } from "../components/Loadable";
 import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
 import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
@@ -178,8 +189,20 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
   const [method, setMethod] = usePref<Method>("cost-basis-method", "fifo");
   const openSymbol = useSymbolDrawer();
   const { theses } = useJournalStore();
+  const [decisionOpen, setDecisionOpen] = useState<TradeDecision | null>(null);
+  const [evalOpen, setEvalOpen] = useState(false);
   const symbol = row?.symbol ?? "";
   const enabled = { enabled: Boolean(row) };
+  const decisions = useDecisionsQuery(50, Boolean(row));
+  const matchingDecision = useMemo(() => {
+    if (!symbol) return null;
+    const clean = symbol.replace("/", "").toUpperCase();
+    return (
+      (decisions.data ?? []).find((d) => d.instrument.replace("/", "").toUpperCase() === clean) ??
+      null
+    );
+  }, [decisions.data, symbol]);
+  const decisionMeta = matchingDecision ? decisionActionMeta(matchingDecision.action) : null;
   const fills = api.useQuery(
     "get",
     "/ledger/fills",
@@ -223,6 +246,7 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
   );
   return (
     <Drawer
+      className="m3-side-sheet"
       isOpen={Boolean(row)}
       onClose={onClose}
       size={DrawerSize.LARGE}
@@ -231,6 +255,55 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
     >
       {row ? (
         <div className="drawer-pad stack">
+          <section className="m3-sub-card stack-xs" aria-label="Governance decision">
+            <div className="panel-head">
+              <div className="row">
+                <strong style={{ fontSize: 12.5 }}>Trade governance</strong>
+                {matchingDecision && decisionMeta ? (
+                  <Tag minimal round intent={decisionMeta.intent} icon={decisionMeta.icon}>
+                    {decisionMeta.label}
+                  </Tag>
+                ) : (
+                  <Tag minimal round>
+                    No persisted decision
+                  </Tag>
+                )}
+              </div>
+              <div className="inline-actions">
+                {matchingDecision ? (
+                  <Button
+                    small
+                    minimal
+                    icon="shield"
+                    onClick={() => setDecisionOpen(matchingDecision)}
+                  >
+                    Inspect decision
+                  </Button>
+                ) : null}
+                <Button small outlined icon="play" onClick={() => setEvalOpen(true)}>
+                  Evaluate decision
+                </Button>
+              </div>
+            </div>
+            {matchingDecision ? (
+              <div className="m3-badge-row num">
+                <span className="muted">{matchingDecision.strategy}</span>
+                <span className="muted">{matchingDecision.as_of}</span>
+                <Tag
+                  minimal
+                  intent={matchingDecision.risk_assessment.approved ? "success" : "danger"}
+                >
+                  Risk {matchingDecision.risk_assessment.approved ? "OK" : "Block"}
+                </Tag>
+                <Tag
+                  minimal
+                  intent={matchingDecision.shariah_assessment.allowed ? "success" : "danger"}
+                >
+                  Shariah {matchingDecision.shariah_assessment.allowed ? "OK" : "Block"}
+                </Tag>
+              </div>
+            ) : null}
+          </section>
           {(() => {
             const saved = theses[pair] ?? theses[symbol];
             return (
@@ -429,6 +502,12 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
           ) : null}
         </div>
       ) : null}
+      <DecisionDrawer decision={decisionOpen} onClose={() => setDecisionOpen(null)} />
+      <EvaluateDecisionDialog
+        isOpen={evalOpen}
+        onClose={() => setEvalOpen(false)}
+        initialSymbol={pair || symbol || "SPUS"}
+      />
     </Drawer>
   );
 }
