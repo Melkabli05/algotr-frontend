@@ -21,6 +21,14 @@ D3 is prebundled at development startup for the lazy-loaded Risk knowledge graph
 Vite integration tests use a temporary project and a separate dependency cache,
 so running tests cannot replace the development server's optimized modules.
 
+Signals shows each active drift hold's size and inclusive expiry date separately
+from current agent retraining status. Rule-based strategies have no model to
+retrain; agent challengers must complete 30 shared out-of-sample sessions before
+promotion, and retraining never releases a safety hold early. The Attention
+Center uses the backend's 24-hour rejection window and displays missing
+compliance verdicts with their supplied rationale rather than calling them
+failed screens.
+
 ## Workspaces (5 workspaces, 17 routes)
 
 | Workspace | Routes | Purpose |

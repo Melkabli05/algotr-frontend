@@ -214,6 +214,34 @@ describe("Intelligence Core UI contracts", () => {
     expect(items.find((i) => i.id === "recent-rejections")?.severity).toBe("warning");
   });
 
+  it("preserves compliance evidence and drift hold expiries instead of implying recovery", () => {
+    const items = buildActionItems({
+      nonCompliantImpacts: [
+        {
+          symbol: "AAPL",
+          action_required: "freeze_buys",
+          status: "unscreened",
+          rationale: "No AAOIFI_21 verdict on record as of 2026-12-25",
+        },
+      ],
+      driftCutStreams: [
+        { name: "halal-etf-rotation", until: "2027-01-23" },
+        { name: "ai-a2c", until: "2027-01-13" },
+      ],
+    });
+    expect(items.find((item) => item.id === "shariah-impact-AAPL")).toMatchObject({
+      severity: "warning",
+      title: "AAPL missing Shariah verdict: freeze buys",
+      detail: "No AAOIFI_21 verdict on record as of 2026-12-25",
+    });
+    expect(items.find((item) => item.id === "drift-cut")?.detail).toContain(
+      "halal-etf-rotation through 2027-01-23, ai-a2c through 2027-01-13",
+    );
+    expect(items.find((item) => item.id === "drift-cut")?.detail).toContain(
+      "Retraining does not release holds early",
+    );
+  });
+
   it("normalizes Research tab IDs gracefully and clamps opportunity uncertainty", () => {
     expect(normalizeResearchTab("experiments")).toBe("experiments");
     expect(normalizeResearchTab("strategy-lab")).toBe("strategy-lab");

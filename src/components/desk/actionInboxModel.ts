@@ -22,7 +22,12 @@ export interface ActionInboxInput {
   systemErrors?: { name: string; detail?: string }[];
   activeBreakers?: number;
   recentRejections?: number;
-  nonCompliantImpacts?: { symbol: string; action_required: string }[];
+  nonCompliantImpacts?: {
+    symbol: string;
+    action_required: string;
+    status?: string;
+    rationale?: string;
+  }[];
   technicalModelFailures?: { subject: string; reason: string }[];
 }
 
@@ -119,7 +124,7 @@ export function buildActionItems(input: ActionInboxInput): DeskActionItem[] {
   const cutCount = (input.driftCutStreams ?? []).length;
   if (cutCount > 0) {
     const names = (input.driftCutStreams ?? [])
-      .map((s) => s.name)
+      .map((s) => (s.until ? `${s.name} through ${s.until}` : s.name))
       .slice(0, 2)
       .join(", ");
     items.push({
@@ -127,8 +132,8 @@ export function buildActionItems(input: ActionInboxInput): DeskActionItem[] {
       severity: "warning",
       title: `${cutCount} strategy stream${cutCount === 1 ? "" : "s"} scaled down for drift`,
       detail: names
-        ? `Sizing reduced on ${names} until distribution stabilizes.`
-        : "Sizing automatically reduced pending retrain or recovery.",
+        ? `Safety holds on ${names}. Retraining does not release holds early.`
+        : "Sizing automatically reduced for the configured drift hold.",
       actionLabel: "Inspect Signals",
       route: "/signals",
     });
@@ -166,8 +171,11 @@ export function buildActionItems(input: ActionInboxInput): DeskActionItem[] {
     items.push({
       id: `shariah-impact-${impact.symbol}`,
       severity: impact.action_required === "liquidate" ? "critical" : "warning",
-      title: `${impact.symbol} Shariah action: ${impact.action_required.replaceAll("_", " ")}`,
-      detail: "Bi-temporal compliance verdict flags this held position.",
+      title:
+        impact.status === "unscreened"
+          ? `${impact.symbol} missing Shariah verdict: freeze buys`
+          : `${impact.symbol} Shariah action: ${impact.action_required.replaceAll("_", " ")}`,
+      detail: impact.rationale || "Bi-temporal compliance verdict flags this held position.",
       actionLabel: `Inspect ${impact.symbol}`,
       symbol: impact.symbol,
     });
@@ -179,7 +187,7 @@ export function buildActionItems(input: ActionInboxInput): DeskActionItem[] {
       id: "recent-rejections",
       severity: "warning",
       title: `${count} recently rejected or denied command${count === 1 ? "" : "s"}`,
-      detail: "Inspect governance reasons in the Decision History or Audit Log.",
+      detail: "Rejected or failed in the last 24 hours. Inspect reasons in the Audit Log.",
       actionLabel: "Open Audit",
       route: "/audit",
     });

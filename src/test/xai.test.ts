@@ -1,4 +1,6 @@
+import type { components } from "../api/schema";
 import { cumulative } from "../views/OrderBook";
+import { driftRetrainingStatus } from "../views/Signals";
 import { shown, standing } from "../views/Strategies";
 import {
   type Explanations,
@@ -35,6 +37,57 @@ const explanations = {
   across: {},
   unexplained: 0,
 } as unknown as Explanations;
+
+describe("drift retraining status", () => {
+  const status: components["schemas"]["AgentsStatus"] = {
+    enabled: true,
+    busy: null,
+    agents: [
+      {
+        algorithm: "a2c",
+        model: null,
+        days: 0,
+        first: null,
+        last: null,
+        sharpe: null,
+        target: {},
+        unexplained: 0,
+        retrain_pending: true,
+        challenger: {
+          version: 3,
+          trained: "2026-12-22",
+          days: 2,
+          needed: 30,
+          sharpe: 0.3,
+          champion_sharpe: 0.7,
+        },
+      },
+    ],
+    ensemble: {},
+    ensemble_sharpe: null,
+  };
+  const stream = { name: "ai-a2c", kind: "agent" };
+
+  it("distinguishes a rule with no trainable model from an agent under evaluation", () => {
+    expect(driftRetrainingStatus({ name: "halal-etf-rotation", kind: "strategy" }, undefined)).toBe(
+      "Rule-based strategy; no model to retrain.",
+    );
+    const text = driftRetrainingStatus(stream, status);
+    expect(text).toContain("v3 trained 2026-12-22: 2/30 out-of-sample sessions");
+    expect(text).toContain("Retrain queued after challenger evaluation");
+    expect(text).not.toContain("within 30 minutes");
+  });
+
+  it("keeps unavailable, disabled and running agent states explicit", () => {
+    expect(driftRetrainingStatus(stream, undefined)).toBe("Retraining status unavailable.");
+    expect(driftRetrainingStatus(stream, { ...status, enabled: false })).toContain(
+      "AI agents are disabled",
+    );
+    expect(driftRetrainingStatus(stream, { ...status, busy: "a2c" })).toContain(
+      "Agent update running",
+    );
+  });
+});
 
 describe("signals from decisions", () => {
   it("turns a change of weight into buy, sell or hold, newest first", () => {

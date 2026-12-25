@@ -3394,6 +3394,11 @@ export interface components {
              */
             unexplained: number;
             challenger?: components["schemas"]["ChallengerStatus"] | null;
+            /**
+             * Retrain Pending
+             * @default false
+             */
+            retrain_pending: boolean;
         };
         /** AgentsStatus */
         AgentsStatus: {
@@ -4410,6 +4415,11 @@ export interface components {
         ChallengerStatus: {
             /** Version */
             version: number;
+            /**
+             * Trained
+             * Format: date
+             */
+            trained: string;
             /** Days */
             days: number;
             /** Needed */

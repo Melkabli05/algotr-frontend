@@ -78,6 +78,8 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
       .map((item) => ({
         symbol: item.symbol,
         action_required: item.action_required,
+        status: item.status,
+        rationale: item.rationale,
       }));
 
     const technicalModelFailures = (modelsHealth.data ?? [])
