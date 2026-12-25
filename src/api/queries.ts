@@ -64,12 +64,13 @@ export function useAutomationQuery() {
   });
 }
 
-export function useOpenOrdersQuery() {
+export function useOpenOrdersQuery(enabled = true) {
   return api.useQuery(
     "get",
     "/orders",
     { params: { query: { limit: 100 } } },
     {
+      enabled,
       staleTime: 10_000,
     },
   );

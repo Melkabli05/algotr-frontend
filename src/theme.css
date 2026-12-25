@@ -4548,10 +4548,219 @@ body.env-live-page {
   outline-offset: -2px;
 }
 
+/* Phase 1: 5-Workspace Navigation, Desk Action Inbox, Symbol Drawer & Smart Sizing */
+.top-workspace-title {
+  font-family: var(--font-sans);
+  font-size: var(--md-sys-typescale-title-small-size);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.workspace-tabs-bar {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.workspace-tabs-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-tabs-list {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: max-content;
+}
+
+.workspace-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px 10px;
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-small) var(--md-sys-shape-corner-small) 0 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--font-sans);
+  font-size: var(--md-sys-typescale-title-small-size);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color var(--md-sys-motion-standard),
+    background-color var(--md-sys-motion-standard);
+}
+
+.workspace-tab:hover {
+  color: var(--md-sys-color-on-surface);
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) var(--md-sys-state-hover-opacity),
+    transparent
+  );
+}
+
+.workspace-tab.is-selected {
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+.workspace-tab.is-selected::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background-color: var(--md-sys-color-primary);
+}
+
+.workspace-tab:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+.workspace-tab-icon {
+  color: currentColor;
+  opacity: 0.85;
+}
+
+.workspace-tab-badge {
+  margin-left: 2px;
+}
+
+.m3-bottom-nav-pill {
+  position: relative;
+}
+
+.m3-nav-dot {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--md-sys-shape-corner-full);
+}
+
+.m3-nav-dot.is-danger {
+  background-color: var(--md-sys-color-error);
+}
+
+.m3-nav-dot.is-warn {
+  background-color: var(--warn);
+}
+
+.action-inbox-clear {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px 14px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--rule);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--md-sys-typescale-body-medium-size);
+}
+
+.action-inbox-clear-icon {
+  color: var(--gain);
+  flex-shrink: 0;
+}
+
+.action-inbox-offline {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--rule));
+}
+
+.action-inbox-offline-icon {
+  color: var(--warn);
+  flex-shrink: 0;
+}
+
+.shell-main {
+  padding-bottom: 84px;
+}
+
+.action-inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.action-inbox-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 0;
+  border-top: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
+}
+
+.action-inbox-row:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.action-inbox-row:last-child {
+  padding-bottom: 2px;
+}
+
+.action-inbox-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--md-sys-typescale-body-medium-size);
+}
+
+.action-inbox-title {
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+.symbol-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.m3-sizing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 599px) {
+  .top-workspace-title {
+    display: none;
+  }
+
+  .workspace-tabs-bar {
+    margin: 0 0 var(--space-3);
+  }
+
+  .action-inbox-row {
+    flex-wrap: wrap;
+  }
+}
+
 @media (pointer: coarse) {
   :is(body, body.bp6-dark) .bp6-button,
   .watchlist-row-btn,
-  .m3-disclosure-btn {
+  .m3-disclosure-btn,
+  .workspace-tab {
     min-height: 48px;
   }
 

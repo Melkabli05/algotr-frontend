@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { normalizeSymbol } from "../forms/validation";
 import { emit, useCommand, useFocusedSymbol } from "./commands";
 import { VIEWS } from "./Sidebar";
+import { useSymbolDrawer } from "./symbolDrawer";
 import { useTicket } from "./ticket";
 
 interface Action {
@@ -57,6 +58,7 @@ const renderAction: ItemRenderer<Action> = (action, { handleClick, modifiers }) 
 export function Hotkeys() {
   const navigate = useNavigate();
   const ticket = useTicket();
+  const openSymbol = useSymbolDrawer();
   const symbol = useFocusedSymbol();
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
@@ -159,6 +161,13 @@ export function Hotkeys() {
       ...(normalized
         ? [
             {
+              key: `inspect-${normalized}`,
+              label: `Inspect ${normalized}`,
+              hint: "drawer",
+              matchText: rawTyped,
+              run: () => openSymbol(normalized),
+            },
+            {
               key: `chart-${normalized}`,
               label: `Chart ${normalized}`,
               hint: "Markets",
@@ -187,6 +196,12 @@ export function Hotkeys() {
         hint: "view",
         run: () => navigate(view.path),
       })),
+      {
+        key: "inspect-focused",
+        label: `Inspect ${symbol}`,
+        hint: "drawer",
+        run: () => openSymbol(symbol),
+      },
       { key: "order", label: "New order", hint: "B / S", run: () => ticket({ symbol }) },
       {
         key: "cancel-all",
@@ -215,7 +230,7 @@ export function Hotkeys() {
         run: () => ticket({ symbol, side: "sell" }),
       },
     ],
-    [normalized, rawTyped, symbol, navigate, ticket],
+    [normalized, rawTyped, symbol, navigate, ticket, openSymbol],
   );
   return (
     <>

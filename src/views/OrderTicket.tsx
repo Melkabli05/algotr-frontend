@@ -18,12 +18,18 @@ import { api, detail } from "../api/client";
 import { createIdempotencyKey, fingerprintOrder } from "../api/idempotency";
 import { invalidateTrading } from "../api/invalidation";
 import { classifyOrderRefusal, type RecoveryKind } from "../api/orderErrors";
-import { usePositionsQuery, useStreamSymbolsQuery } from "../api/queries";
+import { useAccountQuery, usePositionsQuery, useStreamSymbolsQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { useDebounced } from "../debounce";
 import { money, percent, quantity, time } from "../format";
+import {
+  computeMaxBuySize,
+  type SizeMode,
+  sharesFromDollars,
+  sharesFromEquityPct,
+} from "../forms/sizing";
 import {
   matchesPhrase,
   normalizeSymbol,
@@ -77,6 +83,12 @@ const SHARE_CHIPS = [
   { label: "25%", share: 0.25 },
   { label: "50%", share: 0.5 },
   { label: "100%", share: 1 },
+];
+
+const EQUITY_PCT_CHIPS = [
+  { label: "2%", pct: 2 },
+  { label: "5%", pct: 5 },
+  { label: "10%", pct: 10 },
 ];
 
 const DEFAULT_SYMBOLS = ["SPUS", "HLAL", "UMMA", "BTC/USD", "ETH/USD"];
@@ -345,6 +357,9 @@ export function OrderTicket({
   const [kind, setKind] = usePref<Kind>("ticket-kind", "limit");
   const [tif, setTif] = usePref<"day" | "gtc">("ticket-tif", "day");
   const [qty, setQty] = useState(1);
+  const [sizeMode, setSizeMode] = useState<SizeMode>("shares");
+  const [dollarTarget, setDollarTarget] = useState<number>(1_000);
+  const [pctTarget, setPctTarget] = useState<number>(5);
   const [limit, setLimit] = useState<number | null>(null);
   const [stop, setStop] = useState<number | null>(null);
   const [trail, setTrail] = useState<number | null>(1);
@@ -364,6 +379,11 @@ export function OrderTicket({
   const markTouched = (field: string) =>
     setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
 
+  const accountQuery = useAccountQuery(isOpen);
+  const limitsQuery = api.useQuery("get", "/orders/limits", undefined, {
+    enabled: isOpen,
+    staleTime: 60_000,
+  });
   const symbolsQuery = useStreamSymbolsQuery(isOpen);
   const positionsQuery = usePositionsQuery(isOpen);
 
@@ -574,17 +594,87 @@ export function OrderTicket({
       navigate("/risk");
     }
   };
+  const sizingPrice = limit ?? touch;
+  const accountEquity = accountQuery.data?.equity ?? null;
+  const accountCash = accountQuery.data?.cash ?? null;
+  const heldValue = heldPosition
+    ? heldPosition.qty * (sizingPrice ?? heldPosition.current_price)
+    : 0;
+  const maxBuy = useMemo(
+    () =>
+      computeMaxBuySize({
+        cash: accountCash,
+        equity: accountEquity,
+        heldValue,
+        price: sizingPrice,
+        maxPositionShare: limitsQuery.data?.limits.position_share ?? null,
+        isCrypto,
+      }),
+    [
+      accountCash,
+      accountEquity,
+      heldValue,
+      sizingPrice,
+      limitsQuery.data?.limits.position_share,
+      isCrypto,
+    ],
+  );
+
+  useEffect(() => {
+    if (sizeMode === "dollars" && sizingPrice && sizingPrice > 0) {
+      const computed = sharesFromDollars(dollarTarget, sizingPrice, isCrypto);
+      if (computed > 0) setQty(computed);
+    } else if (sizeMode === "pct" && sizingPrice && sizingPrice > 0 && accountEquity) {
+      const computed = sharesFromEquityPct(pctTarget, accountEquity, sizingPrice, isCrypto);
+      if (computed > 0) setQty(computed);
+    }
+  }, [sizeMode, dollarTarget, pctTarget, sizingPrice, accountEquity, isCrypto]);
+
+  const handleSizeModeChange = (nextMode: SizeMode) => {
+    setSizeMode(nextMode);
+    if (nextMode === "dollars" && sizingPrice && sizingPrice > 0 && qty > 0) {
+      setDollarTarget(Math.round(qty * sizingPrice));
+    } else if (nextMode === "pct" && sizingPrice && sizingPrice > 0 && accountEquity && qty > 0) {
+      setPctTarget(Number((((qty * sizingPrice) / accountEquity) * 100).toFixed(1)));
+    }
+  };
+
   const applyDollars = (dollars: number) => {
-    const px = limit ?? touch;
-    if (!px || px <= 0) return;
-    const raw = dollars / px;
-    setQty(isCrypto ? Number(raw.toFixed(4)) : Math.max(1, Math.floor(raw)));
+    setDollarTarget(dollars);
+    const computed = sharesFromDollars(dollars, sizingPrice, isCrypto);
+    if (computed > 0) {
+      setQty(computed);
+      markTouched("qty");
+    }
+  };
+
+  const applyEquityPct = (pct: number) => {
+    setPctTarget(pct);
+    const computed = sharesFromEquityPct(pct, accountEquity, sizingPrice, isCrypto);
+    if (computed > 0) {
+      setQty(computed);
+      markTouched("qty");
+    }
+  };
+
+  const applyMaxAllowed = () => {
+    if (maxBuy.qty <= 0) return;
+    setQty(maxBuy.qty);
+    if (sizingPrice && sizingPrice > 0) {
+      setDollarTarget(Math.round(maxBuy.dollars));
+      if (accountEquity && accountEquity > 0) {
+        setPctTarget(Number(((maxBuy.dollars / accountEquity) * 100).toFixed(1)));
+      }
+    }
     markTouched("qty");
   };
+
   const applyHeldShare = (share: number) => {
     if (!heldPosition || heldPosition.qty <= 0) return;
     const raw = heldPosition.qty * share;
-    setQty(isCrypto ? Number(raw.toFixed(4)) : Math.max(1, Math.floor(raw)));
+    const nextQty = isCrypto ? Number(raw.toFixed(4)) : Math.max(1, Math.floor(raw));
+    setSizeMode("shares");
+    setQty(nextQty);
     markTouched("qty");
   };
 
@@ -606,7 +696,7 @@ export function OrderTicket({
   })();
 
   const quickChipsDisabled =
-    !(side === "sell" && heldPosition && heldPosition.qty > 0) && !limit && !touch;
+    !(side === "sell" && heldPosition && heldPosition.qty > 0) && !sizingPrice;
 
   return (
     <Drawer
@@ -719,33 +809,122 @@ export function OrderTicket({
           ) : null}
         </ControlGroup>
 
+        <div className="m3-sizing-header">
+          <span className="m3-sublabel">Size by</span>
+          <SegmentedControl
+            small
+            aria-label="Size mode"
+            value={sizeMode}
+            onValueChange={(value) => handleSizeModeChange(value as SizeMode)}
+            options={[
+              { label: "Shares", value: "shares" },
+              { label: "Dollars ($)", value: "dollars" },
+              { label: "% Equity", value: "pct" },
+            ]}
+          />
+        </div>
+
         <div className="settings-fields">
-          <FormGroup
-            label="Quantity"
-            labelFor="ticket-qty"
-            intent={qtyError ? "danger" : "none"}
-            helperText={qtyError ? <span id="ticket-qty-err">{qtyError}</span> : undefined}
-          >
-            <NumericInput
-              id="ticket-qty"
-              fill
-              min={0}
-              minorStepSize={0.000001}
+          {sizeMode === "shares" ? (
+            <FormGroup
+              label="Quantity"
+              labelFor="ticket-qty"
               intent={qtyError ? "danger" : "none"}
-              value={qty}
-              inputRef={(el) => {
-                if (!el) return;
-                el.setAttribute("aria-invalid", qtyError ? "true" : "false");
-                if (qtyError) el.setAttribute("aria-describedby", "ticket-qty-err");
-                else el.removeAttribute("aria-describedby");
-              }}
-              onBlur={() => markTouched("qty")}
-              onValueChange={(value) => {
-                markTouched("qty");
-                setQty(Number.isFinite(value) ? value : 0);
-              }}
-            />
-          </FormGroup>
+              helperText={qtyError ? <span id="ticket-qty-err">{qtyError}</span> : undefined}
+            >
+              <NumericInput
+                id="ticket-qty"
+                fill
+                min={0}
+                minorStepSize={0.000001}
+                intent={qtyError ? "danger" : "none"}
+                value={qty}
+                inputRef={(el) => {
+                  if (!el) return;
+                  el.setAttribute("aria-invalid", qtyError ? "true" : "false");
+                  if (qtyError) el.setAttribute("aria-describedby", "ticket-qty-err");
+                  else el.removeAttribute("aria-describedby");
+                }}
+                onBlur={() => markTouched("qty")}
+                onValueChange={(value) => {
+                  markTouched("qty");
+                  setQty(Number.isFinite(value) ? value : 0);
+                }}
+              />
+            </FormGroup>
+          ) : sizeMode === "dollars" ? (
+            <FormGroup
+              label="Amount ($)"
+              labelFor="ticket-dollars"
+              intent={qtyError ? "danger" : "none"}
+              helperText={
+                qtyError ? (
+                  <span id="ticket-qty-err">{qtyError}</span>
+                ) : sizingPrice && sizingPrice > 0 ? (
+                  <span className="num">
+                    = {quantity(qty)} {isCrypto ? "units" : "sh"} @ {money(sizingPrice)}
+                  </span>
+                ) : (
+                  "Enter a limit price or wait for quote"
+                )
+              }
+            >
+              <NumericInput
+                id="ticket-dollars"
+                fill
+                min={0}
+                stepSize={250}
+                majorStepSize={1000}
+                value={dollarTarget}
+                onBlur={() => markTouched("qty")}
+                onValueChange={(value) => {
+                  const next = Number.isFinite(value) ? Math.max(0, value) : 0;
+                  setDollarTarget(next);
+                  const computed = sharesFromDollars(next, sizingPrice, isCrypto);
+                  setQty(computed);
+                  markTouched("qty");
+                }}
+              />
+            </FormGroup>
+          ) : (
+            <FormGroup
+              label="% of equity"
+              labelFor="ticket-pct"
+              intent={qtyError ? "danger" : "none"}
+              helperText={
+                qtyError ? (
+                  <span id="ticket-qty-err">{qtyError}</span>
+                ) : accountEquity && sizingPrice && sizingPrice > 0 ? (
+                  <span className="num">
+                    = {quantity(qty)} {isCrypto ? "units" : "sh"} (
+                    {money((pctTarget / 100) * accountEquity)})
+                  </span>
+                ) : !accountEquity ? (
+                  "Connect backend for account equity sizing"
+                ) : (
+                  "Enter a limit price or wait for quote"
+                )
+              }
+            >
+              <NumericInput
+                id="ticket-pct"
+                fill
+                min={0}
+                max={100}
+                stepSize={1}
+                minorStepSize={0.5}
+                value={pctTarget}
+                onBlur={() => markTouched("qty")}
+                onValueChange={(value) => {
+                  const next = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+                  setPctTarget(next);
+                  const computed = sharesFromEquityPct(next, accountEquity, sizingPrice, isCrypto);
+                  setQty(computed);
+                  markTouched("qty");
+                }}
+              />
+            </FormGroup>
+          )}
           {shownKind === "limit" || shownKind === "stop_limit" ? (
             <Price
               id="ticket-limit"
@@ -855,30 +1034,71 @@ export function OrderTicket({
         <div className="stack-xs">
           <div className="m3-quick-chips">
             <span className="muted">Quick size:</span>
-            {side === "sell" && heldPosition && heldPosition.qty > 0
-              ? SHARE_CHIPS.map((chip) => (
+            {side === "sell" && heldPosition && heldPosition.qty > 0 ? (
+              SHARE_CHIPS.map((chip) => (
+                <Button key={chip.label} small outlined onClick={() => applyHeldShare(chip.share)}>
+                  {chip.label}
+                </Button>
+              ))
+            ) : sizeMode === "pct" ? (
+              <>
+                {EQUITY_PCT_CHIPS.map((chip) => (
                   <Button
                     key={chip.label}
                     small
                     outlined
-                    onClick={() => applyHeldShare(chip.share)}
+                    disabled={!accountEquity || !sizingPrice}
+                    onClick={() => applyEquityPct(chip.pct)}
                   >
                     {chip.label}
                   </Button>
-                ))
-              : NOTIONAL_CHIPS.map((chip) => (
+                ))}
+                {side === "buy" ? (
+                  <Button
+                    small
+                    outlined
+                    intent="primary"
+                    disabled={maxBuy.qty <= 0}
+                    onClick={applyMaxAllowed}
+                  >
+                    Max allowed
+                  </Button>
+                ) : null}
+              </>
+            ) : (
+              <>
+                {NOTIONAL_CHIPS.map((chip) => (
                   <Button
                     key={chip.label}
                     small
                     outlined
-                    disabled={!limit && !touch}
+                    disabled={!sizingPrice}
                     onClick={() => applyDollars(chip.dollars)}
                   >
                     {chip.label}
                   </Button>
                 ))}
+                {side === "buy" ? (
+                  <Button
+                    small
+                    outlined
+                    intent="primary"
+                    disabled={maxBuy.qty <= 0}
+                    onClick={applyMaxAllowed}
+                  >
+                    Max allowed
+                  </Button>
+                ) : null}
+              </>
+            )}
           </div>
-          {quickChipsDisabled ? (
+          {side === "buy" && maxBuy.qty > 0 ? (
+            <span className="muted num">
+              Max allowed: {quantity(maxBuy.qty)} {isCrypto ? "units" : "sh"} (
+              {money(maxBuy.dollars)} ·{" "}
+              {maxBuy.limitingFactor === "position_limit" ? "position cap" : "available cash"})
+            </span>
+          ) : quickChipsDisabled ? (
             <span className="muted">
               Enter a limit price or wait for a live quote to size by dollars.
             </span>

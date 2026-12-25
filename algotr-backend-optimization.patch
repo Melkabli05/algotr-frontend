@@ -1,0 +1,1737 @@
+diff --git a/.env.example b/.env.example
+index 24cc39d..4d4a9bb 100644
+--- a/.env.example
++++ b/.env.example
+@@ -91,3 +91,7 @@ NODE_FACTORY=trading_node.factory:build
+ # Optional. Docker builds install the CPU build of torch from this index (about 4 GB image). If the build cannot reach
+ # it (a network that intercepts TLS), use https://pypi.org/simple, which pulls the much larger CUDA build.
+ # TORCH_INDEX=https://download.pytorch.org/whl/cpu
++
++# Optional. Static Bearer token required on all API and WebSocket requests (except /health and
++# /metrics). Leave unset for local development; set a strong random secret on any shared host.
++# API_AUTH_TOKEN=
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 69abc85..f65d470 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -70,7 +70,7 @@ services:
+     <<: *backend
+     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+     ports:
+-      - "8000:8000"
++      - "127.0.0.1:8000:8000"
+     healthcheck:
+       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+       interval: 15s
+diff --git a/migrations/versions/8b7c4e91f3a2_order_idempotency_and_pit_indexes.py b/migrations/versions/8b7c4e91f3a2_order_idempotency_and_pit_indexes.py
+new file mode 100644
+index 0000000..351df83
+--- /dev/null
++++ b/migrations/versions/8b7c4e91f3a2_order_idempotency_and_pit_indexes.py
+@@ -0,0 +1,62 @@
++"""order idempotency key and feature point-in-time indexes
++
++Revision ID: 8b7c4e91f3a2
++Revises: 2d02efe70f42
++Create Date: 2026-12-24 07:00:00.000000
++
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++
++# revision identifiers, used by Alembic.
++revision: str = "8b7c4e91f3a2"
++down_revision: str | Sequence[str] | None = "2d02efe70f42"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++FEATURE_TABLES = ("alpha_factors", "sentiment_cache", "obi_metrics")
++
++
++def upgrade() -> None:
++    """Add idempotency_key to order_commands and PIT lookup indexes on feature tables."""
++    op.add_column(
++        "order_commands",
++        sa.Column("idempotency_key", sa.String(length=128), nullable=True),
++        schema="platform",
++    )
++    op.create_unique_constraint(
++        "order_commands_idempotency_key_key",
++        "order_commands",
++        ["idempotency_key"],
++        schema="platform",
++    )
++    for table in FEATURE_TABLES:
++        op.create_index(
++            f"{table}_pit_idx",
++            table,
++            [
++                "feature",
++                "version",
++                "symbol",
++                sa.text("knowledge_ts DESC"),
++                sa.text("time DESC"),
++            ],
++            unique=False,
++            schema="platform",
++        )
++
++
++def downgrade() -> None:
++    """Remove PIT lookup indexes and idempotency_key column."""
++    for table in reversed(FEATURE_TABLES):
++        op.drop_index(f"{table}_pit_idx", table_name=table, schema="platform")
++    op.drop_constraint(
++        "order_commands_idempotency_key_key",
++        "order_commands",
++        schema="platform",
++        type_="unique",
++    )
++    op.drop_column("order_commands", "idempotency_key", schema="platform")
+diff --git a/src/app/bridge/commands.py b/src/app/bridge/commands.py
+index 5e5d508..996d04a 100644
+--- a/src/app/bridge/commands.py
++++ b/src/app/bridge/commands.py
+@@ -12,6 +12,7 @@ from app.core.tables import order_command_events, order_commands, trading_state
+ SUPPORTED_TYPES = ("market", "limit", "stop", "stop_limit", "trailing_stop")
+ SUPPORTED_CLASSES = ("simple", "bracket")
+ ALGORITHMS = ("schedule", "iceberg")
++BUY_LOCK_KEY = 4_160_720_001
+ 
+ 
+ def unsupported(payload: Mapping[str, Any]) -> str | None:
+@@ -48,6 +49,7 @@ class Command(BaseModel):
+     status: str
+     attempts: int
+     client_order_id: str | None
++    idempotency_key: str | None = None
+     result: dict[str, Any] | None
+     error: str | None
+ 
+@@ -63,11 +65,42 @@ def client_order_id_for(command_id: uuid.UUID) -> str:
+     return f"CMD-{command_id.hex}"
+ 
+ 
++def lock_buy_checks(connection: Connection) -> None:
++    """Serialize concurrent buy risk checks within the active transaction on PostgreSQL."""
++    if connection.dialect.name == "postgresql":
++        connection.execute(sa.text("select pg_advisory_xact_lock(:key)"), {"key": BUY_LOCK_KEY})
++
++
++def by_idempotency_key(connection: Connection, key: str) -> Command | None:
++    """Look up an already-accepted command for a client-supplied idempotency key."""
++    row = connection.execute(
++        sa.select(order_commands).where(order_commands.c.idempotency_key == key)
++    ).one_or_none()
++    return None if row is None else Command.model_validate(row._mapping)
++
++
++def pending_buys(connection: Connection) -> list[Command]:
++    """Queued buy commands not yet sent to Alpaca, so cash and exposure checks account for them."""
++    rows = connection.execute(
++        sa.select(order_commands).where(
++            order_commands.c.kind == "submit",
++            order_commands.c.status.in_(("pending", "claimed")),
++        )
++    )
++    return [
++        item
++        for row in rows
++        if (item := Command.model_validate(row._mapping)).payload.get("side") == "buy"
++    ]
++
++
+ def submit(
+     connection: Connection,
+     kind: Kind,
+     payload: Mapping[str, Any],
+     source: Source = "manual",
++    *,
++    idempotency_key: str | None = None,
+ ) -> Command:
+     """Write a command the trading node will carry out; durable before anything reaches Alpaca."""
+     command_id = uuid.uuid4()
+@@ -81,6 +114,7 @@ def submit(
+             payload=dict(payload),
+             source=source,
+             client_order_id=client_order_id,
++            idempotency_key=idempotency_key,
+         )
+         .returning(*order_commands.c)
+     ).one()
+diff --git a/src/app/core/auth.py b/src/app/core/auth.py
+new file mode 100644
+index 0000000..9cf460f
+--- /dev/null
++++ b/src/app/core/auth.py
+@@ -0,0 +1,96 @@
++import hmac
++from collections.abc import Awaitable, Callable, Iterable, MutableMapping
++from typing import Any
++from urllib.parse import parse_qs
++
++from fastapi import FastAPI
++from fastapi.responses import JSONResponse
++
++from app.core.settings import get_settings
++
++PUBLIC_PATHS = frozenset({"/health", "/metrics"})
++BEARER_PREFIX = "bearer "
++
++Scope = MutableMapping[str, Any]
++Message = MutableMapping[str, Any]
++Receive = Callable[[], Awaitable[Message]]
++Send = Callable[[Message], Awaitable[None]]
++ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
++
++
++def _bearer_from_headers(headers: Iterable[tuple[bytes, bytes]]) -> str | None:
++    for raw_name, raw_value in headers:
++        if raw_name.lower() == b"authorization":
++            value = raw_value.decode("latin-1").strip()
++            if value.lower().startswith(BEARER_PREFIX):
++                token = value[len(BEARER_PREFIX) :].strip()
++                return token or None
++            return None
++    return None
++
++
++def _token_from_query(query_string: bytes) -> str | None:
++    if not query_string:
++        return None
++    values = parse_qs(query_string.decode("latin-1")).get("token")
++    if not values:
++        return None
++    token = values[0].strip()
++    return token or None
++
++
++class BearerAuthMiddleware:
++    """Optional timing-safe Bearer authentication for HTTP and WebSocket routes.
++
++    Inactive when `API_AUTH_TOKEN` is unset so local development works out of the box; when
++    configured, protects all routes except `/health`, `/metrics`, and CORS `OPTIONS` preflights.
++    """
++
++    def __init__(self, app: ASGIApp, token_provider: Callable[[], str | None]) -> None:
++        self.app = app
++        self.token_provider = token_provider
++
++    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
++        expected = self.token_provider()
++        if not expected:
++            await self.app(scope, receive, send)
++            return
++
++        kind = scope.get("type")
++        if kind == "http":
++            method = str(scope.get("method", "")).upper()
++            path = str(scope.get("path", ""))
++            if method == "OPTIONS" or path in PUBLIC_PATHS:
++                await self.app(scope, receive, send)
++                return
++            provided = _bearer_from_headers(scope.get("headers", ()))
++            if provided is None or not hmac.compare_digest(provided, expected):
++                response = JSONResponse(
++                    {"detail": "Unauthorized"},
++                    status_code=401,
++                    headers={"WWW-Authenticate": "Bearer"},
++                )
++                await response(scope, receive, send)
++                return
++            await self.app(scope, receive, send)
++            return
++
++        if kind == "websocket":
++            provided = _bearer_from_headers(scope.get("headers", ())) or _token_from_query(
++                bytes(scope.get("query_string", b""))
++            )
++            if provided is None or not hmac.compare_digest(provided, expected):
++                await send({"type": "websocket.close", "code": 4401})
++                return
++            await self.app(scope, receive, send)
++            return
++
++        await self.app(scope, receive, send)
++
++
++def install_bearer_auth(
++    app: FastAPI, token_provider: Callable[[], str | None] | None = None
++) -> None:
++    """Attach optional Bearer token enforcement (enabled whenever `API_AUTH_TOKEN` is set)."""
++    provider = token_provider or (lambda: get_settings().api_auth_token)
++    app.add_middleware(BearerAuthMiddleware, token_provider=provider)
+diff --git a/src/app/core/broker.py b/src/app/core/broker.py
+index c0719c5..4943c1c 100644
+--- a/src/app/core/broker.py
++++ b/src/app/core/broker.py
+@@ -13,11 +13,13 @@ from urllib3.util import Retry
+ from app.core.settings import Settings, get_settings
+ 
+ DATA_TIMEOUT = 60.0
++TRADING_TIMEOUT: tuple[float, float] = (5.0, 20.0)
+ DATA_RETRIES = Retry(
+     total=3,
+     backoff_factor=1.0,
+-    status_forcelist=(502, 503),
++    status_forcelist=(429, 502, 503, 504),
+     allowed_methods=("GET",),
++    respect_retry_after_header=True,
+     raise_on_status=False,
+ )
+ 
+@@ -25,6 +27,15 @@ DATA_RETRIES = Retry(
+ class TimeoutAdapter(HTTPAdapter):
+     """Gives every request a timeout, which `requests` never does on its own."""
+ 
++    def __init__(
++        self,
++        *args: object,
++        timeout: float | tuple[float, float] = DATA_TIMEOUT,
++        **kwargs: object,
++    ) -> None:
++        self.default_timeout = timeout
++        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
++
+     def send(
+         self,
+         request: PreparedRequest,
+@@ -34,7 +45,9 @@ class TimeoutAdapter(HTTPAdapter):
+         cert: str | tuple[str, str] | None = None,
+         proxies: dict[str, str] | None = None,
+     ) -> Response:
+-        return super().send(request, stream, timeout or DATA_TIMEOUT, verify, cert, proxies)
++        return super().send(
++            request, stream, timeout or self.default_timeout, verify, cert, proxies
++        )
+ 
+ 
+ def hardened[C: StockHistoricalDataClient | CryptoHistoricalDataClient | NewsClient](
+@@ -47,13 +60,16 @@ def hardened[C: StockHistoricalDataClient | CryptoHistoricalDataClient | NewsCli
+ 
+ @lru_cache
+ def get_trading_client() -> TradingClient:
++    """Trading client with strict connect/read timeouts and zero automatic retries."""
+     settings = get_settings()
+-    return TradingClient(
++    client = TradingClient(
+         settings.alpaca_api_key,
+         settings.alpaca_api_secret,
+         paper=settings.alpaca_paper,
+         raw_data=True,
+     )
++    client._session.mount("https://", TimeoutAdapter(timeout=TRADING_TIMEOUT, max_retries=0))
++    return client
+ 
+ 
+ Trading = Annotated[TradingClient, Depends(get_trading_client)]
+diff --git a/src/app/core/database.py b/src/app/core/database.py
+index e7e052d..ebe0e15 100644
+--- a/src/app/core/database.py
++++ b/src/app/core/database.py
+@@ -1,16 +1,32 @@
+ from collections.abc import Iterator
+ from contextlib import contextmanager
+ from functools import lru_cache
++from typing import Any
+ 
+ import sqlalchemy as sa
+ from sqlalchemy.engine import Connection, Engine
+ 
+ from app.core.settings import get_settings
+ 
++POOL_SIZE = 10
++MAX_OVERFLOW = 20
++POOL_RECYCLE_SECONDS = 1800
++STATEMENT_TIMEOUT_MS = 30_000
++
+ 
+ @lru_cache
+ def engine() -> Engine:
+-    return sa.create_engine(get_settings().database_url, pool_pre_ping=True, future=True)
++    url = get_settings().database_url
++    kwargs: dict[str, Any] = {"pool_pre_ping": True, "future": True}
++    if not url.startswith("sqlite"):
++        kwargs.update(
++            pool_size=POOL_SIZE,
++            max_overflow=MAX_OVERFLOW,
++            pool_recycle=POOL_RECYCLE_SECONDS,
++        )
++    if url.startswith("postgresql"):
++        kwargs["connect_args"] = {"options": f"-c statement_timeout={STATEMENT_TIMEOUT_MS}"}
++    return sa.create_engine(url, **kwargs)
+ 
+ 
+ @contextmanager
+diff --git a/src/app/core/errors.py b/src/app/core/errors.py
+index ae86eff..4fc0a9f 100644
+--- a/src/app/core/errors.py
++++ b/src/app/core/errors.py
+@@ -1,3 +1,5 @@
++from typing import Any
++
+ from alpaca.common.exceptions import APIError
+ from fastapi import FastAPI, Request
+ from fastapi.responses import JSONResponse
+@@ -6,6 +8,15 @@ from requests import RequestException
+ REJECTED_STATUSES = {400, 403, 404, 422}
+ 
+ 
++class RefusedError(Exception):
++    """HTTP 422 refusal carrying a human detail string and an optional machine-readable code."""
++
++    def __init__(self, detail: str, *, code: str | None = None) -> None:
++        super().__init__(detail)
++        self.detail = detail
++        self.code = code
++
++
+ def broker_message(exc: APIError) -> str:
+     try:
+         return str(exc.message)
+@@ -14,6 +25,13 @@ def broker_message(exc: APIError) -> str:
+ 
+ 
+ def install_error_handlers(app: FastAPI) -> None:
++    @app.exception_handler(RefusedError)
++    async def request_refused(_: Request, exc: RefusedError) -> JSONResponse:
++        body: dict[str, Any] = {"detail": exc.detail}
++        if exc.code is not None:
++            body["code"] = exc.code
++        return JSONResponse(body, status_code=422)
++
+     @app.exception_handler(APIError)
+     async def broker_api_error(_: Request, exc: APIError) -> JSONResponse:
+         status = 422 if exc.status_code in REJECTED_STATUSES else 502
+diff --git a/src/app/core/settings.py b/src/app/core/settings.py
+index e5b1247..6329868 100644
+--- a/src/app/core/settings.py
++++ b/src/app/core/settings.py
+@@ -54,6 +54,7 @@ class Settings(BaseSettings):
+     ai_agents: bool = False
+     auto_fetch_models: bool = True
+     cors_origins: list[str] = []
++    api_auth_token: str | None = None
+     sec_contact: str | None = None
+     smtp_host: str | None = None
+     smtp_port: int = 587
+diff --git a/src/app/core/tables.py b/src/app/core/tables.py
+index dce2420..d8b1cef 100644
+--- a/src/app/core/tables.py
++++ b/src/app/core/tables.py
+@@ -21,6 +21,7 @@ order_commands = sa.Table(
+     sa.Column("claimed_by", sa.String(64)),
+     sa.Column("claimed_at", sa.DateTime(timezone=True)),
+     sa.Column("client_order_id", sa.String(64), unique=True),
++    sa.Column("idempotency_key", sa.String(128), unique=True),
+     sa.Column("result", JSONB),
+     sa.Column("error", sa.Text),
+     sa.CheckConstraint(f"kind in {COMMAND_KINDS}", name="command_kind"),
+@@ -429,6 +430,14 @@ for _name in ("alpha_factors", "sentiment_cache", "obi_metrics"):
+         sa.Column(
+             "knowledge_ts", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+         ),
++        sa.Index(
++            f"{_name}_pit_idx",
++            "feature",
++            "version",
++            "symbol",
++            sa.desc("knowledge_ts"),
++            sa.desc("time"),
++        ),
+         schema=PLATFORM,
+     )
+ 
+diff --git a/src/app/core/tests/test_auth.py b/src/app/core/tests/test_auth.py
+new file mode 100644
+index 0000000..01ea2ab
+--- /dev/null
++++ b/src/app/core/tests/test_auth.py
+@@ -0,0 +1,64 @@
++import pytest
++from fastapi import FastAPI, WebSocket, WebSocketDisconnect
++from fastapi.testclient import TestClient
++
++from app.core.auth import install_bearer_auth
++
++
++def app_with(token: str | None) -> FastAPI:
++    app = FastAPI()
++
++    @app.get("/health")
++    def health() -> dict[str, str]:
++        return {"status": "ok"}
++
++    @app.get("/metrics")
++    def metrics() -> dict[str, str]:
++        return {"ok": "true"}
++
++    @app.get("/account")
++    def account() -> dict[str, str]:
++        return {"cash": "1000"}
++
++    @app.websocket("/stream")
++    async def stream(websocket: WebSocket) -> None:
++        await websocket.accept()
++        await websocket.send_text("ok")
++        await websocket.close()
++
++    install_bearer_auth(app, lambda: token)
++    return app
++
++
++def test_requests_pass_through_when_no_token_is_configured() -> None:
++    client = TestClient(app_with(None))
++    assert client.get("/account").status_code == 200
++
++
++def test_configured_token_protects_api_routes_while_leaving_probes_open() -> None:
++    client = TestClient(app_with("top-secret-token"))
++    assert client.get("/health").status_code == 200
++    assert client.get("/metrics").status_code == 200
++    assert client.options("/account").status_code != 401
++
++    missing = client.get("/account")
++    assert missing.status_code == 401
++    assert missing.headers["www-authenticate"] == "Bearer"
++
++    wrong = client.get("/account", headers={"Authorization": "Bearer wrong"})
++    assert wrong.status_code == 401
++
++    allowed = client.get("/account", headers={"Authorization": "Bearer top-secret-token"})
++    assert allowed.status_code == 200
++
++
++def test_configured_token_protects_websocket_stream() -> None:
++    client = TestClient(app_with("ws-secret"))
++    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/stream"):
++        pass
++
++    with client.websocket_connect("/stream", headers={"Authorization": "Bearer ws-secret"}) as ws:
++        assert ws.receive_text() == "ok"
++
++    with client.websocket_connect("/stream?token=ws-secret") as ws:
++        assert ws.receive_text() == "ok"
+diff --git a/src/app/core/tests/test_broker.py b/src/app/core/tests/test_broker.py
+index b99d25d..6efe813 100644
+--- a/src/app/core/tests/test_broker.py
++++ b/src/app/core/tests/test_broker.py
+@@ -32,13 +32,16 @@ def test_market_data_clients_time_out_and_retry_reads(factories: None, name: str
+     assert isinstance(adapter, broker.TimeoutAdapter)
+     assert adapter.max_retries.total == 3
+     assert list(adapter.max_retries.allowed_methods or ()) == ["GET"]
++    assert 429 in (adapter.max_retries.status_forcelist or ())
++    assert 504 in (adapter.max_retries.status_forcelist or ())
++    assert adapter.max_retries.respect_retry_after_header is True
+ 
+ 
+-def test_the_trading_client_is_left_alone_because_a_retried_order_could_be_placed_twice(
+-    factories: None,
+-) -> None:
++def test_the_trading_client_times_out_without_retrying_orders(factories: None) -> None:
+     adapter = broker.get_trading_client()._session.get_adapter("https://paper-api.alpaca.markets")
+-    assert not isinstance(adapter, broker.TimeoutAdapter)
++    assert isinstance(adapter, broker.TimeoutAdapter)
++    assert adapter.default_timeout == broker.TRADING_TIMEOUT
++    assert adapter.max_retries.total == 0
+ 
+ 
+ def test_every_request_gets_a_timeout_unless_the_caller_set_one(
+diff --git a/src/app/features/orders/gate.py b/src/app/features/orders/gate.py
+index f51dbff..dd5b375 100644
+--- a/src/app/features/orders/gate.py
++++ b/src/app/features/orders/gate.py
+@@ -1,4 +1,6 @@
+ import logging
++import threading
++from collections.abc import Sequence
+ from datetime import UTC, datetime, timedelta
+ from typing import Any, cast
+ 
+@@ -8,17 +10,20 @@ from alpaca.data.historical import CryptoHistoricalDataClient, StockHistoricalDa
+ from alpaca.data.requests import StockBarsRequest, StockLatestQuoteRequest
+ from alpaca.data.timeframe import TimeFrame
+ from alpaca.trading.client import TradingClient
++from cachetools import TTLCache
+ from pydantic import BaseModel
+ from requests import RequestException
+ 
++from app.bridge.commands import Command
+ from app.core.compliance import BUYS_STOPPED, KillSwitch, Sectors, ShariahScreen
+ from app.features.orders import risk
+ from app.quant import history
+ 
+ logger = logging.getLogger(__name__)
+-
+ ADV_DAYS = 20
+ ADV_LOOKBACK = timedelta(days=40)
++ADV_CACHE_TTL = 6 * 3600
++ADV_CACHE_SIZE = 1024
+ BPS = 1e4
+ UNCAPPED = ("Fund", "Crypto", "Unclassified")
+ 
+@@ -52,6 +57,9 @@ class PreTrade:
+         screen: ShariahScreen,
+         kill: KillSwitch,
+         sectors: Sectors | None = None,
++        *,
++        adv_cache: TTLCache[str, float] | None = None,
++        adv_lock: threading.Lock | None = None,
+     ) -> None:
+         self.trading = trading
+         self.stocks = stocks
+@@ -61,6 +69,37 @@ class PreTrade:
+         self.screen = screen
+         self.kill = kill
+         self.sectors = sectors
++        self._adv_cache: TTLCache[str, float] = (
++            adv_cache
++            if adv_cache is not None
++            else TTLCache(maxsize=ADV_CACHE_SIZE, ttl=ADV_CACHE_TTL)
++        )
++        self._adv_lock = adv_lock if adv_lock is not None else threading.Lock()
++        self._snapshot: risk.TradeSnapshot | None = None
++        self._pending_buys: Sequence[Command] = ()
++
++    def bind(
++        self,
++        snapshot: risk.TradeSnapshot | None,
++        pending_buys: Sequence[Command] = (),
++    ) -> None:
++        """Attach request-scoped broker reads and queued buy commands for this check."""
++        self._snapshot = snapshot
++        self._pending_buys = pending_buys
++
++    def _pending_symbol_exposure(self, symbol: str) -> float:
++        wanted = symbol.replace("/", "")
++        return sum(
++            risk.pending_buy_cost(
++                item,
++                snapshot=self._snapshot,
++                stocks=self.stocks,
++                crypto=self.crypto,
++                feed=self.feed,
++            )
++            for item in self._pending_buys
++            if str(item.payload.get("symbol", "")).replace("/", "") == wanted
++        )
+ 
+     def check(self, symbol: str, side: str, qty: float, price: float | None) -> dict[str, float]:
+         """Refuse a buy past any limit; for one that passes, how much of each limit it uses."""
+@@ -69,11 +108,15 @@ class PreTrade:
+             return usage
+         verdict = self.screen.screen(symbol)
+         if not verdict.allowed:
+-            raise risk.RiskRefusedError(f"{symbol} fails the Shariah screen: {verdict.reason}")
++            raise risk.RiskRefusedError(
++                f"{symbol} fails the Shariah screen: {verdict.reason}",
++                code="SHARIAH_REFUSED",
++            )
+         state = self.kill.kill_state()
+         if state in BUYS_STOPPED:
+             raise risk.RiskRefusedError(
+-                f"The kill switch is at {state}: new buys are stopped until losses recover"
++                f"The kill switch is at {state}: new buys are stopped until losses recover",
++                code="KILL_SWITCH",
+             )
+         equity, last = self.equity()
+         if last > 0:
+@@ -81,19 +124,32 @@ class PreTrade:
+         if last > 0 and (equity - last) / last <= -self.limits.daily_loss:
+             raise risk.RiskRefusedError(
+                 f"The account is down {(last - equity) / last:.1%} today, past the "
+-                f"{self.limits.daily_loss:.0%} daily loss limit; buys resume tomorrow"
++                f"{self.limits.daily_loss:.0%} daily loss limit; buys resume tomorrow",
++                code="DAILY_LOSS",
++            )
++        unit = (
++            price
++            if price is not None
++            else (
++                self._snapshot.price(symbol)
++                if self._snapshot is not None
++                else risk.last_price(self.stocks, self.crypto, symbol, self.feed)
+             )
+-        unit = price or risk.last_price(self.stocks, self.crypto, symbol, self.feed)
++        )
+         if unit is None:
+-            raise risk.RiskRefusedError(f"The price of {symbol} could not be read")
++            raise risk.RiskRefusedError(
++                f"The price of {symbol} could not be read",
++                code="NO_QUOTE",
++            )
+         cost = qty * unit
+-        held = self.held_value(symbol)
++        held = self.held_value(symbol) + self._pending_symbol_exposure(symbol)
+         if equity > 0:
+             usage["Position size"] = (held + cost) / (self.limits.position_share * equity)
+         if held + cost > self.limits.position_share * equity:
+             raise risk.RiskRefusedError(
+                 f"{symbol} would be ${held + cost:,.0f}, more than the "
+-                f"{self.limits.position_share:.0%} of account value one position may be"
++                f"{self.limits.position_share:.0%} of account value one position may be",
++                code="POSITION_LIMIT",
+             )
+         if "/" in symbol:
+             return usage
+@@ -105,7 +161,8 @@ class PreTrade:
+         if cost > self.limits.adv_share * volume:
+             raise risk.RiskRefusedError(
+                 f"${cost:,.0f} is more than {self.limits.adv_share:.1%} of the "
+-                f"${volume:,.0f} {symbol} trades on an average day"
++                f"${volume:,.0f} {symbol} trades on an average day",
++                code="ADV_LIMIT",
+             )
+         if price is None:
+             spread = self.spread_bps(symbol)
+@@ -113,7 +170,8 @@ class PreTrade:
+             if spread > self.limits.spread_bps:
+                 raise risk.RiskRefusedError(
+                     f"The spread of {symbol} is {spread:.0f} bps, over the "
+-                    f"{self.limits.spread_bps:.0f} bps a market buy may cross; use a limit order"
++                    f"{self.limits.spread_bps:.0f} bps a market buy may cross; use a limit order",
++                    code="SPREAD_TOO_WIDE",
+                 )
+         return usage
+ 
+@@ -124,21 +182,44 @@ class PreTrade:
+         sector = self.sectors.sector_of(symbol)
+         if sector in UNCAPPED:
+             return None
++        positions = (
++            self._snapshot.positions()
++            if self._snapshot is not None
++            else cast(list[dict[str, Any]], self.trading.get_all_positions())
++        )
+         held = sum(
+             abs(float(item["market_value"]))
+-            for item in cast(list[dict[str, Any]], self.trading.get_all_positions())
++            for item in positions
+             if item.get("asset_class") != "crypto"
+             and self.sectors.sector_of(str(item["symbol"])) == sector
+         )
+-        if held + cost > self.limits.sector_share * equity:
++        pending_sector = sum(
++            risk.pending_buy_cost(
++                item,
++                snapshot=self._snapshot,
++                stocks=self.stocks,
++                crypto=self.crypto,
++                feed=self.feed,
++            )
++            for item in self._pending_buys
++            if "/" not in str(item.payload.get("symbol", ""))
++            and self.sectors.sector_of(str(item.payload["symbol"])) == sector
++        )
++        total = held + pending_sector + cost
++        if total > self.limits.sector_share * equity:
+             raise risk.RiskRefusedError(
+-                f"{sector} would be ${held + cost:,.0f}, more than the "
+-                f"{self.limits.sector_share:.0%} of account value one sector may be"
++                f"{sector} would be ${total:,.0f}, more than the "
++                f"{self.limits.sector_share:.0%} of account value one sector may be",
++                code="SECTOR_LIMIT",
+             )
+-        return (held + cost) / (self.limits.sector_share * equity) if equity > 0 else None
++        return total / (self.limits.sector_share * equity) if equity > 0 else None
+ 
+     def equity(self) -> tuple[float, float]:
+-        raw = cast(dict[str, Any], self.trading.get_account())
++        raw = (
++            self._snapshot.account()
++            if self._snapshot is not None
++            else cast(dict[str, Any], self.trading.get_account())
++        )
+         try:
+             return float(raw["equity"]), float(raw["last_equity"])
+         except (KeyError, TypeError, ValueError) as exc:
+@@ -146,19 +227,26 @@ class PreTrade:
+ 
+     def held_value(self, symbol: str) -> float:
+         try:
++            if self._snapshot is not None:
++                return self._snapshot.open_position_value(symbol)
+             found = cast(dict[str, Any], self.trading.get_open_position(symbol.replace("/", "")))
++            return float(found["market_value"])
+         except APIError as exc:
+             if exc.status_code == 404:
+                 return 0.0
+             raise risk.RiskRefusedError(f"The position in {symbol} could not be read") from exc
+-        return float(found["market_value"])
+ 
+     def daily_volume(self, symbol: str) -> float:
+         """The stock's average dollar volume over its last `ADV_DAYS` sessions, all venues.
+ 
+         Consolidated (SIP) bars, which the free plan serves once they are 16 minutes old; IEX's
+-        own volume is a few percent of the market's and would make every limit tiny.
++        own volume is a few percent of the market's and would make every limit tiny. Cached for
++        six hours because 20-day daily ADV barely moves intraday.
+         """
++        with self._adv_lock:
++            cached = self._adv_cache.get(symbol)
++        if cached is not None:
++            return cached
+         now = datetime.now(UTC)
+         try:
+             found = cast(
+@@ -175,10 +263,19 @@ class PreTrade:
+             )
+             rows = found.get(symbol, [])[-ADV_DAYS:]
+         except (APIError, RequestException) as exc:
+-            raise risk.RiskRefusedError(f"The daily volume of {symbol} could not be read") from exc
++            raise risk.RiskRefusedError(
++                f"The daily volume of {symbol} could not be read",
++                code="ADV_LIMIT",
++            ) from exc
+         if not rows:
+-            raise risk.RiskRefusedError(f"{symbol} has no recent trading to size against")
+-        return sum(float(row["c"]) * float(row["v"]) for row in rows) / len(rows)
++            raise risk.RiskRefusedError(
++                f"{symbol} has no recent trading to size against",
++                code="ADV_LIMIT",
++            )
++        adv = sum(float(row["c"]) * float(row["v"]) for row in rows) / len(rows)
++        with self._adv_lock:
++            self._adv_cache[symbol] = adv
++        return adv
+ 
+     def spread_bps(self, symbol: str) -> float:
+         try:
+@@ -190,7 +287,13 @@ class PreTrade:
+             )
+             bid, ask = float(found[symbol]["bp"]), float(found[symbol]["ap"])
+         except (APIError, RequestException, KeyError, TypeError, ValueError) as exc:
+-            raise risk.RiskRefusedError(f"The quote of {symbol} could not be read") from exc
++            raise risk.RiskRefusedError(
++                f"The quote of {symbol} could not be read",
++                code="NO_QUOTE",
++            ) from exc
+         if bid <= 0 or ask <= bid:
+-            raise risk.RiskRefusedError(f"{symbol} has no two-sided quote now; use a limit order")
++            raise risk.RiskRefusedError(
++                f"{symbol} has no two-sided quote now; use a limit order",
++                code="NO_QUOTE",
++            )
+         return (ask - bid) / ((ask + bid) / 2) * BPS
+diff --git a/src/app/features/orders/risk.py b/src/app/features/orders/risk.py
+index ad432f4..c68b737 100644
+--- a/src/app/features/orders/risk.py
++++ b/src/app/features/orders/risk.py
+@@ -1,4 +1,6 @@
+ import logging
++from collections.abc import Sequence
++from dataclasses import dataclass, field
+ from typing import Any, cast
+ 
+ from alpaca.common.exceptions import APIError
+@@ -11,11 +13,11 @@ from alpaca.trading.requests import GetOrdersRequest
+ from pydantic import BaseModel
+ from requests import RequestException
+ 
++from app.bridge.commands import Command
+ from app.core.book import BookGuard
+ from app.features.orders.schemas import Order, OrderRequest
+ 
+ logger = logging.getLogger(__name__)
+-
+ OPEN_ORDER_LIMIT = 500
+ TOLERANCE = 0.01
+ 
+@@ -23,6 +25,10 @@ TOLERANCE = 0.01
+ class RiskRefusedError(ValueError):
+     """Raised when an order breaks a rule of this account rather than one of Alpaca's."""
+ 
++    def __init__(self, message: str, *, code: str | None = None) -> None:
++        super().__init__(message)
++        self.code = code
++
+ 
+ class Funds(BaseModel):
+     cash: float
+@@ -54,15 +60,152 @@ def last_price(
+         return None
+ 
+ 
+-def reserved(trading: TradingClient) -> float:
+-    """What the open buy orders with a price will spend."""
+-    request = GetOrdersRequest(status=QueryOrderStatus.OPEN, limit=OPEN_ORDER_LIMIT)
++@dataclass
++class TradeSnapshot:
++    """Request-scoped cache of broker reads so one order check never repeats the same call."""
++
++    trading: TradingClient
++    stocks: StockHistoricalDataClient
++    crypto: CryptoHistoricalDataClient
++    feed: DataFeed
++    _account: dict[str, Any] | None = field(default=None, init=False)
++    _positions: list[dict[str, Any]] | None = field(default=None, init=False)
++    _open_positions: dict[str, float] = field(default_factory=dict, init=False)
++    _open_orders: list[Any] | None = field(default=None, init=False)
++    _prices: dict[str, float | None] = field(default_factory=dict, init=False)
++
++    def account(self) -> dict[str, Any]:
++        if self._account is None:
++            self._account = cast(dict[str, Any], self.trading.get_account())
++        return self._account
++
++    def positions(self) -> list[dict[str, Any]]:
++        if self._positions is None:
++            self._positions = cast(list[dict[str, Any]], self.trading.get_all_positions())
++        return self._positions
++
++    def open_position_value(self, symbol: str) -> float:
++        key = symbol.replace("/", "")
++        if key in self._open_positions:
++            return self._open_positions[key]
++        if self._positions is not None:
++            for item in self._positions:
++                if str(item.get("symbol", "")).replace("/", "") == key:
++                    value = float(item["market_value"])
++                    self._open_positions[key] = value
++                    return value
++            self._open_positions[key] = 0.0
++            return 0.0
++        try:
++            found = cast(dict[str, Any], self.trading.get_open_position(key))
++            value = float(found["market_value"])
++        except APIError as exc:
++            if exc.status_code == 404:
++                value = 0.0
++            else:
++                raise
++        self._open_positions[key] = value
++        return value
++
++    def open_orders(self) -> list[Any]:
++        if self._open_orders is None:
++            request = GetOrdersRequest(status=QueryOrderStatus.OPEN, limit=OPEN_ORDER_LIMIT)
++            self._open_orders = list(self.trading.get_orders(request))
++        return self._open_orders
++
++    def price(self, symbol: str) -> float | None:
++        if symbol not in self._prices:
++            self._prices[symbol] = last_price(self.stocks, self.crypto, symbol, self.feed)
++        return self._prices[symbol]
++
++
++def _resolve_price(
++    symbol: str,
++    explicit: float | None,
++    *,
++    snapshot: TradeSnapshot | None = None,
++    stocks: StockHistoricalDataClient | None = None,
++    crypto: CryptoHistoricalDataClient | None = None,
++    feed: DataFeed | None = None,
++) -> float | None:
++    if explicit is not None:
++        return explicit
++    if snapshot is not None:
++        return snapshot.price(symbol)
++    if stocks is not None and crypto is not None and feed is not None:
++        return last_price(stocks, crypto, symbol, feed)
++    return None
++
++
++def pending_buy_cost(
++    command: Command,
++    *,
++    snapshot: TradeSnapshot | None = None,
++    stocks: StockHistoricalDataClient | None = None,
++    crypto: CryptoHistoricalDataClient | None = None,
++    feed: DataFeed | None = None,
++) -> float:
++    """Estimated dollar cost of a queued buy command not yet settled on Alpaca."""
++    payload = command.payload
++    qty = float(payload.get("qty") or 0.0)
++    if qty <= 0:
++        return 0.0
++    explicit = payload.get("limit_price") or payload.get("stop_price")
++    price = _resolve_price(
++        str(payload["symbol"]),
++        None if explicit is None else float(explicit),
++        snapshot=snapshot,
++        stocks=stocks,
++        crypto=crypto,
++        feed=feed,
++    )
++    return 0.0 if price is None else qty * price
++
++
++def reserved(
++    trading: TradingClient,
++    *,
++    stocks: StockHistoricalDataClient | None = None,
++    crypto: CryptoHistoricalDataClient | None = None,
++    feed: DataFeed | None = None,
++    snapshot: TradeSnapshot | None = None,
++    pending_buys: Sequence[Command] = (),
++) -> float:
++    """Cash committed by open Alpaca buy orders (including market buys) and queued buy commands."""
++    raw_orders = (
++        snapshot.open_orders()
++        if snapshot is not None
++        else trading.get_orders(
++            GetOrdersRequest(status=QueryOrderStatus.OPEN, limit=OPEN_ORDER_LIMIT)
++        )
++    )
+     total = 0.0
+-    for raw in trading.get_orders(request):
++    seen_client_ids: set[str] = set()
++    for raw in raw_orders:
+         item = Order.model_validate(raw)
+-        price = item.limit_price or item.stop_price
+-        if item.side == "buy" and price and item.qty:
+-            total += (item.qty - item.filled_qty) * price
++        if item.client_order_id:
++            seen_client_ids.add(item.client_order_id)
++        if item.side != "buy" or not item.qty:
++            continue
++        remaining = max(item.qty - item.filled_qty, 0.0)
++        if remaining <= 0:
++            continue
++        price = _resolve_price(
++            item.symbol,
++            item.limit_price or item.stop_price,
++            snapshot=snapshot,
++            stocks=stocks,
++            crypto=crypto,
++            feed=feed,
++        )
++        if price:
++            total += remaining * price
++    for command in pending_buys:
++        if command.client_order_id and command.client_order_id in seen_client_ids:
++            continue
++        total += pending_buy_cost(
++            command, snapshot=snapshot, stocks=stocks, crypto=crypto, feed=feed
++        )
+     return total
+ 
+ 
+@@ -76,6 +219,8 @@ def check_cash(
+     side: str,
+     qty: float,
+     price: float | None,
++    snapshot: TradeSnapshot | None = None,
++    pending_buys: Sequence[Command] = (),
+ ) -> None:
+     """Refuse a buy that costs more than the cash left after the open buy orders: no margin.
+ 
+@@ -83,18 +228,29 @@ def check_cash(
+     """
+     if side != "buy":
+         return
+-    unit = price or last_price(stocks, crypto, symbol, feed)
++    unit = _resolve_price(symbol, price, snapshot=snapshot, stocks=stocks, crypto=crypto, feed=feed)
+     if unit is None:
+         raise RiskRefusedError(
+             f"The price of {symbol} could not be read, so this buy cannot be checked against "
+-            "the cash; give it a limit price or try again"
++            "the cash; give it a limit price or try again",
++            code="NO_QUOTE",
+         )
+     cost = qty * unit
+-    left = Funds.model_validate(trading.get_account()).cash - reserved(trading)
++    raw_account = snapshot.account() if snapshot is not None else trading.get_account()
++    held_cash = reserved(
++        trading,
++        stocks=stocks,
++        crypto=crypto,
++        feed=feed,
++        snapshot=snapshot,
++        pending_buys=pending_buys,
++    )
++    left = Funds.model_validate(raw_account).cash - held_cash
+     if cost > left + TOLERANCE:
+         raise RiskRefusedError(
+             f"A buy costing ${cost:,.2f} is more than the ${max(left, 0):,.2f} of cash "
+-            "left after open buy orders; this account does not borrow"
++            "left after open buy orders; this account does not borrow",
++            code="CASH_INSUFFICIENT",
+         )
+ 
+ 
+@@ -104,4 +260,4 @@ def check_book(guard: BookGuard, order: OrderRequest) -> None:
+         return
+     reason = guard.refusal(order.symbol, order.side, order.qty)
+     if reason is not None:
+-        raise RiskRefusedError(reason)
++        raise RiskRefusedError(reason, code="BOOK_IMBALANCE")
+diff --git a/src/app/features/orders/router.py b/src/app/features/orders/router.py
+index 4008fdb..727f3ff 100644
+--- a/src/app/features/orders/router.py
++++ b/src/app/features/orders/router.py
+@@ -1,9 +1,12 @@
++import threading
+ from contextlib import suppress
+ from typing import Annotated
+ 
+-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
++from cachetools import TTLCache
++from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+ from pydantic import BaseModel
+ 
++from app.bridge import commands
+ from app.core import audit
+ from app.core.book import BookGuard
+ from app.core.broker import (
+@@ -17,6 +20,7 @@ from app.core.broker import (
+     get_trading_client,
+ )
+ from app.core.database import transaction
++from app.core.errors import RefusedError
+ from app.core.limits import LimitStore
+ from app.core.settings import get_settings
+ from app.core.types import Symbol
+@@ -55,11 +59,23 @@ def get_guard(request: Request) -> BookGuard:
+     return guard
+ 
+ 
++def _adv_cache_of(request: Request) -> tuple[TTLCache[str, float], threading.Lock]:
++    cache: TTLCache[str, float] | None = getattr(request.app.state, "adv_cache", None)
++    lock: threading.Lock | None = getattr(request.app.state, "adv_lock", None)
++    if cache is None or lock is None:
++        cache = TTLCache(maxsize=gate.ADV_CACHE_SIZE, ttl=gate.ADV_CACHE_TTL)
++        lock = threading.Lock()
++        request.app.state.adv_cache = cache
++        request.app.state.adv_lock = lock
++    return cache, lock
++
++
+ def get_gate(request: Request) -> gate.PreTrade:
+     """The pre-trade checks, built from the settings and the app's screen and kill switch."""
+     settings = get_settings()
+     found: LimitStore = getattr(request.app.state, "limits", None) or LimitStore(settings)
+     limits = found.get()
++    adv_cache, adv_lock = _adv_cache_of(request)
+     return gate.PreTrade(
+         get_trading_client(),
+         get_stock_data_client(),
+@@ -75,6 +91,8 @@ def get_gate(request: Request) -> gate.PreTrade:
+         request.app.state.scanner,
+         request.app.state.automation,
+         getattr(request.app.state, "sectors", None),
++        adv_cache=adv_cache,
++        adv_lock=adv_lock,
+     )
+ 
+ 
+@@ -90,6 +108,7 @@ class Preview(BaseModel):
+ 
+     allowed: bool
+     reason: str | None
++    code: str | None = None
+     price: float | None
+     cost: float | None
+     position_value: float | None
+@@ -101,8 +120,16 @@ class LimitsView(BaseModel):
+     kill_state: str
+ 
+ 
+-def refuse(exc: ValueError) -> HTTPException:
+-    return HTTPException(status_code=422, detail=str(exc))
++def refuse(exc: ValueError) -> RefusedError:
++    code = getattr(exc, "code", None)
++    return RefusedError(str(exc), code=code if isinstance(code, str) else None)
++
++
++def _clean_idempotency_key(raw: str | None) -> str | None:
++    if raw is None:
++        return None
++    cleaned = raw.strip()
++    return cleaned or None
+ 
+ 
+ @router.get("")
+@@ -129,7 +156,13 @@ def check_order(
+     order: OrderRequest,
+ ) -> Preview:
+     """Run every check an order would face, without sending it."""
+-    price = risk.entry_price(order) or risk.last_price(stocks, crypto, order.symbol, feed)
++    snapshot = risk.TradeSnapshot(trading, stocks, crypto, feed)
++    pending: list[commands.Command] = []
++    if order.side == "buy":
++        with transaction() as connection:
++            pending = commands.pending_buys(connection)
++    checks.bind(snapshot, pending)
++    price = risk.entry_price(order) or snapshot.price(order.symbol)
+     cost = None if price is None else order.qty * price
+     held: float | None = None
+     equity: float | None = None
+@@ -139,6 +172,7 @@ def check_order(
+     if held is not None and cost is not None:
+         after = held + cost if order.side == "buy" else max(held - cost, 0.0)
+     reason = rules.problem(order)
++    code: str | None = None
+     if reason is None:
+         try:
+             checks.check(order.symbol, order.side, order.qty, risk.entry_price(order))
+@@ -152,12 +186,16 @@ def check_order(
+                 side=order.side,
+                 qty=order.qty,
+                 price=risk.entry_price(order),
++                snapshot=snapshot,
++                pending_buys=pending,
+             )
+         except risk.RiskRefusedError as exc:
+             reason = str(exc)
++            code = exc.code
+     return Preview(
+         allowed=reason is None,
+         reason=reason,
++        code=code,
+         price=price,
+         cost=cost,
+         position_value=after,
+@@ -232,34 +270,48 @@ def create_order(
+     checks: Gate,
+     log: Trail,
+     order: OrderRequest,
++    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
+ ) -> Order:
+     """Queue an order for the trading node; every attempt, accepted or refused, is audited."""
+-
+     usage: dict[str, float] = {}
++    cleaned_key = _clean_idempotency_key(idempotency_key)
++    payload = order.model_dump(exclude_none=True)
+ 
+     def submit() -> Order:
+-        usage.update(
+-            checks.check(order.symbol, order.side, order.qty, risk.entry_price(order)) or {}
+-        )
+-        risk.check_book(guard, order)
+-        risk.check_cash(
+-            trading,
+-            stocks,
+-            crypto,
+-            feed=feed,
+-            symbol=order.symbol,
+-            side=order.side,
+-            qty=order.qty,
+-            price=risk.entry_price(order),
+-        )
++        snapshot = risk.TradeSnapshot(trading, stocks, crypto, feed)
+         with transaction() as connection:
+-            return service.place(connection, order.model_dump(exclude_none=True))
++            if cleaned_key is not None:
++                existing = commands.by_idempotency_key(connection, cleaned_key)
++                if existing is not None:
++                    return service.command_to_order(connection, existing)
++            pending: list[commands.Command] = []
++            if order.side == "buy":
++                commands.lock_buy_checks(connection)
++                pending = commands.pending_buys(connection)
++            checks.bind(snapshot, pending)
++            usage.update(
++                checks.check(order.symbol, order.side, order.qty, risk.entry_price(order)) or {}
++            )
++            risk.check_book(guard, order)
++            risk.check_cash(
++                trading,
++                stocks,
++                crypto,
++                feed=feed,
++                symbol=order.symbol,
++                side=order.side,
++                qty=order.qty,
++                price=risk.entry_price(order),
++                snapshot=snapshot,
++                pending_buys=pending,
++            )
++            return service.place(connection, payload, idempotency_key=cleaned_key)
+ 
+     try:
+         return trail.audited(
+             log,
+             "submit",
+-            order.model_dump(exclude_none=True),
++            payload,
+             submit,
+             lambda placed: {
+                 "id": placed.id,
+@@ -311,6 +363,8 @@ def create_iceberg(
+     """Show part of a larger limit order and place the next part as each one fills."""
+ 
+     def start() -> Iceberg:
++        snapshot = risk.TradeSnapshot(trading, stocks, crypto, feed)
++        checks.bind(snapshot)
+         checks.check(iceberg.symbol, iceberg.side, iceberg.qty, iceberg.limit_price)
+         risk.check_cash(
+             trading,
+@@ -321,6 +375,7 @@ def create_iceberg(
+             side=iceberg.side,
+             qty=iceberg.qty,
+             price=iceberg.limit_price,
++            snapshot=snapshot,
+         )
+         return desk.place(iceberg)
+ 
+@@ -378,6 +433,8 @@ def create_algo(
+     """Run an order as slices over a time; every attempt goes to the audit log."""
+ 
+     def start() -> Algo:
++        snapshot = risk.TradeSnapshot(trading, stocks, crypto, feed)
++        checks.bind(snapshot)
+         checks.check(order.symbol, order.side, order.qty, order.limit_price)
+         risk.check_cash(
+             trading,
+@@ -388,6 +445,7 @@ def create_algo(
+             side=order.side,
+             qty=order.qty,
+             price=order.limit_price,
++            snapshot=snapshot,
+         )
+         return algos.place(order)
+ 
+diff --git a/src/app/features/orders/service.py b/src/app/features/orders/service.py
+index 21247e1..25393b1 100644
+--- a/src/app/features/orders/service.py
++++ b/src/app/features/orders/service.py
+@@ -21,9 +21,10 @@ from alpaca.trading.requests import (
+ )
+ from alpaca.trading.requests import OrderRequest as BrokerOrder
+ from sqlalchemy.engine import Connection
++from sqlalchemy.exc import IntegrityError
+ 
+ from app.bridge import commands, node_state
+-from app.bridge.commands import Source
++from app.bridge.commands import Command, Source
+ from app.bridge.node_state import NodeOrder
+ from app.features.orders import rules
+ from app.features.orders.schemas import (
+@@ -83,6 +84,8 @@ class OrderNotFoundError(LookupError):
+ class UnsupportedOrderError(ValueError):
+     """Raised when the trading node cannot build the order."""
+ 
++    code: str = "UNSUPPORTED_ORDER"
++
+ 
+ class AlgoRefusedError(ValueError):
+     """Raised when an algorithm order cannot be planned as asked."""
+@@ -131,18 +134,19 @@ def node_note(connection: Connection) -> str | None:
+     return None if node_state.health(connection).up else QUEUED
+ 
+ 
+-def place(connection: Connection, payload: dict[str, Any], source: Source = "manual") -> Order:
+-    """Write the order as a command for the trading node; it reaches Alpaca only from there."""
+-    reason = commands.unsupported(payload)
+-    if reason is not None:
+-        raise UnsupportedOrderError(reason)
+-    command = commands.submit(connection, "submit", payload, source)
++def command_to_order(connection: Connection, command: Command) -> Order:
++    """Project a queued submit command into the platform Order shape (or its live node row)."""
++    if command.client_order_id is not None:
++        existing = node_state.order(connection, command.client_order_id)
++        if existing is not None:
++            return to_order(existing)
++    payload = command.payload
+     return Order(
+         id=command.client_order_id or str(command.id),
+         client_order_id=command.client_order_id,
+-        symbol=payload["symbol"],
+-        side=payload["side"],
+-        type=payload.get("type", "market"),
++        symbol=str(payload["symbol"]),
++        side=str(payload["side"]),
++        type=str(payload.get("type", "market")),
+         status="pending_new",
+         qty=float(payload["qty"]),
+         filled_qty=0.0,
+@@ -152,11 +156,49 @@ def place(connection: Connection, payload: dict[str, Any], source: Source = "man
+         time_in_force=payload.get("time_in_force"),
+         limit_price=payload.get("limit_price"),
+         stop_price=payload.get("stop_price"),
+-        order_class=payload.get("order_class") or "simple",
++        order_class=str(payload.get("order_class") or "simple"),
+         note=node_note(connection),
+     )
+ 
+ 
++def place(
++    connection: Connection,
++    payload: dict[str, Any],
++    source: Source = "manual",
++    *,
++    idempotency_key: str | None = None,
++) -> Order:
++    """Write the order as a command for the trading node; it reaches Alpaca only from there.
++
++    When `idempotency_key` is supplied, a retried request returns the previously accepted order
++    instead of queueing a duplicate command.
++    """
++    reason = commands.unsupported(payload)
++    if reason is not None:
++        raise UnsupportedOrderError(reason)
++    if idempotency_key is not None:
++        existing = commands.by_idempotency_key(connection, idempotency_key)
++        if existing is not None:
++            return command_to_order(connection, existing)
++    try:
++        with connection.begin_nested():
++            command = commands.submit(
++                connection,
++                "submit",
++                payload,
++                source,
++                idempotency_key=idempotency_key,
++            )
++    except IntegrityError:
++        if idempotency_key is None:
++            raise
++        existing = commands.by_idempotency_key(connection, idempotency_key)
++        if existing is None:
++            raise
++        return command_to_order(connection, existing)
++    return command_to_order(connection, command)
++
++
+ def node_order(connection: Connection, order_id: str) -> NodeOrder:
+     found = node_state.order(connection, order_id)
+     if found is None:
+diff --git a/src/app/features/orders/tests/test_gate.py b/src/app/features/orders/tests/test_gate.py
+index 6258689..5a61d76 100644
+--- a/src/app/features/orders/tests/test_gate.py
++++ b/src/app/features/orders/tests/test_gate.py
+@@ -6,6 +6,7 @@ from alpaca.data.enums import DataFeed
+ from alpaca.data.historical import CryptoHistoricalDataClient, StockHistoricalDataClient
+ from alpaca.trading.client import TradingClient
+ from fastapi.testclient import TestClient
++from sqlalchemy.engine import Engine
+ 
+ from app.core.compliance import KillState, Screening
+ from app.core.tests.support import api_error
+@@ -138,13 +139,16 @@ def test_a_check_that_cannot_read_its_data_refuses_the_buy(broken: Any) -> None:
+ 
+ 
+ def test_order_entry_refuses_what_the_gate_refuses(
+-    client: TestClient, gate: MagicMock, trading: MagicMock
++    client: TestClient, gate: MagicMock, trading: MagicMock, database: Engine
+ ) -> None:
+-    gate.check.side_effect = RiskRefusedError("JPM fails the Shariah screen: not held")
++    gate.check.side_effect = RiskRefusedError(
++        "JPM fails the Shariah screen: not held", code="SHARIAH_REFUSED"
++    )
+     order = {"symbol": "JPM", "side": "buy", "type": "limit", "qty": 1, "limit_price": 10}
+     response = client.post("/orders", json=order)
+     assert response.status_code == 422
+     assert "Shariah" in response.json()["detail"]
++    assert response.json()["code"] == "SHARIAH_REFUSED"
+     trading.submit_order.assert_not_called()
+     gate.check.assert_called_once_with("JPM", "buy", 1.0, 10.0)
+ 
+@@ -164,7 +168,11 @@ def test_the_gate_is_built_from_the_settings_and_the_apps_screen_and_switch() ->
+ 
+ 
+ def test_an_order_is_checked_without_being_sent(
+-    client: TestClient, gate: MagicMock, trading: MagicMock, stock_data: MagicMock
++    client: TestClient,
++    gate: MagicMock,
++    trading: MagicMock,
++    stock_data: MagicMock,
++    database: Engine,
+ ) -> None:
+     gate.held_value.return_value = 1_000.0
+     gate.equity.return_value = (100_000.0, 100_000.0)
+@@ -174,15 +182,17 @@ def test_an_order_is_checked_without_being_sent(
+     assert body == {
+         "allowed": True,
+         "reason": None,
++        "code": None,
+         "price": 50.0,
+         "cost": 500.0,
+         "position_value": 1500.0,
+         "position_share": 0.015,
+     }
+     trading.submit_order.assert_not_called()
+-    gate.check.side_effect = RiskRefusedError("The kill switch is at defensive")
++    gate.check.side_effect = RiskRefusedError("The kill switch is at defensive", code="KILL_SWITCH")
+     refused = client.post("/orders/check", json=order).json()
+     assert refused["allowed"] is False and "defensive" in refused["reason"]
++    assert refused["code"] == "KILL_SWITCH"
+ 
+ 
+ def test_the_limits_and_kill_state_are_readable(client: TestClient, gate: MagicMock) -> None:
+@@ -209,3 +219,36 @@ def test_a_stock_buy_past_its_sectors_share_is_refused() -> None:
+     checks.check("AAPL", "buy", 40, 100.0)
+     with pytest.raises(RiskRefusedError, match="Information Technology would be"):
+         checks.check("AAPL", "buy", 60, 100.0)
++
++
++def test_daily_volume_is_cached_across_repeated_checks() -> None:
++    checks, _, stocks = built()
++    checks.check("AAPL", "buy", 10, 100.0)
++    checks.check("AAPL", "buy", 5, 100.0)
++    assert stocks.get_stock_bars.call_count == 1
++
++
++def test_trade_snapshot_deduplicates_broker_calls_within_a_check() -> None:
++    from app.features.orders.risk import TradeSnapshot
++
++    checks, trading, stocks = built()
++    snapshot = TradeSnapshot(trading, stocks, checks.crypto, DataFeed.IEX)
++    checks.bind(snapshot)
++    checks.held_value("AAPL")
++    checks.equity()
++    checks.check("AAPL", "buy", 10, None)
++    assert trading.get_account.call_count == 1
++    assert trading.get_open_position.call_count == 1
++    assert stocks.get_stock_latest_trade.call_count == 1
++
++
++def test_gate_refusals_carry_structured_error_codes() -> None:
++    checks, _, stocks = built()
++    with pytest.raises(RiskRefusedError) as shariah_err:
++        checks.check("JPM", "buy", 1, 10.0)
++    assert shariah_err.value.code == "SHARIAH_REFUSED"
++
++    stocks.get_stock_latest_quote.return_value = {"AAPL": {"bp": 99.0, "ap": 101.0}}
++    with pytest.raises(RiskRefusedError) as spread_err:
++        checks.check("AAPL", "buy", 1, None)
++    assert spread_err.value.code == "SPREAD_TOO_WIDE"
+diff --git a/src/app/features/orders/tests/test_orders.py b/src/app/features/orders/tests/test_orders.py
+index 8b6db70..3149b87 100644
+--- a/src/app/features/orders/tests/test_orders.py
++++ b/src/app/features/orders/tests/test_orders.py
+@@ -206,3 +206,15 @@ def test_an_order_alpaca_would_refuse_is_stopped_before_it_is_written(
+     assert response.status_code == 422
+     assert "Stop orders for whole shares accept day, gtc" in response.text
+     assert queued() == []
++
++
++def test_idempotency_key_returns_the_same_order_without_queueing_twice(
++    client: TestClient, queued: Queued, node_running: None
++) -> None:
++    body = {"symbol": "MSFT", "side": "buy", "type": "limit", "qty": 5, "limit_price": 100}
++    headers = {"Idempotency-Key": "client-req-12345"}
++    first = client.post("/orders", json=body, headers=headers)
++    second = client.post("/orders", json=body, headers=headers)
++    assert first.status_code == 201 and second.status_code == 201
++    assert first.json()["id"] == second.json()["id"]
++    assert len(queued()) == 1
+diff --git a/src/app/features/orders/tests/test_risk.py b/src/app/features/orders/tests/test_risk.py
+index 04a67fa..169ec69 100644
+--- a/src/app/features/orders/tests/test_risk.py
++++ b/src/app/features/orders/tests/test_risk.py
+@@ -218,3 +218,33 @@ def test_a_market_order_on_a_stock_never_asks_the_book(
+     stock_data.get_stock_latest_trade.return_value = {"F": {"p": 5.0}}
+     assert place(client, type="market", limit_price=None) == 201
+     guard.refusal.assert_not_called()
++
++
++def test_pending_queued_buy_commands_reserve_cash_for_subsequent_buys(
++    client: TestClient, trading: MagicMock
++) -> None:
++    trading.get_account.return_value = {"cash": "200"}
++    first = client.post("/orders", json={**LIMIT, "qty": 10, "limit_price": 15})
++    assert first.status_code == 201
++    second = client.post("/orders", json={**LIMIT, "qty": 5, "limit_price": 15})
++    assert second.status_code == 422
++    assert second.json()["code"] == "CASH_INSUFFICIENT"
++
++
++def test_open_market_buy_orders_reserve_cash_at_last_trade_price(
++    client: TestClient, trading: MagicMock, stock_data: MagicMock
++) -> None:
++    trading.get_account.return_value = {"cash": "200"}
++    stock_data.get_stock_latest_trade.return_value = {"F": {"p": 15.0}}
++    open_market = {
++        **OPEN,
++        "type": "market",
++        "qty": "10",
++        "filled_qty": "0",
++        "limit_price": None,
++        "stop_price": None,
++    }
++    trading.get_orders.return_value = [open_market]
++    response = client.post("/orders", json={**LIMIT, "qty": 5, "limit_price": 15})
++    assert response.status_code == 422
++    assert response.json()["code"] == "CASH_INSUFFICIENT"
+diff --git a/src/app/features/orders/tests/test_trail.py b/src/app/features/orders/tests/test_trail.py
+index b54b6a8..f98dec2 100644
+--- a/src/app/features/orders/tests/test_trail.py
++++ b/src/app/features/orders/tests/test_trail.py
+@@ -50,7 +50,7 @@ def test_an_order_refused_before_it_reaches_the_routes_is_recorded_too(
+ 
+ 
+ def test_a_buy_that_breaks_the_cash_rule_is_recorded_as_refused(
+-    client: TestClient, trading: MagicMock
++    client: TestClient, trading: MagicMock, database: Engine
+ ) -> None:
+     trading.get_account.return_value = {"cash": "10"}
+     response = client.post("/orders", json=BODY)
+diff --git a/src/app/features/portfolio/router.py b/src/app/features/portfolio/router.py
+index 09b6529..e1cd62e 100644
+--- a/src/app/features/portfolio/router.py
++++ b/src/app/features/portfolio/router.py
+@@ -1,14 +1,37 @@
++import logging
+ from typing import Annotated
+ 
+-from fastapi import APIRouter, Depends, Path, Response, status
++from fastapi import APIRouter, Depends, Path, Request, Response, status
+ 
++from app.core import audit
+ from app.core.broker import Trading
++from app.core.database import transaction
+ from app.core.settings import Settings, get_settings
+ from app.core.types import Symbol
+ from app.features.portfolio import service
+ from app.features.portfolio.schemas import Account, EquityPoint, Period, Position
+ 
+ router = APIRouter(tags=["portfolio"])
++logger = logging.getLogger(__name__)
++
++
++def _audit_close(request: Request, symbol: str, command_id: str) -> None:
++    """Record position close attempts in the hash-chained audit trail without blocking execution."""
++    try:
++        shared: audit.AuditLog | None = getattr(request.app.state, "audit", None)
++        log = shared or audit.AuditLog(audit.AUDIT_PATH)
++        log.record(
++            "order",
++            {
++                "action": "close-position",
++                "request": {"symbol": symbol},
++                "outcome": "accepted",
++                "reason": None,
++                "result": {"id": command_id, "status": "pending_new"},
++            },
++        )
++    except Exception:
++        logger.exception("Could not write the close-position audit entry")
+ 
+ 
+ @router.get("/account")
+@@ -23,8 +46,11 @@ def read_positions(trading: Trading) -> list[Position]:
+ 
+ 
+ @router.delete("/positions/{symbol:path}", status_code=status.HTTP_204_NO_CONTENT)
+-def delete_position(trading: Trading, symbol: Annotated[Symbol, Path()]) -> Response:
+-    service.close_position(trading, symbol)
++def delete_position(request: Request, symbol: Annotated[Symbol, Path()]) -> Response:
++    """Queue a position close through the trading node so open orders are canceled and audited."""
++    with transaction() as connection:
++        command = service.close_position(connection, symbol)
++    _audit_close(request, symbol, command.client_order_id or str(command.id))
+     return Response(status_code=status.HTTP_204_NO_CONTENT)
+ 
+ 
+diff --git a/src/app/features/portfolio/service.py b/src/app/features/portfolio/service.py
+index 78d32e4..19ea578 100644
+--- a/src/app/features/portfolio/service.py
++++ b/src/app/features/portfolio/service.py
+@@ -1,6 +1,9 @@
+ from alpaca.trading.client import TradingClient
+ from alpaca.trading.requests import GetPortfolioHistoryRequest
++from sqlalchemy.engine import Connection
+ 
++from app.bridge import commands
++from app.bridge.commands import Command, Source
+ from app.features.portfolio.schemas import (
+     Account,
+     EquityPoint,
+@@ -20,8 +23,9 @@ def list_positions(trading: TradingClient) -> list[Position]:
+     return [Position.model_validate(position) for position in trading.get_all_positions()]
+ 
+ 
+-def close_position(trading: TradingClient, symbol: str) -> None:
+-    trading.close_position(symbol)
++def close_position(connection: Connection, symbol: str, source: Source = "manual") -> Command:
++    """Queue a close_position command so the trading node cancels open orders and closes safely."""
++    return commands.submit(connection, "close_position", {"symbol": symbol}, source)
+ 
+ 
+ def get_equity_history(trading: TradingClient, period: Period) -> list[EquityPoint]:
+diff --git a/src/app/features/portfolio/tests/test_positions.py b/src/app/features/portfolio/tests/test_positions.py
+index 0a0f367..0010e6e 100644
+--- a/src/app/features/portfolio/tests/test_positions.py
++++ b/src/app/features/portfolio/tests/test_positions.py
+@@ -1,8 +1,14 @@
++from collections.abc import Callable
+ from unittest.mock import MagicMock
+ 
+ import pytest
+ from fastapi.testclient import TestClient
+ 
++from app.bridge.commands import Command
++from app.core import audit
++
++Queued = Callable[[], list[Command]]
++
+ POSITION = {
+     "symbol": "AAPL",
+     "side": "long",
+@@ -45,24 +51,40 @@ def test_no_positions(client: TestClient, trading: MagicMock) -> None:
+     assert client.get("/positions").json() == []
+ 
+ 
+-def test_close_position(client: TestClient, trading: MagicMock) -> None:
++def test_close_position_queues_a_command_and_audits(
++    client: TestClient, trading: MagicMock, queued: Queued
++) -> None:
+     assert client.delete("/positions/AAPL").status_code == 204
+-    trading.close_position.assert_called_once_with("AAPL")
+-
+-
+-def test_close_position_with_slash_in_symbol(client: TestClient, trading: MagicMock) -> None:
++    trading.close_position.assert_not_called()
++    [command] = queued()
++    assert (command.kind, command.payload, command.source) == (
++        "close_position",
++        {"symbol": "AAPL"},
++        "manual",
++    )
++    entry = audit.AuditLog(audit.AUDIT_PATH).entries()[-1].payload
++    assert (entry["action"], entry["outcome"], entry["request"]) == (
++        "close-position",
++        "accepted",
++        {"symbol": "AAPL"},
++    )
++
++
++def test_close_position_with_slash_in_symbol(client: TestClient, queued: Queued) -> None:
+     assert client.delete("/positions/BTC/USD").status_code == 204
+-    trading.close_position.assert_called_once_with("BTC/USD")
++    [command] = queued()
++    assert (command.kind, command.payload) == ("close_position", {"symbol": "BTC/USD"})
+ 
+ 
+-def test_close_position_normalizes_the_symbol(client: TestClient, trading: MagicMock) -> None:
++def test_close_position_normalizes_the_symbol(client: TestClient, queued: Queued) -> None:
+     assert client.delete("/positions/btcusd").status_code == 204
+-    trading.close_position.assert_called_once_with("BTCUSD")
++    [command] = queued()
++    assert (command.kind, command.payload) == ("close_position", {"symbol": "BTCUSD"})
+ 
+ 
+ @pytest.mark.parametrize("path", ["%2E%2E/orders", "..%2Forders", "AAPL%2F..%2Forders", "A%20B"])
+ def test_close_position_rejects_paths_that_could_reach_other_endpoints(
+-    client: TestClient, trading: MagicMock, path: str
++    client: TestClient, queued: Queued, path: str
+ ) -> None:
+     assert client.delete(f"/positions/{path}").status_code == 422
+-    trading.close_position.assert_not_called()
++    assert queued() == []
+diff --git a/src/app/main.py b/src/app/main.py
+index a4c51b0..34ab3fd 100644
+--- a/src/app/main.py
++++ b/src/app/main.py
+@@ -13,6 +13,7 @@ from app import watch
+ from app.activity import router as activity_router
+ from app.bridge import node_state
+ from app.bridge.fanout import MARKET, WATCH, PostgresFanout, announce
++from app.core.auth import install_bearer_auth
+ from app.core.broker import (
+     get_crypto_data_client,
+     get_news_client,
+@@ -350,6 +351,7 @@ app.state.timing = Timing()
+ app.state.probe = Probe()
+ app.middleware("http")(time_requests)
+ 
++install_bearer_auth(app)
+ allow_origins(app, get_settings().cors_origins)
+ 
+ install_error_handlers(app)

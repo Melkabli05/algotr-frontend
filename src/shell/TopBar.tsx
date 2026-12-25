@@ -1,10 +1,12 @@
 import { Button } from "@blueprintjs/core";
+import { useLocation } from "react-router";
 import { Alerts } from "./Alerts";
 import { emit } from "./commands";
 import { EnvChip } from "./EnvChip";
 import { HealthStatus } from "./Footer";
 import { KillSwitch } from "./KillSwitch";
 import type { Theme } from "./theme";
+import { activeTabForPath, workspaceForPath } from "./workspaces";
 
 interface Props {
   theme: Theme;
@@ -12,11 +14,20 @@ interface Props {
 }
 
 export function TopBar({ theme, toggleTheme }: Props) {
+  const { pathname } = useLocation();
+  const workspace = workspaceForPath(pathname);
+  const tab = activeTabForPath(workspace, pathname);
+  const contextLabel =
+    workspace.tabs.length > 1 && tab.label !== workspace.label
+      ? `${workspace.label} · ${tab.label}`
+      : workspace.label;
+
   return (
     <header className="shell-top">
       <span role="status">
         <EnvChip large />
       </span>
+      <span className="top-workspace-title">{contextLabel}</span>
       <div className="top-spacer" />
       <HealthStatus />
       <Button

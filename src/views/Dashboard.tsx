@@ -1,7 +1,7 @@
 import { Button, HTMLSelect, SegmentedControl } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useMemo } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { api } from "../api/client";
 import {
   useAccountQuery,
@@ -20,6 +20,7 @@ import {
   signedPercentCell,
   toneClass,
 } from "../components/cells";
+import { ActionInbox } from "../components/desk/ActionInbox";
 import type { Mark, Point } from "../components/EquityChart";
 import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
@@ -36,6 +37,7 @@ import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlSt
 import { money, percent, signedMoney, signedPercent, time, tone } from "../format";
 import { page } from "../glossary";
 import { usePref } from "../shell/prefs";
+import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
 import { useStream } from "../stream/store";
@@ -399,9 +401,9 @@ function Rail({
 }
 
 export function Dashboard() {
-  const navigate = useNavigate();
   const dark = useDark();
   const openTicket = useTicket();
+  const openSymbol = useSymbolDrawer();
   const [holdingsView, setHoldingsView] = usePref<"pnl" | "positions">(
     "dashboard-holdings-view",
     "pnl",
@@ -446,11 +448,15 @@ export function Dashboard() {
   return (
     <div className="stack">
       <h1 className="panel-title m-0">
-        <Explained text={page("Dashboard")}>Dashboard</Explained>
+        <Explained text={page("Dashboard")}>Desk</Explained>
       </h1>
       <div className="dashboard">
         <Recovery />
         <div className="stack">
+          <ActionInbox
+            dayPl={displayDayPl ?? null}
+            lastEquity={data?.last_equity ?? displayEquity ?? null}
+          />
           <section className="panel strip" aria-label="Portfolio summary">
             <Figure
               lead
@@ -500,7 +506,7 @@ export function Dashboard() {
                 dark={dark}
                 simulated={pnlStream.simulated}
                 paused={pnlStream.paused}
-                onSelectSymbol={(symbol) => navigate("/positions", { state: { symbol } })}
+                onSelectSymbol={(symbol) => openSymbol(symbol)}
               />
             ) : rows.length === 0 ? (
               <div className="m3-empty-state">
@@ -515,7 +521,7 @@ export function Dashboard() {
                   rows={topRows}
                   columns={POSITION_COLUMNS}
                   rowId={(row) => row.symbol}
-                  onRow={(row) => navigate("/positions", { state: { symbol: row.symbol } })}
+                  onRow={(row) => openSymbol(row.symbol)}
                   empty="No positions"
                   dark={dark}
                 />

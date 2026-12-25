@@ -1,12 +1,16 @@
-import { Drawer, Icon, Menu, MenuItem, Position, Tag } from "@blueprintjs/core";
+import { Icon, Menu, MenuItem, Tag } from "@blueprintjs/core";
 import type { IconName } from "@blueprintjs/icons";
-import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { api } from "../api/client";
-import { useAutomationQuery, useOpenOrdersQuery, useSystemStatusQuery } from "../api/queries";
 import { page } from "../glossary";
-import { allowedOnPhone, usePhone } from "./mobile";
-import { usePref } from "./prefs";
+import { usePhone } from "./mobile";
+import { useRouteBadges } from "./useRouteBadges";
+import {
+  ALL_TAB_ROUTES,
+  activeTabForPath,
+  rollupWorkspaceBadges,
+  WORKSPACES,
+  workspaceForPath,
+} from "./workspaces";
 
 export interface NavItem {
   path: string;
@@ -15,78 +19,23 @@ export interface NavItem {
   group: "Desk" | "Operations" | "Settings";
 }
 
-export const VIEWS: NavItem[] = [
-  { path: "/", label: "Dashboard", icon: "dashboard", group: "Desk" },
-  { path: "/markets", label: "Markets", icon: "timeline-line-chart", group: "Desk" },
-  { path: "/positions", label: "Positions", icon: "th-list", group: "Desk" },
-  { path: "/orders", label: "Orders", icon: "exchange", group: "Desk" },
-  { path: "/strategies", label: "Strategies", icon: "layout-auto", group: "Desk" },
-  { path: "/risk", label: "Risk", icon: "shield", group: "Desk" },
-  { path: "/blotter", label: "Trade blotter", icon: "th-derived", group: "Operations" },
-  { path: "/book", label: "Order book", icon: "layers", group: "Operations" },
-  {
-    path: "/signals",
-    label: "Signals and XAI",
-    icon: "predictive-analysis",
-    group: "Operations",
-  },
-  { path: "/backtesting", label: "Backtesting", icon: "history", group: "Operations" },
-  { path: "/research", label: "Research", icon: "lab-test", group: "Operations" },
-  { path: "/compliance", label: "Compliance", icon: "endorsed", group: "Operations" },
-  { path: "/automation", label: "Automation", icon: "automatic-updates", group: "Operations" },
-  { path: "/reconciliation", label: "Reconciliation", icon: "comparison", group: "Operations" },
-  { path: "/audit", label: "Audit log", icon: "manual", group: "Operations" },
-  { path: "/system", label: "System", icon: "pulse", group: "Operations" },
-  { path: "/settings", label: "Settings", icon: "cog", group: "Settings" },
-];
-
-const MOBILE_PRIMARY = ["/", "/positions", "/markets", "/risk"];
+/**
+ * Flat list of all views preserved for Command Palette search and keyboard shortcuts.
+ */
+export const VIEWS: NavItem[] = ALL_TAB_ROUTES.map((tab) => ({
+  path: tab.path,
+  label: tab.path === "/" ? "Dashboard" : tab.label,
+  icon: tab.icon,
+  group:
+    tab.path === "/settings" ? "Settings" : tab.workspace.id === "desk" ? "Desk" : "Operations",
+}));
 
 export function routeTitle(pathname: string): string {
-  if (pathname === "/" || pathname === "/dashboard") return "Dashboard";
+  if (pathname === "/" || pathname === "/dashboard") return "Desk";
   if (pathname === "/command-center") return "Command center";
-  const matched = VIEWS.find((item) => item.path !== "/" && pathname.startsWith(item.path));
-  return matched?.label ?? "Dashboard";
-}
-
-function isActivePath(itemPath: string, pathname: string): boolean {
-  if (itemPath === "/") return pathname === "/" || pathname === "/dashboard";
-  return pathname.startsWith(itemPath);
-}
-
-function useBadges(): Record<string, { text: string; intent: "warning" | "danger" | "none" }> {
-  const orders = useOpenOrdersQuery();
-  const automation = useAutomationQuery();
-  const drift = api.useQuery("get", "/drift/status", undefined, {
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
-  const holdings = api.useQuery("get", "/compliance/holdings", undefined, {
-    staleTime: 30_000,
-  });
-  const status = useSystemStatusQuery();
-  const open = (orders.data ?? []).filter((order) =>
-    ["new", "accepted", "partially_filled", "held", "pending_new"].includes(order.status),
-  ).length;
-  const state = automation.data?.kill_state ?? "normal";
-  const badges: Record<string, { text: string; intent: "warning" | "danger" | "none" }> = {};
-  if (open) badges["/orders"] = { text: String(open), intent: "none" };
-  if (state !== "normal")
-    badges["/risk"] = { text: state, intent: state === "watch" ? "warning" : "danger" };
-  const failing = (holdings.data ?? []).filter((item) => !item.screening.allowed).length;
-  if (failing) badges["/compliance"] = { text: String(failing), intent: "danger" };
-  const cut = (drift.data?.streams ?? []).filter((stream) => stream.until).length;
-  if (cut) badges["/signals"] = { text: `${cut} cut`, intent: "warning" };
-  const errors = (status.data?.checks ?? []).filter((check) => check.level === "error").length;
-  if (errors) badges["/system"] = { text: String(errors), intent: "danger" };
-  const ledger = api.useQuery("get", "/ledger/reconciliation", undefined, {
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
-  const differing = (ledger.data?.differences ?? []).filter((item) => item.kind === "quantity");
-  if (differing.length)
-    badges["/reconciliation"] = { text: String(differing.length), intent: "danger" };
-  return badges;
+  const workspace = workspaceForPath(pathname);
+  const tab = activeTabForPath(workspace, pathname);
+  return tab.label || workspace.label;
 }
 
 export function Sidebar({
@@ -98,35 +47,59 @@ export function Sidebar({
 }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const badges = useBadges();
+  const routeBadges = useRouteBadges();
+  const workspaceBadges = rollupWorkspaceBadges(routeBadges);
+  const activeWorkspace = workspaceForPath(pathname);
   const phone = usePhone();
-  const [moreOpen, setMoreOpen] = usePref("nav-more-open", false);
-  const [sheetOpen, setSheetOpen] = useState(false);
 
-  const primary = VIEWS.filter((item) => item.group === "Desk");
-  const secondary = VIEWS.filter((item) => item.group === "Operations");
-  const settings = VIEWS.find((item) => item.group === "Settings");
+  if (phone) {
+    return (
+      <nav className="m3-bottom-nav" aria-label="Primary navigation">
+        {WORKSPACES.map((workspace) => {
+          const active = activeWorkspace.id === workspace.id;
+          const badge = workspaceBadges[workspace.id];
+          const target = workspace.phoneDefaultPath ?? workspace.defaultPath;
+          return (
+            <button
+              key={workspace.id}
+              type="button"
+              className={`m3-bottom-nav-item${active ? " is-active" : ""}`}
+              aria-current={active ? "page" : undefined}
+              onClick={() => navigate(target)}
+            >
+              <span className="m3-bottom-nav-pill">
+                <Icon icon={workspace.icon} size={18} />
+                {badge && badge.intent !== "none" ? (
+                  <span
+                    className={`m3-nav-dot${badge.intent === "danger" ? " is-danger" : " is-warn"}`}
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </span>
+              <span>{workspace.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    );
+  }
 
-  const activeInSecondary = secondary.some((item) => isActivePath(item.path, pathname));
-  const secondaryBadges = secondary.filter((item) => Boolean(badges[item.path])).length;
-  const showSecondary = moreOpen || activeInSecondary;
+  const primaryWorkspaces = WORKSPACES.filter((w) => w.id !== "system");
+  const systemWorkspace = WORKSPACES.find((w) => w.id === "system");
 
-  const renderItem = (item: NavItem) => {
-    const badge = badges[item.path];
-    const active = isActivePath(item.path, pathname);
+  const renderWorkspace = (workspace: (typeof WORKSPACES)[number]) => {
+    const active = activeWorkspace.id === workspace.id;
+    const badge = workspaceBadges[workspace.id];
     return (
       <MenuItem
-        key={item.path}
-        icon={item.icon}
-        text={item.label}
-        aria-label={item.label}
+        key={workspace.id}
+        icon={workspace.icon}
+        text={workspace.label}
+        aria-label={workspace.label}
         aria-current={active ? "page" : undefined}
-        htmlTitle={page(item.label) ?? item.label}
+        htmlTitle={page(workspace.label) ?? workspace.label}
         active={active}
-        onClick={() => {
-          navigate(item.path);
-          setSheetOpen(false);
-        }}
+        onClick={() => navigate(workspace.defaultPath)}
         labelElement={
           badge ? (
             <Tag minimal round intent={badge.intent === "none" ? undefined : badge.intent}>
@@ -138,61 +111,8 @@ export function Sidebar({
     );
   };
 
-  if (phone) {
-    const phoneTabs = VIEWS.filter((item) => MOBILE_PRIMARY.includes(item.path));
-    const phoneMore = VIEWS.filter(
-      (item) => allowedOnPhone(item.path) && !MOBILE_PRIMARY.includes(item.path),
-    );
-    const inMore = phoneMore.some((item) => isActivePath(item.path, pathname));
-    return (
-      <>
-        <nav className="m3-bottom-nav" aria-label="Primary navigation">
-          {phoneTabs.map((item) => {
-            const active = isActivePath(item.path, pathname);
-            return (
-              <button
-                key={item.path}
-                type="button"
-                className={`m3-bottom-nav-item${active ? " is-active" : ""}`}
-                aria-current={active ? "page" : undefined}
-                onClick={() => navigate(item.path)}
-              >
-                <span className="m3-bottom-nav-pill">
-                  <Icon icon={item.icon} size={18} />
-                </span>
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className={`m3-bottom-nav-item${inMore || sheetOpen ? " is-active" : ""}`}
-            aria-expanded={sheetOpen}
-            onClick={() => setSheetOpen(true)}
-          >
-            <span className="m3-bottom-nav-pill">
-              <Icon icon="more" size={18} />
-            </span>
-            <span>More</span>
-          </button>
-        </nav>
-        <Drawer
-          isOpen={sheetOpen}
-          onClose={() => setSheetOpen(false)}
-          position={Position.BOTTOM}
-          size="65%"
-          title="More views"
-        >
-          <div className="drawer-pad">
-            <Menu>{phoneMore.map(renderItem)}</Menu>
-          </div>
-        </Drawer>
-      </>
-    );
-  }
-
   return (
-    <nav className="shell-side" aria-label="Views">
+    <nav className="shell-side" aria-label="Workspaces">
       <div className="drawer-brand">
         <div className="drawer-identity">
           <span className="drawer-mark" aria-hidden="true">
@@ -225,23 +145,10 @@ export function Sidebar({
           <Icon icon={collapsed ? "menu-open" : "menu-closed"} size={16} />
         </button>
       </div>
-      <Menu>{primary.map(renderItem)}</Menu>
-      <button
-        type="button"
-        className="m3-nav-disclosure"
-        aria-expanded={showSecondary}
-        aria-label="Operations and controls"
-        onClick={() => setMoreOpen((open) => !open)}
-      >
-        <span className="m3-nav-disclosure-label">
-          Operations{secondaryBadges > 0 ? ` (${secondaryBadges})` : ""}
-        </span>
-        <Icon icon={showSecondary ? "chevron-up" : "chevron-down"} size={14} />
-      </button>
-      {showSecondary ? <Menu>{secondary.map(renderItem)}</Menu> : null}
-      {settings ? (
+      <Menu>{primaryWorkspaces.map(renderWorkspace)}</Menu>
+      {systemWorkspace ? (
         <div className="m3-nav-footer">
-          <Menu>{renderItem(settings)}</Menu>
+          <Menu>{renderWorkspace(systemWorkspace)}</Menu>
         </div>
       ) : null}
     </nav>

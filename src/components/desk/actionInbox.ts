@@ -1,0 +1,150 @@
+export type ActionSeverity = "critical" | "warning" | "info";
+
+export interface DeskActionItem {
+  id: string;
+  severity: ActionSeverity;
+  title: string;
+  detail: string;
+  actionLabel: string;
+  route?: string;
+  symbol?: string;
+}
+
+export interface ActionInboxInput {
+  killState?: string;
+  haltedReason?: string | null;
+  dayPl?: number | null;
+  lastEquity?: number | null;
+  dailyLossLimit?: number | null;
+  failingHoldings?: { symbol: string; reason: string }[];
+  driftCutStreams?: { name: string; until?: string | null }[];
+  reconciliationDiffs?: { symbol?: string; kind?: string }[];
+  systemErrors?: { name: string; detail?: string }[];
+}
+
+const SEVERITY_RANK: Record<ActionSeverity, number> = {
+  critical: 0,
+  warning: 1,
+  info: 2,
+};
+
+/**
+ * Aggregates live account, compliance, drift, reconciliation, and system state
+ * into a concise, prioritized decision queue for the Desk workspace.
+ */
+export function buildActionItems(input: ActionInboxInput): DeskActionItem[] {
+  const items: DeskActionItem[] = [];
+
+  if (input.haltedReason) {
+    items.push({
+      id: "kill-switch-halted",
+      severity: "critical",
+      title: "Trading halted by kill switch",
+      detail: input.haltedReason,
+      actionLabel: "Open Safety",
+      route: "/risk",
+    });
+  } else if (input.killState && input.killState !== "normal") {
+    const elevatedCritical = input.killState === "defensive" || input.killState === "flatten";
+    items.push({
+      id: `kill-state-${input.killState}`,
+      severity: elevatedCritical ? "critical" : "warning",
+      title: `Kill switch in ${input.killState} mode`,
+      detail: elevatedCritical
+        ? "New buys are blocked until drawdown recovers or you intervene."
+        : "Position sizing is tightened as drawdown increases.",
+      actionLabel: "Review Risk",
+      route: "/risk",
+    });
+  }
+
+  for (const holding of input.failingHoldings ?? []) {
+    items.push({
+      id: `compliance-${holding.symbol}`,
+      severity: "critical",
+      title: `${holding.symbol} failed Shariah screening`,
+      detail: holding.reason || "Review holding and plan a compliant exit.",
+      actionLabel: `Inspect ${holding.symbol}`,
+      symbol: holding.symbol,
+    });
+  }
+
+  const qtyDiffs = (input.reconciliationDiffs ?? []).filter(
+    (diff) => !diff.kind || diff.kind === "quantity",
+  );
+  if (qtyDiffs.length > 0) {
+    const symbols = qtyDiffs
+      .map((d) => d.symbol)
+      .filter((s): s is string => Boolean(s))
+      .slice(0, 3)
+      .join(", ");
+    items.push({
+      id: "reconciliation-diff",
+      severity: "critical",
+      title: `${qtyDiffs.length} position quantity mismatch${qtyDiffs.length === 1 ? "" : "es"}`,
+      detail: symbols
+        ? `Ledger differs from broker on ${symbols}.`
+        : "Ledger quantities differ from broker records.",
+      actionLabel: "Reconcile",
+      route: "/reconciliation",
+    });
+  }
+
+  if (
+    input.dayPl != null &&
+    input.lastEquity != null &&
+    input.lastEquity > 0 &&
+    input.dailyLossLimit != null &&
+    input.dailyLossLimit > 0
+  ) {
+    const lossShare = Math.max(0, -input.dayPl / input.lastEquity);
+    const utilization = lossShare / input.dailyLossLimit;
+    if (utilization >= 0.75) {
+      const breached = utilization >= 1;
+      items.push({
+        id: "daily-loss-threshold",
+        severity: breached ? "critical" : "warning",
+        title: breached ? "Daily loss limit reached" : "Approaching daily loss limit",
+        detail: `Down ${(lossShare * 100).toFixed(2)}% today against ${(input.dailyLossLimit * 100).toFixed(1)}% cap.`,
+        actionLabel: "View Risk",
+        route: "/risk",
+      });
+    }
+  }
+
+  const cutCount = (input.driftCutStreams ?? []).length;
+  if (cutCount > 0) {
+    const names = (input.driftCutStreams ?? [])
+      .map((s) => s.name)
+      .slice(0, 2)
+      .join(", ");
+    items.push({
+      id: "drift-cut",
+      severity: "warning",
+      title: `${cutCount} strategy stream${cutCount === 1 ? "" : "s"} scaled down for drift`,
+      detail: names
+        ? `Sizing reduced on ${names} until distribution stabilizes.`
+        : "Sizing automatically reduced pending retrain or recovery.",
+      actionLabel: "Inspect Signals",
+      route: "/signals",
+    });
+  }
+
+  const sysErrors = input.systemErrors ?? [];
+  const firstError = sysErrors[0];
+  if (firstError) {
+    items.push({
+      id: "system-errors",
+      severity: "warning",
+      title:
+        sysErrors.length === 1
+          ? `System check error: ${firstError.name}`
+          : `${sysErrors.length} system health errors`,
+      detail: firstError.detail || "Check trading node and market data feed status.",
+      actionLabel: "Check System",
+      route: "/system",
+    });
+  }
+
+  return items.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+}
