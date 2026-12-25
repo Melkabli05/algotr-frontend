@@ -32,6 +32,7 @@ import { focusSymbol, useCommand } from "../shell/commands";
 import { ENV_COLUMN } from "../shell/EnvChip";
 import { useEnv } from "../shell/env";
 import { HotkeyTip } from "../shell/HotkeyTip";
+import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
 import { notifyInfo, notifySuccess, scheduleUndoable } from "../toaster";
@@ -274,6 +275,8 @@ function OrderDrawer({
   parent: Algo | undefined;
   onClose: () => void;
 }) {
+  const openSymbol = useSymbolDrawer();
+  const openTicket = useTicket();
   return (
     <Drawer
       isOpen={Boolean(order)}
@@ -284,6 +287,33 @@ function OrderDrawer({
     >
       {order ? (
         <div className="drawer-pad stack">
+          <div className="inline-actions">
+            <Button
+              small
+              outlined
+              icon="timeline-line-chart"
+              onClick={() => {
+                onClose();
+                openSymbol(order.symbol);
+              }}
+            >
+              Inspect {order.symbol}
+            </Button>
+            <Button
+              small
+              outlined
+              icon="exchange"
+              onClick={() => {
+                onClose();
+                openTicket({
+                  symbol: order.symbol,
+                  side: order.side === "sell" ? "sell" : "buy",
+                });
+              }}
+            >
+              Trade {order.symbol}
+            </Button>
+          </div>
           <section>
             <h3 className="panel-title">Lifecycle</h3>
             <HTMLTable compact className="table-full">

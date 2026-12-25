@@ -37,9 +37,9 @@ export function limitThreshold(limit: Limit): string {
 
 function KillPanel() {
   const automation = api.useQuery("get", "/systematic/automation");
-  const state = automation.data?.kill_state ?? "normal";
+  const state = automation.data?.kill_state;
   const config = automation.data?.config;
-  const at = STEPS.findIndex((step) => step.state === state);
+  const at = state ? STEPS.findIndex((step) => step.state === state) : -1;
   const severe = Boolean(automation.data?.halted) || state === "defensive" || state === "flatten";
   const elevated = state === "watch" || state === "reduce";
   const panelTone = severe ? " panel-bad" : elevated ? " panel-warn" : "";
@@ -69,6 +69,8 @@ function KillPanel() {
           {percent(config.max_drawdown * 0.75)}, flatten at {percent(config.max_drawdown, 0)}.{" "}
           {automation.data?.halted ? `Halted: ${automation.data.halted}` : ""}
         </p>
+      ) : automation.isError ? (
+        <p className="muted mb-0">Kill switch status unavailable while backend is offline.</p>
       ) : null}
     </section>
   );

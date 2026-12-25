@@ -33,7 +33,9 @@ import { page } from "../glossary";
 import { focusSymbol, useCommand } from "../shell/commands";
 import { EnvChip } from "../shell/EnvChip";
 import { HotkeyTip } from "../shell/HotkeyTip";
+import { useJournalStore } from "../shell/journal";
 import { usePref } from "../shell/prefs";
+import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { quoteStale } from "../stream/fresh";
 import { useStream } from "../stream/store";
@@ -174,6 +176,8 @@ function BulkClose({ symbols, onDone }: { symbols: string[]; onDone: () => void 
 
 function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () => void }) {
   const [method, setMethod] = usePref<Method>("cost-basis-method", "fifo");
+  const openSymbol = useSymbolDrawer();
+  const { theses } = useJournalStore();
   const symbol = row?.symbol ?? "";
   const enabled = { enabled: Boolean(row) };
   const fills = api.useQuery(
@@ -227,6 +231,35 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
     >
       {row ? (
         <div className="drawer-pad stack">
+          {(() => {
+            const saved = theses[pair] ?? theses[symbol];
+            return (
+              <div className="ticket-thesis-hint">
+                <div className="row">
+                  <strong className="ticket-thesis-title">
+                    {saved ? "Saved thesis" : "Symbol notes"}
+                  </strong>
+                  <Button
+                    small
+                    minimal
+                    icon="timeline-line-chart"
+                    onClick={() => {
+                      onClose();
+                      openSymbol(row.symbol);
+                    }}
+                  >
+                    Inspect {row.symbol}
+                  </Button>
+                </div>
+                {saved?.thesis ? (
+                  <p className="m-0">{saved.thesis}</p>
+                ) : (
+                  <p className="muted m-0">No thesis saved yet for {row.symbol}.</p>
+                )}
+                {saved?.plan ? <p className="muted m-0">Plan: {saved.plan}</p> : null}
+              </div>
+            );
+          })()}
           <Sizing
             symbol={row.symbol}
             value={row.value}

@@ -26,6 +26,7 @@ import { useDebounced } from "../debounce";
 import { money, percent, quantity, time } from "../format";
 import {
   computeMaxBuySize,
+  estimateOrderImpact,
   type SizeMode,
   sharesFromDollars,
   sharesFromEquityPct,
@@ -38,8 +39,10 @@ import {
   validateOrderFields,
 } from "../forms/validation";
 import { useEnv } from "../shell/env";
+import { useJournalStore } from "../shell/journal";
 import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
+import { useSymbolDrawer } from "../shell/symbolDrawer";
 import type { TicketStart } from "../shell/ticket";
 import { useStream } from "../stream/store";
 import { notifySuccess } from "../toaster";
@@ -371,10 +374,13 @@ export function OrderTicket({
   const [slices, setSlices] = useState(6);
   const [aversion, setAversion] = useState(1);
   const [typed, setTyped] = useState("");
+  const [tradeNote, setTradeNote] = useState("");
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const keyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const env = useEnv();
   const live = env !== "paper";
+  const openSymbol = useSymbolDrawer();
+  const { theses, addEntry } = useJournalStore();
 
   const markTouched = (field: string) =>
     setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
@@ -543,11 +549,18 @@ export function OrderTicket({
     onSuccess: () => {
       keyRef.current = null;
       if (request.symbol) setSavedSymbol(request.symbol);
+      if (tradeNote.trim()) {
+        addEntry(
+          `${side === "buy" ? "Buy" : "Sell"} ${quantity(qty)}: ${tradeNote.trim()}`,
+          request.symbol || undefined,
+        );
+      }
       void invalidateTrading(client);
       void notifySuccess(
         `${side === "buy" ? "Buy" : "Sell"} ${quantity(qty)} ${request.symbol} submitted`,
       );
       setTyped("");
+      setTradeNote("");
       onClose();
     },
   };
@@ -619,6 +632,20 @@ export function OrderTicket({
       isCrypto,
     ],
   );
+  const localImpact = useMemo(
+    () =>
+      estimateOrderImpact({
+        side,
+        qty,
+        price: sizingPrice,
+        heldValue,
+        equity: accountEquity,
+      }),
+    [side, qty, sizingPrice, heldValue, accountEquity],
+  );
+  const savedThesis = normalizedSymbol
+    ? (theses[normalizedSymbol] ?? theses[normalizedSymbol.replace("/", "")])
+    : undefined;
 
   useEffect(() => {
     if (sizeMode === "dollars" && sizingPrice && sizingPrice > 0) {
@@ -765,6 +792,23 @@ export function OrderTicket({
             ))}
           </datalist>
         </FormGroup>
+
+        {savedThesis ? (
+          <div
+            className="ticket-thesis-hint"
+            role="note"
+            aria-label={`Saved thesis for ${normalizedSymbol}`}
+          >
+            <div className="row">
+              <strong className="ticket-thesis-title">Saved thesis</strong>
+              <Button small minimal icon="edit" onClick={() => openSymbol(normalizedSymbol)}>
+                Edit
+              </Button>
+            </div>
+            {savedThesis.thesis ? <p className="m-0">{savedThesis.thesis}</p> : null}
+            {savedThesis.plan ? <p className="muted m-0">Plan: {savedThesis.plan}</p> : null}
+          </div>
+        ) : null}
 
         <ControlGroup fill>
           <SegmentedControl
@@ -1143,9 +1187,18 @@ export function OrderTicket({
         ) : null}
 
         <div className="strip">
-          <Figure label="Estimated cost" value={money(verdict?.cost)} />
-          <Figure label="Position after" value={money(verdict?.position_value)} />
-          <Figure label="Share of account" value={percent(verdict?.position_share)} />
+          <Figure
+            label="Estimated cost"
+            value={money(verdict?.cost ?? localImpact.estimatedCost)}
+          />
+          <Figure
+            label="Position after"
+            value={money(verdict?.position_value ?? localImpact.positionAfter)}
+          />
+          <Figure
+            label="Share of account"
+            value={percent(verdict?.position_share ?? localImpact.shareAfter)}
+          />
         </div>
 
         <CostPanel
@@ -1230,6 +1283,16 @@ export function OrderTicket({
             />
           </FormGroup>
         ) : null}
+
+        <FormGroup label="Trade note" labelFor="ticket-note" labelInfo="(optional)" className="m-0">
+          <InputGroup
+            id="ticket-note"
+            leftIcon="annotation"
+            value={tradeNote}
+            onValueChange={setTradeNote}
+            placeholder="Why this trade? Logged to journal on submit"
+          />
+        </FormGroup>
 
         <div className="m3-order-summary" aria-live="polite">
           <span className="m3-order-summary-label">Order preview</span>

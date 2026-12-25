@@ -82,3 +82,36 @@ export function computeMaxBuySize(input: MaxBuyInput): MaxBuyResult {
     limitingFactor,
   };
 }
+
+export interface OrderImpactInput {
+  side: "buy" | "sell";
+  qty: number;
+  price: number | null | undefined;
+  heldValue: number;
+  equity: number | null | undefined;
+}
+
+export interface OrderImpactResult {
+  estimatedCost: number | null;
+  positionAfter: number | null;
+  shareAfter: number | null;
+}
+
+/**
+ * Computes immediate local estimates of order notional, resulting position value,
+ * and post-trade portfolio weight before the server pre-trade check returns.
+ */
+export function estimateOrderImpact(input: OrderImpactInput): OrderImpactResult {
+  const { side, qty, price, heldValue, equity } = input;
+  if (!Number.isFinite(qty) || qty <= 0 || !price || !Number.isFinite(price) || price <= 0) {
+    return { estimatedCost: null, positionAfter: null, shareAfter: null };
+  }
+  const estimatedCost = qty * price;
+  const safeHeld = Number.isFinite(heldValue) ? Math.max(0, heldValue) : 0;
+  const positionAfter =
+    side === "buy" ? safeHeld + estimatedCost : Math.max(0, safeHeld - estimatedCost);
+  const shareAfter =
+    equity != null && Number.isFinite(equity) && equity > 0 ? positionAfter / equity : null;
+
+  return { estimatedCost, positionAfter, shareAfter };
+}

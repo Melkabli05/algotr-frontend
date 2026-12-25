@@ -17,7 +17,7 @@ import {
   Tag,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateSettings } from "../api/invalidation";
@@ -27,6 +27,12 @@ import { Loadable } from "../components/Loadable";
 import { money, saveZone, time, ZONES, type Zone } from "../format";
 import { normalizeSymbol, validateRangeNumber, validateWebhookUrl } from "../forms/validation";
 import { page } from "../glossary";
+import {
+  exportJournalMarkdown,
+  importJournalBackup,
+  serializeJournalBackup,
+  useJournalStore,
+} from "../shell/journal";
 import { usePref, useTimezone } from "../shell/prefs";
 import { type Theme, useThemeControl } from "../shell/theme";
 import { useStream } from "../stream/store";
@@ -927,6 +933,132 @@ function Display() {
   );
 }
 
+function DeskPlaybook() {
+  const [concentrationPct, setConcentrationPct] = usePref<number>(
+    "desk-concentration-threshold",
+    15,
+  );
+  const { theses, entries } = useJournalStore();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const thesisCount = Object.keys(theses).length;
+  const entryCount = entries.length;
+  const thresholdError = validateRangeNumber(concentrationPct, 5, 50, "%");
+
+  const downloadFile = (content: string, filename: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (file: File) => {
+    setImportError(null);
+    const text = await file.text();
+    const result = importJournalBackup(text);
+    if (!result.ok) {
+      setImportError(result.error ?? "Backup could not be imported.");
+      return;
+    }
+    void notifySuccess(
+      `Imported ${result.thesesImported} thesis${result.thesesImported === 1 ? "" : "es"} and ${result.entriesImported} note${result.entriesImported === 1 ? "" : "s"}`,
+    );
+  };
+
+  return (
+    <section className="panel stack">
+      <PanelTitle>Personal desk & journal</PanelTitle>
+      <FormGroup
+        label="Concentration alert threshold"
+        labelFor="desk-concentration-threshold"
+        labelInfo="% of portfolio"
+        intent={thresholdError ? "danger" : "none"}
+        helperText={
+          thresholdError ?? "Desk Session Brief highlights any holding above this weight (5–50%)."
+        }
+      >
+        <NumericInput
+          id="desk-concentration-threshold"
+          small
+          min={5}
+          max={50}
+          stepSize={1}
+          value={concentrationPct}
+          onValueChange={(value) => {
+            if (Number.isFinite(value) && value >= 5 && value <= 50) {
+              setConcentrationPct(Math.round(value));
+            }
+          }}
+        />
+      </FormGroup>
+      <div className="stack-xs">
+        <p className="muted m-0 num">
+          Local journal: {thesisCount} saved symbol thesis{thesisCount === 1 ? "" : "es"} ·{" "}
+          {entryCount} session note{entryCount === 1 ? "" : "s"}.
+        </p>
+        <div className="inline-actions">
+          <Button
+            small
+            outlined
+            icon="download"
+            disabled={thesisCount === 0 && entryCount === 0}
+            onClick={() =>
+              downloadFile(
+                serializeJournalBackup({ theses, entries }),
+                `algotr-desk-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                "application/json;charset=utf-8",
+              )
+            }
+          >
+            Export JSON backup
+          </Button>
+          <Button
+            small
+            outlined
+            icon="document"
+            disabled={thesisCount === 0 && entryCount === 0}
+            onClick={() =>
+              downloadFile(
+                exportJournalMarkdown({ theses, entries }),
+                `algotr-journal-${new Date().toISOString().slice(0, 10)}.md`,
+                "text/markdown;charset=utf-8",
+              )
+            }
+          >
+            Export Markdown
+          </Button>
+          <Button small outlined icon="upload" onClick={() => fileInputRef.current?.click()}>
+            Import backup
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            aria-label="Import journal backup JSON"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              if (file) {
+                void handleImportFile(file);
+                event.currentTarget.value = "";
+              }
+            }}
+          />
+        </div>
+        {importError ? (
+          <Callout intent="danger" compact>
+            {importError}
+          </Callout>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 const SETTINGS_TABS = new Set<SettingsTab>(["trading", "alerts", "general"]);
 
 export function Settings() {
@@ -978,10 +1110,11 @@ export function Settings() {
         />
         <Tab
           id="general"
-          title="Display & Universes"
+          title="Display & Desk"
           panel={
             <div className="settings-grid">
               <Display />
+              <DeskPlaybook />
               <Universes />
             </div>
           }

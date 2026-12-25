@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useMarketClockQuery } from "../../api/queries";
 import { percent, signedMoney, time } from "../../format";
 import { exportJournalMarkdown, useJournalStore } from "../../shell/journal";
+import { usePref } from "../../shell/prefs";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
 import { notifySuccess } from "../../toaster";
 import { type BriefPositionInput, computeDeskBrief } from "./deskBrief";
@@ -24,6 +25,7 @@ export function DeskBrief({ positions, equity, cash, openOrdersCount }: DeskBrie
   const clock = useMarketClockQuery();
   const openSymbol = useSymbolDrawer();
   const { theses, entries, addEntry, removeEntry } = useJournalStore();
+  const [concentrationPct] = usePref<number>("desk-concentration-threshold", 15);
   const [draft, setDraft] = useState("");
 
   const brief = useMemo(
@@ -34,8 +36,9 @@ export function DeskBrief({ positions, equity, cash, openOrdersCount }: DeskBrie
         cash,
         openOrdersCount,
         marketOpen: clock.data?.is_open ?? null,
+        concentrationThreshold: Math.max(0.05, Math.min(0.5, concentrationPct / 100)),
       }),
-    [positions, equity, cash, openOrdersCount, clock.data?.is_open],
+    [positions, equity, cash, openOrdersCount, clock.data?.is_open, concentrationPct],
   );
 
   const hasSavedNotes = entries.length > 0 || Object.keys(theses).length > 0;

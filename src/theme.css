@@ -4823,6 +4823,25 @@ body.env-live-page {
   outline-offset: 2px;
 }
 
+.ticket-thesis-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-high);
+  border: 1px solid var(--rule);
+  font-size: var(--md-sys-typescale-body-medium-size);
+}
+
+.ticket-thesis-title {
+  font-size: var(--md-sys-typescale-label-medium-size);
+  color: var(--md-sys-color-on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex: 1 1 auto;
+}
+
 @media (max-width: 599px) {
   .top-workspace-title {
     display: none;
