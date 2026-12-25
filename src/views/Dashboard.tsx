@@ -28,6 +28,7 @@ import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
 import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
+import { PortfolioPnlHeatmap } from "../components/portfolio/PortfolioPnlHeatmap";
 import {
   computeLiveEquityFromStream,
   type Period,
@@ -535,6 +536,15 @@ export function Dashboard() {
               </>
             )}
           </section>
+          <PortfolioPnlHeatmap
+            items={pnlStream.items}
+            summary={pnlStream.summary}
+            dark={dark}
+            simulated={pnlStream.simulated}
+            paused={pnlStream.paused}
+            onTogglePause={pnlStream.togglePause}
+            onSelectSymbol={(symbol) => openSymbol(symbol)}
+          />
           <DeskBrief
             positions={rows}
             equity={displayEquity}
