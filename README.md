@@ -18,8 +18,8 @@ Open `http://localhost:5173/ui/`; the development server also redirects `/` and
 `/ui` to this address while preserving query parameters.
 
 D3 is prebundled at development startup for the lazy-loaded Risk knowledge graph.
-If a page module fails to load after a dependency update, use **Reload view** to
-fetch the current modules; ordinary rendering errors still support **Try again**.
+Vite integration tests use a temporary project and a separate dependency cache,
+so running tests cannot replace the development server's optimized modules.
 
 ## Workspaces (5 workspaces, 17 routes)
 

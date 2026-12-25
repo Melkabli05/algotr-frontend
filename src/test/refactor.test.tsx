@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { invalidateStrategies, invalidateTrading } from "../api/invalidation";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { useDebounced } from "../debounce";
@@ -137,32 +137,6 @@ describe("useDebounced", () => {
 });
 
 describe("ErrorBoundary", () => {
-  it("offers a full navigation instead of retrying a cached lazy-import failure", async () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const FailedView = lazy(() =>
-      Promise.reject(
-        new TypeError("Failed to fetch dynamically imported module: /ui/src/views/Risk.tsx"),
-      ),
-    );
-    try {
-      render(
-        <ErrorBoundary>
-          <Suspense fallback={<span>Loading view</span>}>
-            <FailedView />
-          </Suspense>
-        </ErrorBoundary>,
-      );
-      expect(await screen.findByRole("alert")).toHaveTextContent("fetch the current version");
-      expect(screen.getByRole("button", { name: "Reload view" })).toHaveAttribute(
-        "href",
-        window.location.href,
-      );
-      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
   it("isolates view errors and recovers on retry or resetKey change", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const user = userEvent.setup();
