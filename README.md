@@ -14,6 +14,9 @@ pnpm check    # Biome lint/format, TypeScript typecheck, and Vitest suite
 pnpm build    # production build into dist/
 ```
 
+Open `http://localhost:5173/ui/`; the development server also redirects `/` and
+`/ui` to this address while preserving query parameters.
+
 ## Workspaces (5 workspaces, 17 routes)
 
 | Workspace | Routes | Purpose |

@@ -58,18 +58,29 @@ export function Alerts() {
     const newest = Math.max(0, ...found.data.map((alert) => new Date(alert.time).getTime()));
     const after = toasted.current;
     toasted.current = newest;
-    if (after === undefined) return;
-    const fresh = found.data.filter(
-      (alert) => new Date(alert.time).getTime() > after && !STREAMED.has(alert.kind),
-    );
-    if (!fresh.length) return;
-    toaster().then((shown) => {
+    const fresh =
+      after === undefined
+        ? []
+        : found.data.filter(
+            (alert) =>
+              new Date(alert.time).getTime() > after &&
+              !STREAMED.has(alert.kind) &&
+              !alert.cleared &&
+              !alert.acknowledged,
+          );
+    const resolved = found.data.filter((alert) => alert.cleared || alert.acknowledged);
+    if (!fresh.length && !resolved.length) return;
+    void toaster().then((shown) => {
+      for (const alert of resolved) shown.dismiss(`alert:${alert.id}`);
       for (const alert of fresh)
-        shown.show({
-          message: `${alert.title}${alert.detail ? `: ${alert.detail}` : ""}`,
-          intent: INTENTS[alert.severity ?? "warning"],
-          timeout: alert.tier === "P0" ? 0 : 8000,
-        });
+        shown.show(
+          {
+            message: `${alert.title}${alert.detail ? `: ${alert.detail}` : ""}`,
+            intent: INTENTS[alert.severity ?? "warning"],
+            timeout: alert.tier === "P0" ? 0 : 8000,
+          },
+          `alert:${alert.id}`,
+        );
     });
   }, [found.data]);
   const unread = alerts.filter((alert) => new Date(alert.time).getTime() > seen).length;
@@ -125,9 +136,9 @@ export function Alerts() {
               <MenuItem
                 key={`${alert.id}-${alert.time}-${alert.kind}`}
                 icon={ICONS[severity]}
-                intent={INTENTS[severity]}
+                intent={alert.cleared ? "none" : INTENTS[severity]}
                 text={alert.detail ? `${alert.title}: ${alert.detail}` : alert.title}
-                label={`${alert.tier ? `${alert.tier} · ` : ""}${SEVERITY_LABEL[severity]} · ${time(alert.time)}`}
+                label={`${alert.cleared ? "Cleared · " : ""}${alert.tier ? `${alert.tier} · ` : ""}${SEVERITY_LABEL[severity]} · ${time(alert.time)}`}
                 title={Object.entries(alert.channels ?? {})
                   .map(([channel, outcome]) => `${channel} ${outcome}`)
                   .join(", ")}

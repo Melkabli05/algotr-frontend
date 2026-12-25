@@ -15,7 +15,6 @@ import {
   useSystematicAgentsQuery,
   useSystematicOverviewQuery,
   useSystemConnectionQuery,
-  useSystemStatusQuery,
 } from "../api/queries";
 import type { components } from "../api/schema";
 import { numClass } from "../components/cells";
@@ -24,6 +23,7 @@ import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
 import { Grid } from "../components/Grid";
 import { EvaluateDecisionDialog } from "../components/intelligence/DecisionDetail";
 import { Loadable } from "../components/Loadable";
+import { useNodeHeartbeat } from "../components/NodeHeartbeat";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
 import { StatusBadge } from "../components/StatusBadge";
@@ -86,8 +86,8 @@ function SystemOverviewStrip() {
   const automation = useAutomationQuery();
   const freshness = useFreshnessQuery();
   const cc = useCommandCenterQuery("SPUS", 10);
-  const status = useSystemStatusQuery();
   const connection = useSystemConnectionQuery();
+  const node = useNodeHeartbeat();
   const breakers = useBreakersQuery(50);
   const impact = useComplianceImpactQuery("AAOIFI_21");
   const holdings = useComplianceHoldingsQuery();
@@ -106,10 +106,6 @@ function SystemOverviewStrip() {
   }, null);
 
   const regime = cc.data?.regime;
-
-  const sysChecks = status.data?.checks ?? [];
-  const sysErrors = sysChecks.filter((c) => c.level === "error").length;
-  const sysWarnings = sysChecks.filter((c) => c.level === "warn").length;
 
   const brokerConnectedFlags = Object.values(connection.data?.connected ?? {});
   const allBrokerStreamsUp = brokerConnectedFlags.length > 0 && brokerConnectedFlags.every(Boolean);
@@ -212,21 +208,11 @@ function SystemOverviewStrip() {
         <div className="m3-sub-card stack-xs">
           <div className="panel-head">
             <span className="figure-label">Trading-node health</span>
-            <StatusBadge
-              kind="connectivity"
-              value="unavailable"
-              label="Heartbeat unavailable"
-              compact
-            />
+            <StatusBadge kind="connectivity" value={node.value} label={node.label} compact />
           </div>
-          <strong className="num">
-            {status.data
-              ? `${sysChecks.length - sysErrors - sysWarnings}/${sysChecks.length} checks OK`
-              : "System offline"}
-          </strong>
+          <strong className="num">{node.label}</strong>
           <span className="muted caption">
-            Node heartbeat endpoint unavailable via REST — verify in{" "}
-            <Link to="/system">System Health</Link>.
+            {node.detail} · <Link to="/system">System Health</Link>
           </span>
         </div>
 
@@ -629,6 +615,7 @@ function Signals() {
 
 function Connection() {
   const connection = useSystemConnectionQuery();
+  const node = useNodeHeartbeat();
   const stream = useStream();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -686,10 +673,8 @@ function Connection() {
             <td>Trading-node heartbeat</td>
             <td>
               <div className="m3-badge-row">
-                <StatusBadge kind="connectivity" value="unavailable" compact />
-                <span className="muted caption">
-                  Node heartbeat endpoint unavailable via REST — verify in System Health
-                </span>
+                <StatusBadge kind="connectivity" value={node.value} label={node.label} compact />
+                <span className="muted caption">{node.detail}</span>
               </div>
             </td>
           </tr>

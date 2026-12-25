@@ -3017,6 +3017,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/node": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Node
+         * @description Report the trading node's last heartbeat and state.
+         */
+        get: operations["read_node_system_node_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/health": {
         parameters: {
             query?: never;
@@ -7112,6 +7132,24 @@ export interface components {
              *     }
              */
             sentiment: components["schemas"]["SentimentStatus"];
+        };
+        /**
+         * NodeHealth
+         * @description Whether the trading node is running, from its last heartbeat and its own state.
+         */
+        NodeHealth: {
+            /** Up */
+            up: boolean;
+            /** State */
+            state: string;
+            /** Mode */
+            mode: string | null;
+            /** Heartbeat */
+            heartbeat: string | null;
+            /** Open Orders */
+            open_orders: number | null;
+            /** Waiting */
+            waiting: number | null;
         };
         /** OpportunitiesRequest */
         OpportunitiesRequest: {
@@ -15197,6 +15235,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Connection"];
+                };
+            };
+        };
+    };
+    read_node_system_node_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeHealth"];
                 };
             };
         };

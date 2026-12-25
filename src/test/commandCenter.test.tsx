@@ -10,6 +10,7 @@ import {
   type Order,
   type TradeDecision,
 } from "../components/intelligence/DecisionDetail";
+import { describeNodeHeartbeat } from "../components/NodeHeartbeat";
 import { TicketContext, type TicketStart } from "../shell/ticket";
 import { CommandCenter } from "../views/CommandCenter";
 
@@ -241,6 +242,16 @@ function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: O
         orders: { canceled: 0, rejected: 0 },
       });
     }
+    if (pathname === "/system/node") {
+      return reply({
+        up: true,
+        state: "running",
+        mode: "paper",
+        heartbeat: "2026-12-25T14:35:00Z",
+        open_orders: 0,
+        waiting: 0,
+      });
+    }
     if (pathname === "/breakers") {
       return reply({
         breakers: [{ name: "daily_loss", state: "open" }],
@@ -396,7 +407,7 @@ describe("IntelligenceOverview & CommandCenter", () => {
     expect(screen.getByText("Markets Route")).toBeInTheDocument();
   });
 
-  it("renders CommandCenter 7-item System Overview (with Unavailable trading-node heartbeat), pipeline, Attention Center, and recent decisions", async () => {
+  it("renders CommandCenter system overview with actual node health, pipeline, attention, and decisions", async () => {
     const requests = installApiFetchStub();
 
     renderWithProviders(
@@ -424,10 +435,9 @@ describe("IntelligenceOverview & CommandCenter", () => {
       expect(within(systemOverview).getByText(label)).toBeInTheDocument();
     }
 
-    // Explicit Unavailable notice for trading-node heartbeat
-    expect(await within(systemOverview).findByText("Heartbeat unavailable")).toBeInTheDocument();
+    expect(await within(systemOverview).findAllByText("Node online")).toHaveLength(2);
     expect(
-      within(systemOverview).getByText(/Node heartbeat endpoint unavailable via REST/i),
+      within(systemOverview).getByText(/running · paper · last heartbeat/i),
     ).toBeInTheDocument();
     const sysHealthLink = within(systemOverview).getByRole("link", { name: "System Health" });
     expect(sysHealthLink).toHaveAttribute("href", "/system");
@@ -448,6 +458,26 @@ describe("IntelligenceOverview & CommandCenter", () => {
 
     // Verify no order submission occurred automatically
     expect(requests.some((r) => r.method === "POST" && r.url.includes("/orders"))).toBe(false);
+  });
+});
+
+describe("Trading-node heartbeat", () => {
+  it("distinguishes a stopped node, a failed request, and a pending request", () => {
+    const stopped = describeNodeHeartbeat(
+      {
+        up: false,
+        state: "silent",
+        mode: "paper",
+        heartbeat: null,
+        open_orders: null,
+        waiting: null,
+      },
+      false,
+    );
+    expect(stopped.label).toBe("Node offline");
+    expect(stopped.detail).toContain("silent");
+    expect(describeNodeHeartbeat(undefined, true).label).toBe("Node unavailable");
+    expect(describeNodeHeartbeat(undefined, false).label).toBe("Checking node");
   });
 });
 

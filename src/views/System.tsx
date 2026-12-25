@@ -15,6 +15,7 @@ import { PanelTitle, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
+import { useNodeHeartbeat } from "../components/NodeHeartbeat";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
 import { StatusBadge } from "../components/StatusBadge";
@@ -88,6 +89,7 @@ function Components() {
   const freshness = useFreshnessQuery();
   const connection = useSystemConnectionQuery();
   const marketFeed = useMarketFeedQuery();
+  const node = useNodeHeartbeat();
   const data = health.data;
   if (health.isLoading || health.isError)
     return (
@@ -186,23 +188,20 @@ function Components() {
                     <td className="right">{item.errors} errors</td>
                   </tr>
                 ))}
-                <tr>
-                  <td>Trading-node heartbeat</td>
-                  <td>
-                    <StatusBadge
-                      kind="connectivity"
-                      value="unavailable"
-                      label="Heartbeat unavailable"
-                      compact
-                    />
-                  </td>
-                  <td colSpan={2} className="muted">
-                    No GET /system/node REST endpoint exposed by backend
-                  </td>
-                </tr>
               </tbody>
             </HTMLTable>
           </Loadable>
+          <HTMLTable compact className="num table-full">
+            <tbody>
+              <tr>
+                <td>Trading-node heartbeat</td>
+                <td>
+                  <StatusBadge kind="connectivity" value={node.value} label={node.label} compact />
+                </td>
+                <td className="muted">{node.detail}</td>
+              </tr>
+            </tbody>
+          </HTMLTable>
         </section>
         <section className="panel stack-sm">
           <div className="panel-head">
@@ -301,6 +300,7 @@ function OperationalReadiness() {
   const status = useSystemStatusQuery();
   const freshness = useFreshnessQuery();
   const connection = useSystemConnectionQuery();
+  const node = useNodeHeartbeat();
   const drift = api.useQuery("get", "/drift/status", undefined, { refetchInterval: 60_000 });
   const evidence = useEvidenceQuery(10);
   const modelsHealth = useModelsHealthQuery();
@@ -332,6 +332,7 @@ function OperationalReadiness() {
     !halted &&
     breakersOpen === 0 &&
     !brokerDown &&
+    node.up &&
     backendErrors === 0 &&
     dqIntact &&
     modelTechnical === 0;
@@ -376,9 +377,9 @@ function OperationalReadiness() {
     {
       label: "Trading-node heartbeat",
       badgeKind: "connectivity",
-      badgeValue: "unavailable",
-      badgeLabel: "Unavailable",
-      detail: "GET /system/node endpoint not exposed",
+      badgeValue: node.value,
+      badgeLabel: node.label,
+      detail: node.detail,
     },
   ];
 
@@ -486,6 +487,7 @@ export function System() {
   const stream = useStream();
   const status = useSystemStatusQuery();
   const modelsHealth = useModelsHealthQuery();
+  const node = useNodeHeartbeat();
   const jobs = api.useQuery("get", "/system/jobs", undefined, {
     staleTime: 20_000,
     refetchInterval: 30_000,
@@ -510,12 +512,7 @@ export function System() {
               label={stream.connected ? "Stream connected" : "Stream offline"}
               compact
             />
-            <StatusBadge
-              kind="connectivity"
-              value="unavailable"
-              label="Node heartbeat unavailable"
-              compact
-            />
+            <StatusBadge kind="connectivity" value={node.value} label={node.label} compact />
           </>
         }
       />

@@ -57,6 +57,14 @@ export function useSystemStatusQuery() {
   });
 }
 
+export function useSystemNodeQuery() {
+  return api.useQuery("get", "/system/node", undefined, {
+    staleTime: 5_000,
+    refetchInterval: 10_000,
+    retry: false,
+  });
+}
+
 export function useAutomationQuery() {
   return api.useQuery("get", "/systematic/automation", undefined, {
     staleTime: 15_000,

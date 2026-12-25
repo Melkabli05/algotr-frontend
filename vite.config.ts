@@ -5,7 +5,26 @@ const api = "http://localhost:8000";
 
 export default defineConfig({
   base: "/ui/",
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "redirect-terminal-root",
+      configureServer(server) {
+        server.middlewares.use((request, response, next) => {
+          const url = new URL(request.url ?? "/", "http://localhost");
+          if (
+            (request.method === "GET" || request.method === "HEAD") &&
+            (url.pathname === "/" || url.pathname === "/ui")
+          ) {
+            response.writeHead(302, { Location: `/ui/${url.search}` });
+            response.end();
+            return;
+          }
+          next();
+        });
+      },
+    },
+  ],
   server: {
     proxy: {
       "/stream": { target: "ws://localhost:8000", ws: true },
