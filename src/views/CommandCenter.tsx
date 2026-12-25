@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
+import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { money, percent, signedMoney, signedPercent, time, tone as toneOf } from "../format";
@@ -437,6 +438,7 @@ export function CommandCenter() {
         <Explained text={page("Command center")}>Command center</Explained>
       </h1>
       <Recovery />
+      <IntelligenceOverview />
       <div className="cc-grid">
         <div className="stack">
           <Vitals />

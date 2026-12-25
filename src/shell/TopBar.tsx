@@ -11,9 +11,10 @@ import { activeTabForPath, workspaceForPath } from "./workspaces";
 interface Props {
   theme: Theme;
   toggleTheme: () => void;
+  onOpenCopilot: () => void;
 }
 
-export function TopBar({ theme, toggleTheme }: Props) {
+export function TopBar({ theme, toggleTheme, onOpenCopilot }: Props) {
   const { pathname } = useLocation();
   const workspace = workspaceForPath(pathname);
   const tab = activeTabForPath(workspace, pathname);
@@ -30,6 +31,13 @@ export function TopBar({ theme, toggleTheme }: Props) {
       <span className="top-workspace-title">{contextLabel}</span>
       <div className="top-spacer" />
       <HealthStatus />
+      <Button
+        minimal
+        icon="chat"
+        aria-label="Evidence Copilot"
+        title="Evidence Copilot (grounded Q&A)"
+        onClick={onOpenCopilot}
+      />
       <Button
         minimal
         icon="search"

@@ -51,7 +51,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Position */
+        /**
+         * Delete Position
+         * @description Queue a position close through the trading node so open orders are canceled and audited.
+         */
         delete: operations["delete_position_positions__symbol__delete"];
         options?: never;
         head?: never;
@@ -219,7 +222,7 @@ export interface paths {
         put?: never;
         /**
          * Create Iceberg
-         * @description Show part of a larger limit order and place the next part as each one fills.
+         * @description Queue an iceberg order on the trading node's native execution algorithm.
          */
         post: operations["create_iceberg_orders_iceberg_post"];
         delete?: never;
@@ -277,7 +280,7 @@ export interface paths {
         put?: never;
         /**
          * Create Algo
-         * @description Run an order as slices over a time; every attempt goes to the audit log.
+         * @description Queue a scheduled TWAP/VWAP/shortfall order on the trading node's native executor.
          */
         post: operations["create_algo_orders_algo_post"];
         delete?: never;
@@ -549,6 +552,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ledger/purification/aaoifi-per-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compute Aaoifi Per Share
+         * @description Compute AAOIFI Standard No. 21 per-share purification across held or supplied shares.
+         */
+        post: operations["compute_aaoifi_per_share_ledger_purification_aaoifi_per_share_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/market/bars": {
         parameters: {
             query?: never;
@@ -757,6 +780,674 @@ export interface paths {
          * @description Scan every stream now and act on any new event.
          */
         post: operations["run_check_drift_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/regime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Regime
+         * @description Detect the current market regime, volatility state, trend strength, and uncertainty.
+         */
+        get: operations["get_regime_intelligence_regime_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/allocate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allocate Sleeves
+         * @description Compute a diversified, regime-aware allocation across selected systematic strategies.
+         */
+        post: operations["allocate_sleeves_intelligence_allocate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/stress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Stress Test
+         * @description Run shock and correlation-breakdown stress tests on portfolio weights.
+         */
+        post: operations["run_stress_test_intelligence_stress_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/digital-twin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Digital Twin
+         * @description Simulate portfolio forward distribution, factor dominance, and standardized what-ifs.
+         */
+        post: operations["run_digital_twin_intelligence_digital_twin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/evaluate-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Trade Decision
+         * @description Evaluate a unified TradeDecision with fail-closed Shariah, risk, and uncertainty checks.
+         */
+        post: operations["evaluate_trade_decision_intelligence_evaluate_decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Decisions
+         * @description List recently persisted TradeDecision audit records.
+         */
+        get: operations["list_decisions_intelligence_decisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Evidence
+         * @description Retrieve a read-only diagnostic dossier grounded in persisted platform state.
+         */
+        get: operations["get_evidence_intelligence_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/opportunities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan Market Opportunities
+         * @description Scan an eligible symbol list for ranked anomalies and regime shifts.
+         */
+        post: operations["scan_market_opportunities_intelligence_opportunities_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/research-factory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Research Experiment
+         * @description Run a chronological out-of-sample experiment and return an automated verdict.
+         */
+        post: operations["evaluate_research_experiment_intelligence_research_factory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/copilot/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Copilot
+         * @description Answer a question strictly from persisted Postgres state with explicit citations.
+         */
+        post: operations["ask_copilot_intelligence_copilot_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/command-center": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Command Center
+         * @description Combined executive snapshot of regime state, risk governance, and recent decisions.
+         */
+        get: operations["get_command_center_intelligence_command_center_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/tail-risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Tail Risk
+         * @description Estimate EVT (POT/GPD) tail risk and Student-t copula lower-tail dependence.
+         */
+        post: operations["evaluate_tail_risk_intelligence_tail_risk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/execution-cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Estimate Order Cost
+         * @description Estimate commission, half-spread, and square-root market impact for an order.
+         */
+        post: operations["estimate_order_cost_intelligence_execution_cost_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/dna": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compute Strategy Dna
+         * @description Profile Strategy DNA signatures and detect behavioral clones.
+         */
+        post: operations["compute_strategy_dna_intelligence_dna_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compute Capacity
+         * @description Estimate net Sharpe decay, max practical AUM, and breakeven AUM.
+         */
+        post: operations["compute_capacity_intelligence_capacity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/marketplace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Marketplace
+         * @description Allocate capital across competing strategy proposals discounted for uncertainty & corr.
+         */
+        post: operations["run_marketplace_intelligence_marketplace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/cross-market": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compute Cross Market
+         * @description Analyze cross-asset correlation shifts, 1d lead-lag, and risk-on/risk-off rotation.
+         */
+        post: operations["compute_cross_market_intelligence_cross_market_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/counterfactual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Counterfactual
+         * @description Evaluate persisted TradeDecisions against no-trade, half-size, and delayed baselines.
+         */
+        post: operations["run_counterfactual_intelligence_counterfactual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Deterministic Replay
+         * @description Replay a strategy causally and return a bit-reproducible SHA-256 execution manifest.
+         */
+        post: operations["run_deterministic_replay_intelligence_replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/graveyard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Graveyard
+         * @description List archived failed/retired hypotheses from the Strategy Graveyard.
+         */
+        get: operations["read_graveyard_intelligence_graveyard_get"];
+        put?: never;
+        /**
+         * Archive Failed Strategy
+         * @description Archive a failed or retired strategy hypothesis into the Strategy Graveyard.
+         */
+        post: operations["archive_failed_strategy_intelligence_graveyard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/agents/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dispatch Role Agent
+         * @description Invoke a permission-scoped AI analyst role grounded solely in persisted Postgres state.
+         */
+        post: operations["dispatch_role_agent_intelligence_agents_dispatch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Event Study
+         * @description Run a MacKinlay (1997) market-model event study over historical event dates.
+         */
+        post: operations["run_event_study_intelligence_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/uncertainty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Uncertainty
+         * @description Combine ensemble prediction spread and optional Mahalanobis OOD distance.
+         */
+        post: operations["evaluate_uncertainty_intelligence_uncertainty_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forecast Cash Flows
+         * @description Simulate monthly portfolio balances with contributions, withdrawals, and reserve ratio.
+         */
+        post: operations["forecast_cash_flows_intelligence_cash_flow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/knowledge-graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compute Knowledge Graph
+         * @description Build a financial knowledge graph and optionally compute blast-radius exposures.
+         */
+        post: operations["compute_knowledge_graph_intelligence_knowledge_graph_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/laboratory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Digital Laboratory
+         * @description Run a head-to-head Digital Market Laboratory competition under identical assumptions.
+         */
+        post: operations["run_digital_laboratory_intelligence_laboratory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/portfolios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Portfolio Profiles
+         * @description List all configured isolated portfolio mandates.
+         */
+        get: operations["read_portfolio_profiles_intelligence_portfolios_get"];
+        put?: never;
+        /**
+         * Create Portfolio Profile
+         * @description Create an isolated portfolio profile with its own risk, reserve, and Shariah mandate.
+         */
+        post: operations["create_portfolio_profile_intelligence_portfolios_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/portfolios/{name}/check-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Policy For Portfolio
+         * @description Validate whether a proposed weight fits inside portfolio `name`'s isolated policy.
+         */
+        post: operations["check_policy_for_portfolio_intelligence_portfolios__name__check_policy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/select-strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Select Strategies By Regime
+         * @description Allocate across strategies conditioned on the current regime via BMA or Thompson.
+         */
+        post: operations["select_strategies_by_regime_intelligence_select_strategies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/knowledge-graph/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Knowledge Graph Snapshot
+         * @description Build a canonical server-derived financial knowledge graph from the strategy catalog.
+         */
+        get: operations["get_knowledge_graph_snapshot_intelligence_knowledge_graph_snapshot_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/capacity/{strategy_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Strategy Capacity
+         * @description Compute a strategy's capacity decay envelope directly from its catalog history.
+         */
+        get: operations["get_strategy_capacity_intelligence_capacity__strategy_name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/marketplace/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Marketplace Snapshot
+         * @description Derive strategy proposals from catalog history and run marketplace allocation.
+         */
+        get: operations["get_marketplace_snapshot_intelligence_marketplace_snapshot_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intelligence/opportunities/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Opportunities Snapshot
+         * @description Scan catalog universe symbols and return ranked opportunities with freshness metadata.
+         */
+        get: operations["get_opportunities_snapshot_intelligence_opportunities_snapshot_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1251,6 +1942,26 @@ export interface paths {
          * @description The latest data quality findings and whether their hash chain is intact.
          */
         get: operations["read_findings_data_quality_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-quality/reliability/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Reliability
+         * @description Compute the 0-100 Data Reliability Score and tradability flag for `symbol`.
+         */
+        get: operations["read_reliability_data_quality_reliability__symbol__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2000,6 +2711,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/compliance/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Snapshot
+         * @description Evaluate a fundamentals snapshot against a Shariah rulebook and record the verdict.
+         */
+        post: operations["evaluate_snapshot_compliance_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/compliance/verdicts/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Verdicts
+         * @description Read immutable bi-temporal Shariah verdict history for `symbol`.
+         */
+        get: operations["read_verdicts_compliance_verdicts__symbol__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/compliance/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Impact
+         * @description Assess held positions against their bi-temporal Shariah verdicts and required actions.
+         */
+        get: operations["read_impact_compliance_impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/compliance/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Methodologies
+         * @description Compare a fundamentals snapshot across AAOIFI 21, DJIM, S&P Shariah, and MSCI Islamic.
+         */
+        post: operations["compare_methodologies_compliance_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/compliance/audit-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Audit Report
+         * @description Generate a downloadable Shariah compliance audit report summarizing latest verdicts.
+         */
+        get: operations["read_audit_report_compliance_audit_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/limits": {
         parameters: {
             query?: never;
@@ -2407,6 +3218,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AcceptanceThresholds
+         * @description Objective statistical acceptance criteria for promoting a research candidate.
+         */
+        AcceptanceThresholds: {
+            /**
+             * Min Oos Sharpe
+             * @default 0.5
+             */
+            min_oos_sharpe: number;
+            /**
+             * Max Drawdown
+             * @default 0.25
+             */
+            max_drawdown: number;
+            /**
+             * Min Dsr
+             * @default 0.9
+             */
+            min_dsr: number;
+            /**
+             * Max Pbo
+             * @default 0.5
+             */
+            max_pbo: number;
+            /**
+             * Min Oos Days
+             * @default 60
+             */
+            min_oos_days: number;
+            /**
+             * Require Beat Benchmark
+             * @default false
+             */
+            require_beat_benchmark: boolean;
+        };
         /** Account */
         Account: {
             /** Status */
@@ -2884,6 +3731,32 @@ export interface components {
              */
             risk_aversion: number;
         };
+        /** AllocateRequest */
+        AllocateRequest: {
+            /** Strategies */
+            strategies: string[];
+            /**
+             * Method
+             * @default hrp
+             * @enum {string}
+             */
+            method: "hrp" | "erc" | "inverse_vol";
+            /**
+             * Max Sleeve Weight
+             * @default 0.6
+             */
+            max_sleeve_weight: number;
+            /**
+             * Use Regime
+             * @default true
+             */
+            use_regime: boolean;
+            /**
+             * Benchmark
+             * @default SPUS
+             */
+            benchmark: string;
+        };
         /** Approval */
         Approval: {
             /** Reason */
@@ -3342,6 +4215,177 @@ export interface components {
             /** Survives */
             survives: boolean;
         };
+        /**
+         * CapacityCurvePoint
+         * @description Estimated execution cost and net Sharpe at a single AUM level.
+         */
+        CapacityCurvePoint: {
+            /** Aum Usd */
+            aum_usd: number;
+            /** Daily Traded Notional */
+            daily_traded_notional: number;
+            /** Participation Rate */
+            participation_rate: number;
+            /** Cost Bps */
+            cost_bps: number;
+            /** Net Sharpe */
+            net_sharpe: number;
+            /** Sharpe Retention */
+            sharpe_retention: number;
+        };
+        /**
+         * CapacityReport
+         * @description Strategy capacity envelope and AUM-versus-Sharpe decay curve.
+         */
+        CapacityReport: {
+            /** Gross Sharpe */
+            gross_sharpe: number;
+            /** Annual Vol */
+            annual_vol: number;
+            /** Annual Turnover */
+            annual_turnover: number;
+            /** Adv Notional */
+            adv_notional: number;
+            /** Max Practical Aum Usd */
+            max_practical_aum_usd: number;
+            /** Breakeven Aum Usd */
+            breakeven_aum_usd: number | null;
+            /** Curve */
+            curve: components["schemas"]["CapacityCurvePoint"][];
+        };
+        /** CapacityRequest */
+        CapacityRequest: {
+            /** Gross Sharpe */
+            gross_sharpe: number;
+            /** Annual Vol */
+            annual_vol: number;
+            /** Annual Turnover */
+            annual_turnover: number;
+            /** Adv Notional */
+            adv_notional: number;
+            /**
+             * Spread Bps
+             * @default 5
+             */
+            spread_bps: number;
+            /**
+             * Commission Bps
+             * @default 0
+             */
+            commission_bps: number;
+            /**
+             * Impact Coeff
+             * @default 0.1
+             */
+            impact_coeff: number;
+            /**
+             * Max Participation
+             * @default 0.05
+             */
+            max_participation: number;
+        };
+        /**
+         * CapitalProposal
+         * @description Structured capital bid submitted by one strategy or sleeve.
+         */
+        CapitalProposal: {
+            /** Strategy */
+            strategy: string;
+            /** Expected Annual Return */
+            expected_annual_return: number;
+            /** Expected Annual Vol */
+            expected_annual_vol: number;
+            /** Uncertainty */
+            uncertainty: number;
+            /**
+             * Cost Bps
+             * @default 10
+             */
+            cost_bps: number;
+            /**
+             * Annual Turnover
+             * @default 2
+             */
+            annual_turnover: number;
+            /** Liquidity Cap Usd */
+            liquidity_cap_usd: number;
+            /** Requested Capital Usd */
+            requested_capital_usd: number;
+            /**
+             * Correlation With Book
+             * @default 0
+             */
+            correlation_with_book: number;
+        };
+        /**
+         * CashFlowPlan
+         * @description Monte Carlo projection of portfolio equity with contributions, withdrawals, and reserve.
+         */
+        CashFlowPlan: {
+            /** Months */
+            months: number;
+            /** Paths */
+            paths: number;
+            /** Initial Capital */
+            initial_capital: number;
+            /** Monthly Contribution */
+            monthly_contribution: number;
+            /** Monthly Withdrawal */
+            monthly_withdrawal: number;
+            /** Reserve Ratio */
+            reserve_ratio: number;
+            /** Required Reserve Usd */
+            required_reserve_usd: number;
+            /** Investable Capital Usd */
+            investable_capital_usd: number;
+            /** Median Terminal */
+            median_terminal: number;
+            /** P10 Terminal */
+            p10_terminal: number;
+            /** P90 Terminal */
+            p90_terminal: number;
+            /** Prob Depletion */
+            prob_depletion: number;
+        };
+        /** CashFlowRequest */
+        CashFlowRequest: {
+            /** Initial Capital */
+            initial_capital: number;
+            /** Annual Return */
+            annual_return: number;
+            /** Annual Vol */
+            annual_vol: number;
+            /**
+             * Monthly Contribution
+             * @default 0
+             */
+            monthly_contribution: number;
+            /**
+             * Monthly Withdrawal
+             * @default 0
+             */
+            monthly_withdrawal: number;
+            /**
+             * Reserve Ratio
+             * @default 0.1
+             */
+            reserve_ratio: number;
+            /**
+             * Months
+             * @default 36
+             */
+            months: number;
+            /**
+             * Paths
+             * @default 1000
+             */
+            paths: number;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+        };
         /** ChallengerStatus */
         ChallengerStatus: {
             /** Version */
@@ -3455,6 +4499,21 @@ export interface components {
              */
             reported: number;
         };
+        /** CommandCenterSnapshot */
+        CommandCenterSnapshot: {
+            /** Benchmark */
+            benchmark: string;
+            regime: components["schemas"]["RegimeSnapshot"] | null;
+            evidence: components["schemas"]["EvidenceDossier"];
+            /** Active Breaker Count */
+            active_breaker_count: number;
+            /** Recent Rejection Count */
+            recent_rejection_count: number;
+            /** Recent Drift Count */
+            recent_drift_count: number;
+            /** Recent Decision Count */
+            recent_decision_count: number;
+        };
         /**
          * Compared
          * @description One symbol in the ledger, at Alpaca, or both, side by side.
@@ -3493,6 +4552,32 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /**
+         * CompetitorScore
+         * @description Standardized scorecard for one strategy competing in the Digital Market Laboratory.
+         */
+        CompetitorScore: {
+            /** Rank */
+            rank: number;
+            /** Strategy Name */
+            strategy_name: string;
+            /** Net Sharpe */
+            net_sharpe: number;
+            /** Net Cagr */
+            net_cagr: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Annual Turnover */
+            annual_turnover: number;
+            /** Deflated Sharpe */
+            deflated_sharpe: number;
+            /** Final Equity */
+            final_equity: number;
+            /** Total Orders */
+            total_orders: number;
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+        };
         /** Connection */
         Connection: {
             /** Heartbeat Seconds */
@@ -3519,12 +4604,130 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /**
+         * CopilotAnswer
+         * @description Strictly grounded answer paired with record citations and raw retrieved evidence.
+         */
+        CopilotAnswer: {
+            /** Question */
+            question: string;
+            /**
+             * Intent
+             * @enum {string}
+             */
+            intent: "why_entered" | "why_rejected" | "strategy_health" | "portfolio_risk" | "shariah_status" | "summary";
+            /** Answer */
+            answer: string;
+            /** Citations */
+            citations: string[];
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * CopilotQuestion
+         * @description Structured question directed at persisted platform evidence.
+         */
+        CopilotQuestion: {
+            /** Question */
+            question: string;
+            /** Symbol */
+            symbol?: string | null;
+            /**
+             * Limit
+             * @default 10
+             */
+            limit: number;
+        };
+        /**
+         * CopulaTailDependence
+         * @description Linear, rank, empirical, and Student-t copula lower-tail dependence metrics.
+         */
+        CopulaTailDependence: {
+            /** Asset A */
+            asset_a: string;
+            /** Asset B */
+            asset_b: string;
+            /** Linear Corr */
+            linear_corr: number;
+            /** Spearman Rho */
+            spearman_rho: number;
+            /** Kendall Tau */
+            kendall_tau: number;
+            /** Empirical Lower Tail */
+            empirical_lower_tail: number;
+            /** Student T Df */
+            student_t_df: number;
+            /** Student T Lower Tail */
+            student_t_lower_tail: number;
+            /** Observations */
+            observations: number;
+        };
         /** Correlation */
         Correlation: {
             /** Symbols */
             symbols: string[];
             /** Matrix */
             matrix: number[][];
+        };
+        /**
+         * CounterfactualOutcome
+         * @description Retrospective evaluation of one persisted `TradeDecision` over a forward horizon.
+         */
+        CounterfactualOutcome: {
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
+            /** Instrument */
+            instrument: string;
+            /** Strategy */
+            strategy: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Action */
+            action: string;
+            /** Proposed Weight */
+            proposed_weight: number;
+            /** Horizon Days */
+            horizon_days: number;
+            /** Realized Asset Return */
+            realized_asset_return: number | null;
+            /** Actual Pnl Contribution */
+            actual_pnl_contribution: number | null;
+            /** No Trade Pnl Contribution */
+            no_trade_pnl_contribution: number;
+            /** Half Size Pnl Contribution */
+            half_size_pnl_contribution: number | null;
+            /** Delayed Pnl Contribution */
+            delayed_pnl_contribution: number | null;
+            /** Regret Vs No Trade */
+            regret_vs_no_trade: number | null;
+            /** Verdict */
+            verdict: string;
+        };
+        /** CounterfactualRequest */
+        CounterfactualRequest: {
+            /**
+             * Horizon Days
+             * @default 5
+             */
+            horizon_days: number;
+            /**
+             * Delay Days
+             * @default 1
+             */
+            delay_days: number;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
         };
         /** Criterion */
         Criterion: {
@@ -3537,6 +4740,63 @@ export interface components {
              * @default
              */
             detail: string;
+        };
+        /**
+         * CrossMarketPair
+         * @description Cross-asset relationship diagnostics between two instruments.
+         */
+        CrossMarketPair: {
+            /** Asset A */
+            asset_a: string;
+            /** Asset B */
+            asset_b: string;
+            /** Corr 20D */
+            corr_20d: number;
+            /** Corr 60D */
+            corr_60d: number;
+            /** Lead Lag 1D Corr */
+            lead_lag_1d_corr: number;
+            /** Vol Ratio */
+            vol_ratio: number;
+        };
+        /** CrossMarketRequest */
+        CrossMarketRequest: {
+            /** Symbols */
+            symbols: string[];
+            /** Risk Assets */
+            risk_assets?: string[] | null;
+            /** Defensive Assets */
+            defensive_assets?: string[] | null;
+        };
+        /**
+         * CrossMarketSnapshot
+         * @description Point-in-time summary of cross-market correlation stress and risk appetite.
+         */
+        CrossMarketSnapshot: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Assets */
+            assets: string[];
+            /** Avg Corr 20D */
+            avg_corr_20d: number;
+            /** Avg Corr 60D */
+            avg_corr_60d: number;
+            /** Correlation Stress */
+            correlation_stress: boolean;
+            /** Pairs */
+            pairs: components["schemas"]["CrossMarketPair"][];
+            /** Momentum 20D */
+            momentum_20d: {
+                [key: string]: number;
+            };
+            /**
+             * Risk Regime
+             * @enum {string}
+             */
+            risk_regime: "risk_on" | "neutral" | "risk_off";
         };
         /** CryptoRow */
         CryptoRow: {
@@ -3600,6 +4860,34 @@ export interface components {
             /** Time */
             time: string | null;
         };
+        /**
+         * DataReliabilityReport
+         * @description Instrument-level data reliability score (0-100) gating strategy eligibility.
+         */
+        DataReliabilityReport: {
+            /** Symbol */
+            symbol: string;
+            /** Timeframe */
+            timeframe: string;
+            /** Score */
+            score: number;
+            /** Tradable */
+            tradable: boolean;
+            /** Observations */
+            observations: number;
+            /** Duplicate Timestamps */
+            duplicate_timestamps: number;
+            /** Missing Sessions */
+            missing_sessions: number;
+            /** Stale Sessions */
+            stale_sessions: number;
+            /** Anomalies */
+            anomalies: number;
+            /** Cross Source Mismatches */
+            cross_source_mismatches: number;
+            /** Reasons */
+            reasons: string[];
+        };
         /** DataSource */
         DataSource: {
             /**
@@ -3647,6 +4935,76 @@ export interface components {
             };
             /** Residual */
             residual: number;
+        };
+        /**
+         * DecisionRequest
+         * @description Input payload requesting a unified, auditable trade decision.
+         */
+        DecisionRequest: {
+            /** Instrument */
+            instrument: string;
+            /** Strategy */
+            strategy: string;
+            /** Proposed Weight */
+            proposed_weight: number;
+            /** Current Weights */
+            current_weights?: {
+                [key: string]: number;
+            };
+            /** Supporting Signals */
+            supporting_signals?: components["schemas"]["Signal-Input"][];
+            /**
+             * Cost Bps
+             * @default 10
+             */
+            cost_bps: number;
+            /**
+             * Standard
+             * @default AAOIFI_21
+             * @enum {string}
+             */
+            standard: "AAOIFI_21" | "DJIM" | "SP_SHARIAH" | "MSCI_ISLAMIC";
+            /** Confidence */
+            confidence?: number | null;
+            /** Uncertainty Override */
+            uncertainty_override?: number | null;
+            /**
+             * Max Uncertainty
+             * @default 0.85
+             */
+            max_uncertainty: number;
+            /**
+             * Max Single Name
+             * @default 0.15
+             */
+            max_single_name: number;
+            /**
+             * Max Sector
+             * @default 0.4
+             */
+            max_sector: number;
+            /**
+             * Horizon Days
+             * @default 21
+             */
+            horizon_days: number;
+            /**
+             * Loss Limit
+             * @default 0.1
+             */
+            loss_limit: number | null;
+            /**
+             * Min Data Reliability
+             * @default 70
+             */
+            min_data_reliability: number;
+            /** As Of */
+            as_of?: string | null;
+            /**
+             * Persist
+             * @default true
+             */
+            persist: boolean;
         };
         /** DefinitionVersion */
         DefinitionVersion: {
@@ -3700,6 +5058,74 @@ export interface components {
             /** Note */
             note: string;
         };
+        /**
+         * DigitalTwinReport
+         * @description Continuously evaluable risk twin of the current portfolio.
+         */
+        DigitalTwinReport: {
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /** Gross Exposure */
+            gross_exposure: number;
+            /** Base Annual Vol */
+            base_annual_vol: number;
+            /** Base Var 99 1D */
+            base_var_99_1d: number;
+            distribution: components["schemas"]["OutcomeDistribution"];
+            /** What Ifs */
+            what_ifs: components["schemas"]["app__quant__scenarios__WhatIfResult"][];
+            /** Factor Variance Shares */
+            factor_variance_shares: number[];
+            /** Effective Num Factors */
+            effective_num_factors: number;
+            /** Single Name Breaches */
+            single_name_breaches: {
+                [key: string]: number;
+            };
+            /** Sector Breaches */
+            sector_breaches: {
+                [key: string]: number;
+            };
+        };
+        /** DigitalTwinRequest */
+        DigitalTwinRequest: {
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /**
+             * Horizon Days
+             * @default 21
+             */
+            horizon_days: number;
+            /**
+             * Paths
+             * @default 2000
+             */
+            paths: number;
+            /**
+             * Loss Limit
+             * @default 0.1
+             */
+            loss_limit: number | null;
+            /**
+             * Max Single Name
+             * @default 0.15
+             */
+            max_single_name: number;
+            /**
+             * Max Sector
+             * @default 0.4
+             */
+            max_sector: number;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+        };
         /** DividendRow */
         DividendRow: {
             /** Symbol */
@@ -3710,6 +5136,23 @@ export interface components {
             ratio: string | null;
             /** Owed */
             owed: string | null;
+        };
+        /** DnaRequest */
+        DnaRequest: {
+            /** Strategies */
+            strategies: string[];
+            /**
+             * Clone Threshold
+             * @default 0.85
+             */
+            clone_threshold: number;
+        };
+        /** DnaResponse */
+        DnaResponse: {
+            /** Profiles */
+            profiles: components["schemas"]["StrategyDNA"][];
+            /** Similarities */
+            similarities: components["schemas"]["SimilarityPair"][];
         };
         /**
          * DraftCheck
@@ -3866,6 +5309,29 @@ export interface components {
             /** Note */
             note: string;
         };
+        /**
+         * EvaluateRequest
+         * @description Request to evaluate a point-in-time issuer snapshot against a Shariah rulebook.
+         */
+        EvaluateRequest: {
+            snapshot: components["schemas"]["FundamentalsSnapshot"];
+            /**
+             * Standard
+             * @default AAOIFI_21
+             * @enum {string}
+             */
+            standard: "AAOIFI_21" | "DJIM" | "SP_SHARIAH" | "MSCI_ISLAMIC";
+            /**
+             * Source
+             * @default manual
+             */
+            source: string;
+            /**
+             * Persist
+             * @default true
+             */
+            persist: boolean;
+        };
         /** Evaluation */
         Evaluation: {
             /**
@@ -3923,6 +5389,59 @@ export interface components {
             /** Commissions */
             commissions: number;
         };
+        /** EventStudyRequest */
+        EventStudyRequest: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Benchmark
+             * @default SPUS
+             */
+            benchmark: string;
+            /** Event Dates */
+            event_dates: string[];
+            /**
+             * Estimation Window
+             * @default 60
+             */
+            estimation_window: number;
+            /**
+             * Pre Window
+             * @default 1
+             */
+            pre_window: number;
+            /**
+             * Post Window
+             * @default 5
+             */
+            post_window: number;
+        };
+        /**
+         * EventStudyResult
+         * @description Aggregate abnormal-return and volatility-shift diagnostics across events.
+         */
+        EventStudyResult: {
+            /** Event Count */
+            event_count: number;
+            /** Pre Window */
+            pre_window: number;
+            /** Post Window */
+            post_window: number;
+            /** Mean Car */
+            mean_car: number;
+            /** Std Car */
+            std_car: number;
+            /** T Stat */
+            t_stat: number;
+            /** P Value */
+            p_value: number;
+            /** Hit Rate */
+            hit_rate: number;
+            /** Vol Ratio Post Vs Pre */
+            vol_ratio_post_vs_pre: number;
+            /** Predictive */
+            predictive: boolean;
+        };
         /**
          * Evidence
          * @description The rule on a long history standing in for its universe, for the significance tests.
@@ -3948,6 +5467,66 @@ export interface components {
             sharpe_p: number;
             /** Deflated Sharpe */
             deflated_sharpe: number;
+        };
+        /**
+         * EvidenceDossier
+         * @description Strictly factual snapshot retrieved from Postgres for explainability and diagnostics.
+         */
+        EvidenceDossier: {
+            /** Halted */
+            halted: boolean;
+            /** Halt Reason */
+            halt_reason: string | null;
+            /** Active Breakers */
+            active_breakers: {
+                [key: string]: unknown;
+            }[];
+            /** Recent Rejections */
+            recent_rejections: {
+                [key: string]: unknown;
+            }[];
+            /** Recent Drift */
+            recent_drift: {
+                [key: string]: unknown;
+            }[];
+            /** Recent Arbiter */
+            recent_arbiter: {
+                [key: string]: unknown;
+            } | null;
+            /** Recent Compliance Verdicts */
+            recent_compliance_verdicts: {
+                [key: string]: unknown;
+            }[];
+            /** Recent Decisions */
+            recent_decisions?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
+         * EvtTailEstimate
+         * @description Peaks-Over-Threshold (GPD) tail risk estimate over positive loss magnitudes.
+         */
+        EvtTailEstimate: {
+            /** Threshold */
+            threshold: number;
+            /** Exceedances */
+            exceedances: number;
+            /** Total Observations */
+            total_observations: number;
+            /** Shape Xi */
+            shape_xi: number;
+            /** Scale Beta */
+            scale_beta: number;
+            /** Var 99 */
+            var_99: number;
+            /** Var 995 */
+            var_995: number;
+            /** Expected Shortfall 99 */
+            expected_shortfall_99: number;
+            /** Expected Shortfall 995 */
+            expected_shortfall_995: number;
+            /** Tail Index */
+            tail_index: number | null;
         };
         /**
          * ExecutedOrder
@@ -3991,6 +5570,54 @@ export interface components {
             /** Shortfall Bps */
             shortfall_bps?: number | null;
         };
+        /**
+         * ExecutionCostEstimate
+         * @description Breakdown of estimated commission, half-spread, and square-root market impact.
+         */
+        ExecutionCostEstimate: {
+            /** Order Notional */
+            order_notional: number;
+            /** Adv Notional */
+            adv_notional: number;
+            /** Participation Rate */
+            participation_rate: number;
+            /** Commission Bps */
+            commission_bps: number;
+            /** Spread Bps */
+            spread_bps: number;
+            /** Market Impact Bps */
+            market_impact_bps: number;
+            /** Total Cost Bps */
+            total_cost_bps: number;
+            /** Total Cost Usd */
+            total_cost_usd: number;
+        };
+        /** ExecutionCostRequest */
+        ExecutionCostRequest: {
+            /** Symbol */
+            symbol: string;
+            /** Order Notional */
+            order_notional: number;
+            /** Adv Notional */
+            adv_notional: number;
+            /** Daily Vol */
+            daily_vol?: number | null;
+            /**
+             * Spread Bps
+             * @default 5
+             */
+            spread_bps: number;
+            /**
+             * Commission Bps
+             * @default 0
+             */
+            commission_bps: number;
+            /**
+             * Impact Coeff
+             * @default 0.1
+             */
+            impact_coeff: number;
+        };
         /** ExecutionReport */
         ExecutionReport: {
             /** Fills */
@@ -4018,6 +5645,84 @@ export interface components {
             shortfall_bps: number | null;
             /** Assumed Bps */
             assumed_bps: number;
+        };
+        /**
+         * ExperimentRequest
+         * @description Payload requesting an automated research-factory experiment.
+         */
+        ExperimentRequest: {
+            /** Strategy Name */
+            strategy_name?: string | null;
+            spec?: components["schemas"]["StrategySpec"] | null;
+            /**
+             * Benchmark
+             * @default SPUS
+             */
+            benchmark: string;
+            /**
+             * Train Fraction
+             * @default 0.6
+             */
+            train_fraction: number;
+            /**
+             * Trials
+             * @default 1
+             */
+            trials: number;
+            thresholds?: components["schemas"]["AcceptanceThresholds"];
+            /**
+             * Archive On Reject
+             * @default false
+             */
+            archive_on_reject: boolean;
+            /** Hypothesis */
+            hypothesis?: string | null;
+        };
+        /**
+         * ExperimentVerdict
+         * @description Reproducible out-of-sample scorecard and automated approve/reject decision.
+         */
+        ExperimentVerdict: {
+            /** Strategy Name */
+            strategy_name: string;
+            /** Approved */
+            approved: boolean;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "approved" | "rejected";
+            /** Oos Days */
+            oos_days: number;
+            /** Net Sharpe */
+            net_sharpe: number;
+            /** Net Cagr */
+            net_cagr: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Turnover Annual */
+            turnover_annual: number;
+            /** Deflated Sharpe */
+            deflated_sharpe: number;
+            /** Pbo */
+            pbo: number | null;
+            /** Benchmark Alpha Annual */
+            benchmark_alpha_annual: number;
+            /** Benchmark Beta */
+            benchmark_beta: number;
+            /** Information Ratio */
+            information_ratio: number;
+            /** Regime Breakdown */
+            regime_breakdown: components["schemas"]["RegimePerformance"][];
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Prior Graveyard Hits
+             * @default 0
+             */
+            prior_graveyard_hits: number;
+            /** Archived Graveyard Id */
+            archived_graveyard_id?: string | null;
         };
         /** Explanation */
         Explanation: {
@@ -4422,6 +6127,39 @@ export interface components {
             /** Stale */
             stale: string[];
         };
+        /**
+         * FundamentalsSnapshot
+         * @description Point-in-time issuer financial data used to evaluate Shariah ratios.
+         */
+        FundamentalsSnapshot: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Total Revenue */
+            total_revenue: number;
+            /**
+             * Impure Income
+             * @default 0
+             */
+            impure_income: number;
+            /** Interest Bearing Debt */
+            interest_bearing_debt: number;
+            /** Cash And Interest Securities */
+            cash_and_interest_securities: number;
+            /**
+             * Accounts Receivable
+             * @default 0
+             */
+            accounts_receivable: number;
+            /** Denominator Value */
+            denominator_value: number;
+            /** Activities */
+            activities?: string[];
+        };
         /** Funnel */
         Funnel: {
             /** Assets */
@@ -4436,6 +6174,116 @@ export interface components {
             listed_liquid: number;
             /** Panel */
             panel: number;
+        };
+        /**
+         * GraphEdge
+         * @description Weighted typed relationship connecting two graph nodes.
+         */
+        GraphEdge: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "holds" | "belongs_to" | "etf_constituent" | "correlated_with" | "compliance_verdict" | "affected_by";
+            /**
+             * Weight
+             * @default 1
+             */
+            weight: number;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+        };
+        /**
+         * GraphNode
+         * @description Vertex in the Algotr financial knowledge graph.
+         */
+        GraphNode: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "strategy" | "instrument" | "sector" | "compliance_status" | "event";
+            /** Label */
+            label: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * GraveyardEntry
+         * @description Persisted Strategy Graveyard record.
+         */
+        GraveyardEntry: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Strategy Name */
+            strategy_name: string;
+            /** Spec Hash */
+            spec_hash: string;
+            /** Hypothesis */
+            hypothesis: string;
+            /** Spec */
+            spec: {
+                [key: string]: unknown;
+            };
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Failure Reasons */
+            failure_reasons: string[];
+            /** Regime Context */
+            regime_context: string;
+            /** Retired From */
+            retired_from: string;
+        };
+        /**
+         * GraveyardRecordRequest
+         * @description Payload archiving a failed or retired strategy hypothesis.
+         */
+        GraveyardRecordRequest: {
+            /** Strategy Name */
+            strategy_name: string;
+            /** Hypothesis */
+            hypothesis: string;
+            /** Spec */
+            spec: {
+                [key: string]: unknown;
+            };
+            /** Metrics */
+            metrics?: {
+                [key: string]: unknown;
+            };
+            /** Failure Reasons */
+            failure_reasons: string[];
+            /**
+             * Regime Context
+             * @default unknown
+             */
+            regime_context: string;
+            /**
+             * Retired From
+             * @default research
+             */
+            retired_from: string;
         };
         /** GroupResult */
         GroupResult: {
@@ -4526,6 +6374,31 @@ export interface components {
             tops: number[];
             /** Sharpe */
             sharpe: (number | null)[][];
+        };
+        /**
+         * HeldImpact
+         * @description Compliance impact assessment for one currently held portfolio position.
+         */
+        HeldImpact: {
+            /** Symbol */
+            symbol: string;
+            /** Market Value */
+            market_value: number;
+            /** Standard */
+            standard: string;
+            /** Status */
+            status: string;
+            /** Allowed */
+            allowed: boolean;
+            /** As Of */
+            as_of: string | null;
+            /**
+             * Action Required
+             * @enum {string}
+             */
+            action_required: "none" | "monitor" | "freeze_buys" | "liquidate";
+            /** Rationale */
+            rationale: string;
         };
         /** HeldScreening */
         HeldScreening: {
@@ -4658,6 +6531,25 @@ export interface components {
             /** Reason */
             reason: string | null;
         };
+        /**
+         * ImpactExposure
+         * @description Propagated exposure path reached within `max_hops` from a shock/query node.
+         */
+        ImpactExposure: {
+            /** Target Id */
+            target_id: string;
+            /**
+             * Target Kind
+             * @enum {string}
+             */
+            target_kind: "strategy" | "instrument" | "sector" | "compliance_status" | "event";
+            /** Hops */
+            hops: number;
+            /** Path */
+            path: string[];
+            /** Propagated Weight */
+            propagated_weight: number;
+        };
         /** ImportResult */
         ImportResult: {
             /** Names */
@@ -4767,6 +6659,57 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** KnowledgeGraphRequest */
+        KnowledgeGraphRequest: {
+            /** Strategy Weights */
+            strategy_weights: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Etf Holdings */
+            etf_holdings?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            } | null;
+            /** Compliance Statuses */
+            compliance_statuses?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Corr Threshold
+             * @default 0.7
+             */
+            corr_threshold: number;
+            /** Blast From */
+            blast_from?: string | null;
+            /**
+             * Max Hops
+             * @default 2
+             */
+            max_hops: number;
+        };
+        /** KnowledgeGraphResponse */
+        KnowledgeGraphResponse: {
+            graph: components["schemas"]["KnowledgeGraphSnapshot"];
+            /** Blast Radius */
+            blast_radius: components["schemas"]["ImpactExposure"][];
+        };
+        /**
+         * KnowledgeGraphSnapshot
+         * @description Immutable snapshot of nodes and edges for relationship queries and impact analysis.
+         */
+        KnowledgeGraphSnapshot: {
+            /** Nodes */
+            nodes: components["schemas"]["GraphNode"][];
+            /** Edges */
+            edges: components["schemas"]["GraphEdge"][];
+            /** Node Count */
+            node_count: number;
+            /** Edge Count */
+            edge_count: number;
+        };
         /** LabResult */
         LabResult: {
             /** Families */
@@ -4779,6 +6722,48 @@ export interface components {
             seconds: number;
             /** Workers */
             workers: number;
+        };
+        /**
+         * LaboratoryReport
+         * @description Ranked competition results plus pairwise behavioral clone warnings.
+         */
+        LaboratoryReport: {
+            /** Competitors */
+            competitors: components["schemas"]["CompetitorScore"][];
+            /** Winner */
+            winner: string | null;
+            /** Clone Pairs */
+            clone_pairs: components["schemas"]["SimilarityPair"][];
+            /** Common Start */
+            common_start: string;
+            /** Common End */
+            common_end: string;
+            /** Sessions */
+            sessions: number;
+            /** Fee Bps */
+            fee_bps: number;
+            /** Initial Equity */
+            initial_equity: number;
+        };
+        /** LaboratoryRequest */
+        LaboratoryRequest: {
+            /** Strategies */
+            strategies: string[];
+            /**
+             * Fee Bps
+             * @default 10
+             */
+            fee_bps: number;
+            /**
+             * Initial Equity
+             * @default 100000
+             */
+            initial_equity: number;
+            /**
+             * Clone Threshold
+             * @default 0.85
+             */
+            clone_threshold: number;
         };
         /** Latency */
         Latency: {
@@ -4919,6 +6904,54 @@ export interface components {
             /** Unrealized Pct */
             unrealized_pct: number | null;
         };
+        /**
+         * MarketplaceAllocation
+         * @description Resulting capital awards, portfolio weights, utility scores, and explicit rejections.
+         */
+        MarketplaceAllocation: {
+            /** Total Capital Usd */
+            total_capital_usd: number;
+            /** Allocated Usd */
+            allocated_usd: {
+                [key: string]: number;
+            };
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /** Cash Reserve Usd */
+            cash_reserve_usd: number;
+            /** Scores */
+            scores: {
+                [key: string]: number;
+            };
+            /** Rejected */
+            rejected: {
+                [key: string]: string;
+            };
+        };
+        /** MarketplaceRequest */
+        MarketplaceRequest: {
+            /** Proposals */
+            proposals: components["schemas"]["CapitalProposal"][];
+            /** Total Capital Usd */
+            total_capital_usd: number;
+            /**
+             * Max Strategy Share
+             * @default 0.4
+             */
+            max_strategy_share: number;
+            /**
+             * Max Uncertainty
+             * @default 0.8
+             */
+            max_uncertainty: number;
+            /**
+             * Min Net Sharpe
+             * @default 0.2
+             */
+            min_net_sharpe: number;
+        };
         /** MeasuredCost */
         MeasuredCost: {
             /**
@@ -4930,6 +6963,27 @@ export interface components {
             cost_bps: number;
             /** Orders */
             orders: number;
+        };
+        /**
+         * MethodologyComparison
+         * @description Side-by-side comparison across all four recognized Shariah screening standards.
+         */
+        MethodologyComparison: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Verdicts */
+            verdicts: {
+                [key: string]: components["schemas"]["ShariahVerdict"];
+            };
+            /** Unanimous Allowed */
+            unanimous_allowed: boolean;
+            /** Disagreements */
+            disagreements: string[];
         };
         /** Metrics */
         Metrics: {
@@ -5058,6 +7112,77 @@ export interface components {
              *     }
              */
             sentiment: components["schemas"]["SentimentStatus"];
+        };
+        /** OpportunitiesRequest */
+        OpportunitiesRequest: {
+            /** Symbols */
+            symbols: string[];
+            /** Benchmark */
+            benchmark?: string | null;
+            /**
+             * Min History
+             * @default 60
+             */
+            min_history: number;
+            /**
+             * Top K
+             * @default 20
+             */
+            top_k: number;
+        };
+        /**
+         * OpportunitiesSnapshot
+         * @description Canonical server-derived opportunity scan with explicit freshness metadata.
+         */
+        OpportunitiesSnapshot: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Data As Of */
+            data_as_of: string | null;
+            /** Benchmark */
+            benchmark: string;
+            /** Universe Size */
+            universe_size: number;
+            /** Opportunities */
+            opportunities: components["schemas"]["Opportunity"][];
+        };
+        /**
+         * Opportunity
+         * @description Ranked market anomaly or structural shift observed on the latest session.
+         */
+        Opportunity: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "volatility_expansion" | "momentum_shift" | "mean_reversion" | "volume_anomaly" | "correlation_break";
+            /**
+             * Direction
+             * @enum {integer}
+             */
+            direction: -1 | 0 | 1;
+            /** Score */
+            score: number;
+            /** Z Score */
+            z_score: number;
+            /** Confidence */
+            confidence: number;
+            /** Expected Holding Days */
+            expected_holding_days: number;
+            /** Annual Volatility */
+            annual_volatility: number;
+            /** Evidence */
+            evidence: string[];
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
         };
         /** Order */
         Order: {
@@ -5200,6 +7325,44 @@ export interface components {
             /** Right */
             right: boolean | null;
         };
+        /**
+         * OutcomeDistribution
+         * @description Simulated forward cumulative return distribution over `horizon_days`.
+         */
+        OutcomeDistribution: {
+            /** Horizon Days */
+            horizon_days: number;
+            /** Paths */
+            paths: number;
+            /** Prob Positive */
+            prob_positive: number;
+            /** Expected Return */
+            expected_return: number;
+            /** Median Return */
+            median_return: number;
+            /** P05 */
+            p05: number;
+            /** P25 */
+            p25: number;
+            /** P75 */
+            p75: number;
+            /** P95 */
+            p95: number;
+            /** Var 95 */
+            var_95: number;
+            /** Var 99 */
+            var_99: number;
+            /** Expected Shortfall 95 */
+            expected_shortfall_95: number;
+            /** Expected Shortfall 99 */
+            expected_shortfall_99: number;
+            /** Prob Breach Limit */
+            prob_breach_limit?: number | null;
+            /** Loss Limit */
+            loss_limit?: number | null;
+            /** Volatility Forecast */
+            volatility_forecast: number;
+        };
         /** Outcomes */
         Outcomes: {
             regime?: components["schemas"]["RegimeNow"] | null;
@@ -5229,6 +7392,52 @@ export interface components {
                     [key: string]: number;
                 };
             };
+        };
+        /** PerShareRequest */
+        PerShareRequest: {
+            /** Year */
+            year?: number | null;
+            /** Impure Per Share */
+            impure_per_share: {
+                [key: string]: number | string;
+            };
+            /** Shares Override */
+            shares_override?: {
+                [key: string]: number | string;
+            } | null;
+        };
+        /**
+         * PerShareRow
+         * @description Per-share AAOIFI Standard No. 21 purification obligation for one holding.
+         */
+        PerShareRow: {
+            /** Symbol */
+            symbol: string;
+            /** Shares */
+            shares: string;
+            /** Impure Income Per Share */
+            impure_income_per_share: string | null;
+            /** Owed */
+            owed: string | null;
+        };
+        /**
+         * PerShareStatement
+         * @description Annual purification statement independent of dividend distributions.
+         */
+        PerShareStatement: {
+            /** Year */
+            year: number;
+            /**
+             * Methodology
+             * @default AAOIFI_21_PER_SHARE
+             */
+            methodology: string;
+            /** Rows */
+            rows: components["schemas"]["PerShareRow"][];
+            /** Owed */
+            owed: string;
+            /** Missing */
+            missing: string[];
         };
         /** Pick */
         Pick: {
@@ -5332,6 +7541,146 @@ export interface components {
             /** Imbalance */
             imbalance: components["schemas"]["Reading"][];
         };
+        /**
+         * PortfolioCreateRequest
+         * @description Configuration defining an isolated portfolio mandate.
+         */
+        PortfolioCreateRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Shariah Standard
+             * @default AAOIFI_21
+             * @enum {string}
+             */
+            shariah_standard: "AAOIFI_21" | "DJIM" | "SP_SHARIAH" | "MSCI_ISLAMIC";
+            /** Capital Usd */
+            capital_usd: number;
+            /**
+             * Max Gross
+             * @default 1
+             */
+            max_gross: number;
+            /**
+             * Max Drawdown
+             * @default 0.15
+             */
+            max_drawdown: number;
+            /**
+             * Max Single Name
+             * @default 0.15
+             */
+            max_single_name: number;
+            /**
+             * Cash Reserve Ratio
+             * @default 0.1
+             */
+            cash_reserve_ratio: number;
+            /** Allowed Strategies */
+            allowed_strategies?: string[];
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * PortfolioImpact
+         * @description Marginal risk and look-through concentration impact of changing one position.
+         */
+        PortfolioImpact: {
+            /** Instrument */
+            instrument: string;
+            /** Current Weight */
+            current_weight: number;
+            /** Proposed Weight */
+            proposed_weight: number;
+            /** Delta Weight */
+            delta_weight: number;
+            /** Gross Before */
+            gross_before: number;
+            /** Gross After */
+            gross_after: number;
+            /** Vol Before */
+            vol_before: number;
+            /** Vol After */
+            vol_after: number;
+            /** Delta Vol */
+            delta_vol: number;
+            /** Var 99 1D Before */
+            var_99_1d_before: number;
+            /** Var 99 1D After */
+            var_99_1d_after: number;
+            /** Single Name Breaches */
+            single_name_breaches: {
+                [key: string]: number;
+            };
+            /** Sector Breaches */
+            sector_breaches: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * PortfolioPolicyCheck
+         * @description Result of validating a proposed allocation against one portfolio's isolated mandate.
+         */
+        PortfolioPolicyCheck: {
+            /** Portfolio */
+            portfolio: string;
+            /** Strategy */
+            strategy: string;
+            /** Allowed */
+            allowed: boolean;
+            /** Effective Gross Cap */
+            effective_gross_cap: number;
+            /** Projected Gross */
+            projected_gross: number;
+            /** Reasons */
+            reasons: string[];
+        };
+        /** PortfolioPolicyRequest */
+        PortfolioPolicyRequest: {
+            /** Strategy */
+            strategy: string;
+            /** Proposed Weight */
+            proposed_weight: number;
+            /** Current Gross */
+            current_gross: number;
+        };
+        /**
+         * PortfolioProfile
+         * @description Persisted multi-portfolio mandate record.
+         */
+        PortfolioProfile: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created
+             * Format: date-time
+             */
+            created: string;
+            /** Name */
+            name: string;
+            /** Shariah Standard */
+            shariah_standard: string;
+            /** Capital Usd */
+            capital_usd: number;
+            /** Max Gross */
+            max_gross: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Max Single Name */
+            max_single_name: number;
+            /** Cash Reserve Ratio */
+            cash_reserve_ratio: number;
+            /** Allowed Strategies */
+            allowed_strategies: string[];
+            /** Active */
+            active: boolean;
+        };
         /** Position */
         Position: {
             /** Symbol */
@@ -5368,6 +7717,8 @@ export interface components {
             allowed: boolean;
             /** Reason */
             reason: string | null;
+            /** Code */
+            code?: string | null;
             /** Price */
             price: number | null;
             /** Cost */
@@ -5406,6 +7757,17 @@ export interface components {
         Promotion: {
             /** Reason */
             reason: string;
+        };
+        /** RatioCheck */
+        RatioCheck: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: number;
+            /** Limit */
+            limit: number;
+            /** Passed */
+            passed: boolean;
         };
         /** Reading */
         Reading: {
@@ -5545,6 +7907,64 @@ export interface components {
                 string
             ][];
         };
+        /**
+         * RegimePerformance
+         * @description Strategy performance summary conditioned on a single market regime label.
+         */
+        RegimePerformance: {
+            /** Regime */
+            regime: string;
+            /** Days */
+            days: number;
+            /** Share */
+            share: number;
+            /** Mean Daily */
+            mean_daily: number;
+            /** Annual Volatility */
+            annual_volatility: number;
+            /** Sharpe */
+            sharpe: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+        };
+        /**
+         * RegimeSnapshot
+         * @description Point-in-time market regime assessment with explicit uncertainty.
+         */
+        RegimeSnapshot: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Probabilities */
+            probabilities: {
+                [key: string]: number;
+            };
+            /**
+             * Dominant Regime
+             * @enum {string}
+             */
+            dominant_regime: "trending" | "ranging" | "volatile";
+            /**
+             * Volatility State
+             * @enum {string}
+             */
+            volatility_state: "low" | "normal" | "stressed";
+            /** Annual Volatility */
+            annual_volatility: number;
+            /** Volatility Percentile */
+            volatility_percentile: number;
+            /** Trend Strength */
+            trend_strength: number;
+            /** Uncertainty */
+            uncertainty: number;
+            /**
+             * Model Version
+             * @default regime-hmm-garch-v1
+             */
+            model_version: string;
+        };
         /** RegimeState */
         RegimeState: {
             /** Label */
@@ -5606,6 +8026,45 @@ export interface components {
              */
             created: string;
         };
+        /**
+         * ReplayManifest
+         * @description Canonical hashable record proving reproducible strategy replay over historical data.
+         */
+        ReplayManifest: {
+            /** Strategy Name */
+            strategy_name: string;
+            /** Spec Hash */
+            spec_hash: string;
+            /** Data Fingerprint */
+            data_fingerprint: {
+                [key: string]: unknown;
+            };
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /** Sessions */
+            sessions: number;
+            /** Initial Equity */
+            initial_equity: number;
+            /** Final Equity */
+            final_equity: number;
+            /** Total Orders */
+            total_orders: number;
+            /** Sample Orders */
+            sample_orders: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ReplayRequest */
+        ReplayRequest: {
+            /** Strategy Name */
+            strategy_name?: string | null;
+            spec?: components["schemas"]["StrategySpec"] | null;
+            /**
+             * Initial Equity
+             * @default 100000
+             */
+            initial_equity: number;
+        };
         /** ResearchResult */
         ResearchResult: {
             strategy: components["schemas"]["StrategySpec"];
@@ -5663,6 +8122,26 @@ export interface components {
              */
             cancelled: components["schemas"]["Cancelled"][];
         };
+        /**
+         * RiskAssessment
+         * @description Independent pre-trade risk and governance assessment.
+         */
+        RiskAssessment: {
+            /** Approved */
+            approved: boolean;
+            /** Halted */
+            halted: boolean;
+            /** Active Breakers */
+            active_breakers: string[];
+            /** Gross After */
+            gross_after: number;
+            /** Max Gross */
+            max_gross: number;
+            /** Breaches */
+            breaches: string[];
+            /** Reasons */
+            reasons: string[];
+        };
         /** RiskEvent */
         RiskEvent: {
             /**
@@ -5716,6 +8195,59 @@ export interface components {
             limits: components["schemas"]["Limit"][];
             /** Events */
             events: components["schemas"]["RiskEvent"][];
+        };
+        /**
+         * RoleDispatchRequest
+         * @description Request to invoke a specialized intelligence agent for a bounded action.
+         */
+        RoleDispatchRequest: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "research" | "market_analyst" | "strategy_analyst" | "portfolio_analyst" | "risk_supervisor" | "compliance_analyst" | "operations";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "read_evidence" | "run_research" | "recommend_allocation" | "veto_execution" | "flag_compliance" | "inspect_operations" | "place_unrestricted_order";
+            /** Question */
+            question: string;
+            /** Symbol */
+            symbol?: string | null;
+            /**
+             * Limit
+             * @default 10
+             */
+            limit: number;
+        };
+        /**
+         * RoleDispatchResult
+         * @description Outcome of a permission-checked role-scoped agent invocation.
+         */
+        RoleDispatchResult: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "research" | "market_analyst" | "strategy_analyst" | "portfolio_analyst" | "risk_supervisor" | "compliance_analyst" | "operations";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "read_evidence" | "run_research" | "recommend_allocation" | "veto_execution" | "flag_compliance" | "inspect_operations" | "place_unrestricted_order";
+            /** Permitted */
+            permitted: boolean;
+            /** Reason */
+            reason: string;
+            /** Answer */
+            answer?: string | null;
+            /** Citations */
+            citations?: string[];
+            /** Evidence */
+            evidence?: {
+                [key: string]: unknown;
+            };
         };
         /** Row */
         Row: {
@@ -5881,6 +8413,48 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** SelectStrategiesRequest */
+        SelectStrategiesRequest: {
+            /** Strategies */
+            strategies: string[];
+            /**
+             * Method
+             * @default bma
+             * @enum {string}
+             */
+            method: "bma" | "thompson";
+            /**
+             * Benchmark
+             * @default SPUS
+             */
+            benchmark: string;
+            /**
+             * Floor
+             * @default 0
+             */
+            floor: number;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+        };
+        /** SelectStrategiesResponse */
+        SelectStrategiesResponse: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "bma" | "thompson";
+            /** Current Regime */
+            current_regime: string;
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /** Regime Observations */
+            regime_observations: number;
+        };
         /** Sensitivity */
         Sensitivity: {
             /** Fee Bps */
@@ -6029,16 +8603,137 @@ export interface components {
                 [key: string]: number | null;
             };
         };
-        /** Signal */
-        Signal: {
-            /** Time */
-            time: string;
-            /** Weights */
-            weights: {
-                [key: string]: number;
-            };
+        /**
+         * ShariahAssessment
+         * @description Point-in-time Shariah compliance assessment attached to a decision.
+         */
+        ShariahAssessment: {
+            /** Symbol */
+            symbol: string;
+            /** Standard */
+            standard: string;
+            /** Allowed */
+            allowed: boolean;
             /** Status */
             status: string;
+            /** As Of */
+            as_of: string | null;
+            /** Source */
+            source: string;
+            /** Rationale */
+            rationale: string;
+        };
+        /**
+         * ShariahAuditReport
+         * @description Point-in-time summary of compliance status across all screened issuers.
+         */
+        ShariahAuditReport: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Standard
+             * @enum {string}
+             */
+            standard: "AAOIFI_21" | "DJIM" | "SP_SHARIAH" | "MSCI_ISLAMIC";
+            /** Total Verdicts */
+            total_verdicts: number;
+            /** Compliant Count */
+            compliant_count: number;
+            /** Watch Count */
+            watch_count: number;
+            /** Breached Count */
+            breached_count: number;
+            /** Non Compliant Symbols */
+            non_compliant_symbols: string[];
+            /** Recent Verdicts */
+            recent_verdicts: components["schemas"]["VerdictRecord"][];
+        };
+        /**
+         * ShariahVerdict
+         * @description Reproducible, timestamped Shariah screening result under a specific rulebook.
+         */
+        ShariahVerdict: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Standard
+             * @enum {string}
+             */
+            standard: "AAOIFI_21" | "DJIM" | "SP_SHARIAH" | "MSCI_ISLAMIC";
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "compliant" | "watch" | "breached_freeze_buys";
+            /** Allowed */
+            allowed: boolean;
+            /** Business Passed */
+            business_passed: boolean;
+            /** Ratios */
+            ratios: components["schemas"]["RatioCheck"][];
+            /** Min Headroom */
+            min_headroom: number | null;
+            /** Reasons */
+            reasons: string[];
+        };
+        /**
+         * Signal
+         * @description Minimal standardized signal contract shared across systematic, scanner, and ML sleeves.
+         */
+        "Signal-Input": {
+            /** Symbol */
+            symbol: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Name */
+            name: string;
+            /** Value */
+            value: number;
+            /**
+             * Direction
+             * @enum {integer}
+             */
+            direction: -1 | 0 | 1;
+            /** Horizon Days */
+            horizon_days: number;
+            /** Version */
+            version: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "systematic" | "scanner" | "ml";
+        };
+        /**
+         * SimilarityPair
+         * @description Pairwise behavioral similarity assessment between two strategies.
+         */
+        SimilarityPair: {
+            /** Strategy A */
+            strategy_a: string;
+            /** Strategy B */
+            strategy_b: string;
+            /** Return Corr */
+            return_corr: number;
+            /** Drawdown Overlap */
+            drawdown_overlap: number;
+            /** Regime Similarity */
+            regime_similarity: number;
+            /** Composite Similarity */
+            composite_similarity: number;
+            /** Is Clone */
+            is_clone: boolean;
         };
         /**
          * Sleeve
@@ -6063,6 +8758,27 @@ export interface components {
             problems: string[];
             /** Passed */
             readonly passed: boolean;
+        };
+        /**
+         * SleeveAllocation
+         * @description Result of allocating capital across uncorrelated strategy sleeves.
+         */
+        SleeveAllocation: {
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /** Gross Exposure */
+            gross_exposure: number;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "hrp" | "erc" | "inverse_vol";
+            /** Regime Scale */
+            regime_scale: number;
+            /** Notes */
+            notes: string[];
         };
         /**
          * SleeveConfig
@@ -6262,6 +8978,34 @@ export interface components {
             draft?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * StrategyDNA
+         * @description Behavioral fingerprint of a systematic or ML trading strategy.
+         */
+        StrategyDNA: {
+            /** Name */
+            name: string;
+            /** Annual Return */
+            annual_return: number;
+            /** Annual Vol */
+            annual_vol: number;
+            /** Sharpe */
+            sharpe: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Avg Holding Days */
+            avg_holding_days: number;
+            /** Annual Turnover */
+            annual_turnover: number;
+            /** Benchmark Beta */
+            benchmark_beta: number;
+            /** Regime Sharpes */
+            regime_sharpes: {
+                [key: string]: number;
+            };
+            /** Observations */
+            observations: number;
         };
         /** StrategyDefinition */
         StrategyDefinition: {
@@ -6591,7 +9335,7 @@ export interface components {
             /** Capital */
             capital: number | null;
             /** Signals */
-            signals: components["schemas"]["Signal"][];
+            signals: components["schemas"]["app__features__systematic__stats__Signal"][];
         };
         /** StrategySummary */
         StrategySummary: {
@@ -6693,6 +9437,44 @@ export interface components {
              */
             events: components["schemas"]["DriftEvent"][];
         };
+        /**
+         * StressReport
+         * @description Portfolio shock returns and correlation-breakdown volatility stress report.
+         */
+        StressReport: {
+            /** Scenarios */
+            scenarios: components["schemas"]["StressScenario"][];
+            /** Base Annual Vol */
+            base_annual_vol: number;
+            /** Stressed Annual Vol */
+            stressed_annual_vol: number;
+            /** Correlation Shock */
+            correlation_shock: number;
+            /** Stressed Var 99 1D */
+            stressed_var_99_1d: number;
+        };
+        /** StressRequest */
+        StressRequest: {
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /**
+             * Correlation Shock
+             * @default 0.9
+             */
+            correlation_shock: number;
+        };
+        /**
+         * StressScenario
+         * @description Estimated linear portfolio return under one shock scenario.
+         */
+        StressScenario: {
+            /** Name */
+            name: string;
+            /** Portfolio Return */
+            portfolio_return: number;
+        };
         /** Summary */
         Summary: {
             /** Name */
@@ -6746,6 +9528,35 @@ export interface components {
              * @description Daily bars of price history, None when unknown
              */
             days: number | null;
+        };
+        /** TailRiskRequest */
+        TailRiskRequest: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Benchmark
+             * @default SPUS
+             */
+            benchmark: string;
+            /**
+             * Threshold Quantile
+             * @default 0.9
+             */
+            threshold_quantile: number;
+            /**
+             * Tail Quantile
+             * @default 0.05
+             */
+            tail_quantile: number;
+        };
+        /** TailRiskResponse */
+        TailRiskResponse: {
+            /** Symbol */
+            symbol: string;
+            /** Benchmark */
+            benchmark: string;
+            evt: components["schemas"]["EvtTailEstimate"];
+            dependence: components["schemas"]["CopulaTailDependence"];
         };
         /** Target */
         Target: {
@@ -6874,6 +9685,55 @@ export interface components {
             /** Note */
             note: string;
         };
+        /**
+         * TradeDecision
+         * @description Structured, traceable output of the Algotr Intelligence Core.
+         */
+        TradeDecision: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Instrument */
+            instrument: string;
+            /** Strategy */
+            strategy: string;
+            market_regime: components["schemas"]["RegimeSnapshot"];
+            /** Supporting Signals */
+            supporting_signals: components["schemas"]["app__features__systematic__signals__Signal"][];
+            expected_distribution: components["schemas"]["OutcomeDistribution"];
+            /** Confidence */
+            confidence: number;
+            /** Uncertainty */
+            uncertainty: number;
+            portfolio_impact: components["schemas"]["PortfolioImpact"];
+            /** Proposed Weight */
+            proposed_weight: number;
+            /** Transaction Cost Bps */
+            transaction_cost_bps: number;
+            /** Transaction Cost Drag */
+            transaction_cost_drag: number;
+            risk_assessment: components["schemas"]["RiskAssessment"];
+            shariah_assessment: components["schemas"]["ShariahAssessment"];
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "authorize" | "do_nothing" | "reject";
+            /** Authorized */
+            authorized: boolean;
+            /** Explanation */
+            explanation: string;
+            /** Evidence Refs */
+            evidence_refs: string[];
+            data_reliability?: components["schemas"]["DataReliabilityReport"] | null;
+        };
         /** TradeStats */
         TradeStats: {
             /** Sortino */
@@ -6888,6 +9748,45 @@ export interface components {
             profit_factor: number | null;
             /** Average Days */
             average_days: number | null;
+        };
+        /**
+         * UncertaintyAssessment
+         * @description Combined epistemic disagreement and out-of-distribution uncertainty score.
+         */
+        UncertaintyAssessment: {
+            /** Ensemble Mean */
+            ensemble_mean: number;
+            /** Ensemble Std */
+            ensemble_std: number;
+            /** Disagreement Score */
+            disagreement_score: number;
+            /** Ood Distance */
+            ood_distance: number;
+            /** Ood Score */
+            ood_score: number;
+            /** Combined Uncertainty */
+            combined_uncertainty: number;
+            /** Reliable */
+            reliable: boolean;
+        };
+        /** UncertaintyRequest */
+        UncertaintyRequest: {
+            /** Predictions */
+            predictions: number[];
+            /** Training Features */
+            training_features?: number[][] | null;
+            /** Point Features */
+            point_features?: number[] | null;
+            /**
+             * Scale
+             * @default 0.02
+             */
+            scale: number;
+            /**
+             * Max Uncertainty
+             * @default 0.75
+             */
+            max_uncertainty: number;
         };
         /** Use */
         Use: {
@@ -6968,6 +9867,48 @@ export interface components {
             /** Checks */
             checks: components["schemas"]["app__quant__performance__Check"][];
         };
+        /**
+         * VerdictRecord
+         * @description Persisted bi-temporal compliance verdict row from `platform.compliance_verdicts`.
+         */
+        VerdictRecord: {
+            /** Id */
+            id: number;
+            /** Symbol */
+            symbol: string;
+            /** Standard */
+            standard: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Status */
+            status: string;
+            /** Allowed */
+            allowed: boolean;
+            /** Business Passed */
+            business_passed: boolean;
+            /** Debt Ratio */
+            debt_ratio: number | null;
+            /** Cash Ratio */
+            cash_ratio: number | null;
+            /** Receivables Ratio */
+            receivables_ratio: number | null;
+            /** Impure Income Ratio */
+            impure_income_ratio: number | null;
+            /** Min Headroom */
+            min_headroom: number | null;
+            /** Source */
+            source: string;
+            /** Rationale */
+            rationale: string;
+        };
         /** Verification */
         Verification: {
             /** Valid */
@@ -7040,13 +9981,6 @@ export interface components {
             qty: number;
             /** Price */
             price?: number | null;
-        };
-        /** WhatIfResult */
-        WhatIfResult: {
-            /** Sector */
-            sector: string;
-            /** Changes */
-            changes: components["schemas"]["Change"][];
         };
         /** Event */
         app__activity__Event: {
@@ -7172,6 +10106,13 @@ export interface components {
             /** Gates */
             gates: components["schemas"]["app__features__lifecycle__gates__Gate"][];
         };
+        /** WhatIfResult */
+        app__features__risk__router__WhatIfResult: {
+            /** Sector */
+            sector: string;
+            /** Changes */
+            changes: components["schemas"]["Change"][];
+        };
         /** Event */
         app__features__scanner__headlines__Event: {
             /**
@@ -7246,6 +10187,48 @@ export interface components {
              * @default 0
              */
             ensemble_streak: number;
+        };
+        /**
+         * Signal
+         * @description Minimal standardized signal contract shared across systematic, scanner, and ML sleeves.
+         */
+        app__features__systematic__signals__Signal: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Name */
+            name: string;
+            /** Value */
+            value: number;
+            /**
+             * Direction
+             * @enum {integer}
+             */
+            direction: -1 | 0 | 1;
+            /** Horizon Days */
+            horizon_days: number;
+            /** Version */
+            version: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "systematic" | "scanner" | "ml";
+        };
+        /** Signal */
+        app__features__systematic__stats__Signal: {
+            /** Time */
+            time: string;
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /** Status */
+            status: string;
         };
         /** Report */
         app__features__tca__service__Report: {
@@ -7346,6 +10329,24 @@ export interface components {
             name: string;
             /** Passed */
             passed: boolean;
+        };
+        /**
+         * WhatIfResult
+         * @description Result of one deterministic digital-twin stress scenario.
+         */
+        app__quant__scenarios__WhatIfResult: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Portfolio Return */
+            portfolio_return?: number | null;
+            /** Annual Vol */
+            annual_vol?: number | null;
+            /** Var 99 1D */
+            var_99_1d?: number | null;
+            /** Detail */
+            detail: string;
         };
     };
     responses: never;
@@ -7490,7 +10491,9 @@ export interface operations {
     create_order_orders_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7747,7 +10750,9 @@ export interface operations {
     create_iceberg_orders_iceberg_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7864,7 +10869,9 @@ export interface operations {
     create_algo_orders_algo_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -8350,6 +11357,39 @@ export interface operations {
             };
         };
     };
+    compute_aaoifi_per_share_ledger_purification_aaoifi_per_share_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PerShareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerShareStatement"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_bars_market_bars_get: {
         parameters: {
             query: {
@@ -8628,6 +11668,1147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DriftStatus"];
+                };
+            };
+        };
+    };
+    get_regime_intelligence_regime_get: {
+        parameters: {
+            query?: {
+                symbol?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegimeSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allocate_sleeves_intelligence_allocate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SleeveAllocation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_stress_test_intelligence_stress_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StressRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StressReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_digital_twin_intelligence_digital_twin_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigitalTwinRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigitalTwinReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_trade_decision_intelligence_evaluate_decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeDecision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_decisions_intelligence_decisions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeDecision"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_evidence_intelligence_evidence_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceDossier"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_market_opportunities_intelligence_opportunities_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpportunitiesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Opportunity"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_research_experiment_intelligence_research_factory_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentVerdict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_copilot_intelligence_copilot_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopilotQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopilotAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_command_center_intelligence_command_center_get: {
+        parameters: {
+            query?: {
+                benchmark?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandCenterSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_tail_risk_intelligence_tail_risk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TailRiskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailRiskResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_order_cost_intelligence_execution_cost_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionCostRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionCostEstimate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compute_strategy_dna_intelligence_dna_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DnaRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DnaResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compute_capacity_intelligence_capacity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapacityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapacityReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_marketplace_intelligence_marketplace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceAllocation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compute_cross_market_intelligence_cross_market_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrossMarketRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossMarketSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_counterfactual_intelligence_counterfactual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounterfactualRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterfactualOutcome"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_deterministic_replay_intelligence_replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayManifest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_graveyard_intelligence_graveyard_get: {
+        parameters: {
+            query?: {
+                strategy_name?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraveyardEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_failed_strategy_intelligence_graveyard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraveyardRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraveyardEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dispatch_role_agent_intelligence_agents_dispatch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleDispatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDispatchResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_event_study_intelligence_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventStudyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventStudyResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_uncertainty_intelligence_uncertainty_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UncertaintyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UncertaintyAssessment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forecast_cash_flows_intelligence_cash_flow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashFlowRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compute_knowledge_graph_intelligence_knowledge_graph_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeGraphRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeGraphResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_digital_laboratory_intelligence_laboratory_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaboratoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaboratoryReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_portfolio_profiles_intelligence_portfolios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioProfile"][];
+                };
+            };
+        };
+    };
+    create_portfolio_profile_intelligence_portfolios_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_policy_for_portfolio_intelligence_portfolios__name__check_policy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPolicyCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select_strategies_by_regime_intelligence_select_strategies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectStrategiesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectStrategiesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_knowledge_graph_snapshot_intelligence_knowledge_graph_snapshot_get: {
+        parameters: {
+            query?: {
+                blast_from?: string | null;
+                max_hops?: number;
+                corr_threshold?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeGraphResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_strategy_capacity_intelligence_capacity__strategy_name__get: {
+        parameters: {
+            query?: {
+                adv_notional?: number;
+                spread_bps?: number;
+                commission_bps?: number;
+                impact_coeff?: number;
+                max_participation?: number;
+            };
+            header?: never;
+            path: {
+                strategy_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapacityReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_marketplace_snapshot_intelligence_marketplace_snapshot_get: {
+        parameters: {
+            query?: {
+                total_capital_usd?: number;
+                max_strategy_share?: number;
+                max_uncertainty?: number;
+                min_net_sharpe?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceAllocation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_opportunities_snapshot_intelligence_opportunities_snapshot_get: {
+        parameters: {
+            query?: {
+                benchmark?: string;
+                min_history?: number;
+                top_k?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpportunitiesSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -9431,6 +13612,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["app__features__data_quality__router__Report"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_reliability_data_quality_reliability__symbol__get: {
+        parameters: {
+            query?: {
+                min_score?: number;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataReliabilityReport"];
                 };
             };
             /** @description Validation Error */
@@ -10477,6 +14691,171 @@ export interface operations {
             };
         };
     };
+    evaluate_snapshot_compliance_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShariahVerdict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_verdicts_compliance_verdicts__symbol__get: {
+        parameters: {
+            query?: {
+                standard?: ("AAOIFI_21" | "DJIM" | "SP_SHARIAH" | "MSCI_ISLAMIC") | null;
+                as_of?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerdictRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_impact_compliance_impact_get: {
+        parameters: {
+            query?: {
+                standard?: "AAOIFI_21" | "DJIM" | "SP_SHARIAH" | "MSCI_ISLAMIC";
+                as_of?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldImpact"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_methodologies_compliance_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FundamentalsSnapshot"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MethodologyComparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_audit_report_compliance_audit_report_get: {
+        parameters: {
+            query?: {
+                standard?: "AAOIFI_21" | "DJIM" | "SP_SHARIAH" | "MSCI_ISLAMIC";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShariahAuditReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_limits_settings_limits_get: {
         parameters: {
             query?: never;
@@ -10974,7 +15353,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WhatIfResult"];
+                    "application/json": components["schemas"]["app__features__risk__router__WhatIfResult"];
                 };
             };
             /** @description Validation Error */

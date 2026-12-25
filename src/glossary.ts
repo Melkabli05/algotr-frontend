@@ -157,6 +157,18 @@ const TERMS: Record<string, string> = {
   "bid size": "Quantity offered at the bid.",
   "ask size": "Quantity offered at the ask.",
   depth: "How much is offered at each price level.",
+  "data reliability":
+    "A 0–100 score checking missing bars, stale timestamps, duplicates, and anomalies. Instruments below threshold are blocked from trading.",
+  "portfolio mandates":
+    "Isolated risk, cash-reserve, strategy allow-list, and Shariah policy profiles. They do not represent separate brokerage accounts.",
+  "strategy graveyard":
+    "Institutional memory of failed or retired strategy hypotheses and why they were rejected, preventing repeated dead-end research.",
+  "digital twin":
+    "An on-demand forward simulation of portfolio return quantiles, factor dominance, and standardized stress scenarios.",
+  "blast radius":
+    "Multi-hop exposure path showing which strategies, sectors, and compliance states are linked to a selected node in the knowledge graph.",
+  "decision pipeline":
+    "The five-stage autonomous flow from market intelligence through strategy selection, portfolio construction, risk/Shariah governance, and execution authorization.",
   ladder: "Prices with the size waiting at each; click to place a limit order there.",
   shariah: "Whether the symbol passes the Shariah screen; buys of failing stocks are refused.",
   purification: "The share of income from impure sources that must be given away.",

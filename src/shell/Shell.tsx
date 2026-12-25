@@ -2,6 +2,7 @@ import { Button, Callout } from "@blueprintjs/core";
 import { useCallback, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { ErrorBoundary } from "../components/ErrorBoundary";
+import { CopilotDrawer } from "../components/intelligence/CopilotDrawer";
 import { SymbolDrawer } from "../components/SymbolDrawer";
 import { WorkspaceTabs } from "../components/WorkspaceTabs";
 import { normalizeSymbol } from "../forms/validation";
@@ -22,6 +23,7 @@ import { TicketContext, type TicketStart } from "./ticket";
 export function Shell() {
   const [theme, toggleTheme, setTheme] = useTheme();
   const [collapsed, setCollapsed] = usePref("nav-collapsed", false);
+  const [density] = usePref<"compact" | "comfortable" | "expanded">("ui-density", "comfortable");
   const zone = useTimezone();
   const phone = usePhone();
   const navigate = useNavigate();
@@ -30,6 +32,7 @@ export function Shell() {
     document.body.classList.toggle("is-phone", phone);
   }, [phone]);
   const [ticket, setTicket] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const [start, setStart] = useState<TicketStart>();
   const [inspectedSymbol, setInspectedSymbol] = useState<string | null>(null);
   const focused = useFocusedSymbol();
@@ -49,14 +52,22 @@ export function Shell() {
       <ThemeActionContext.Provider value={setTheme}>
         <TicketContext.Provider value={open}>
           <SymbolDrawerContext.Provider value={openSymbol}>
-            <div className={`shell${collapsed ? " shell-collapsed" : ""}`} data-timezone={zone}>
+            <div
+              className={`shell${collapsed ? " shell-collapsed" : ""}`}
+              data-timezone={zone}
+              data-density={density}
+            >
               <a className="skip-link" href="#main-content">
                 Skip to main content
               </a>
               <EnvTint />
               <Hotkeys />
               <Sidebar collapsed={collapsed} onToggleCollapse={() => setCollapsed((c) => !c)} />
-              <TopBar theme={theme} toggleTheme={toggleTheme} />
+              <TopBar
+                theme={theme}
+                toggleTheme={toggleTheme}
+                onOpenCopilot={() => setCopilotOpen(true)}
+              />
               <main id="main-content" tabIndex={-1} className="shell-main">
                 <CriticalStrip />
                 <StaleBanner />
@@ -97,6 +108,7 @@ export function Shell() {
                 />
               </HotkeyTip>
               <SymbolDrawer symbol={inspectedSymbol} onClose={() => setInspectedSymbol(null)} />
+              <CopilotDrawer isOpen={copilotOpen} onClose={() => setCopilotOpen(false)} />
               <OrderTicket isOpen={ticket} onClose={() => setTicket(false)} initial={start} />
             </div>
           </SymbolDrawerContext.Provider>

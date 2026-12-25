@@ -1,0 +1,208 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { INTELLIGENCE_PATHS } from "../api/invalidation";
+import { buildActionItems } from "../components/desk/actionInboxModel";
+import {
+  DecisionDetail,
+  decisionActionMeta,
+  type TradeDecision,
+} from "../components/intelligence/DecisionDetail";
+import { THEME_PALETTE } from "../shell/palette";
+
+function makeDecision(overrides: Partial<TradeDecision> = {}): TradeDecision {
+  return {
+    id: "00000000-0000-0000-0000-000000000001",
+    as_of: "2026-12-25",
+    instrument: "SPUS",
+    strategy: "halal-etf-trend",
+    market_regime: {
+      as_of: "2026-12-25",
+      probabilities: { trending: 0.65, ranging: 0.25, volatile: 0.1 },
+      dominant_regime: "trending",
+      volatility_state: "normal",
+      annual_volatility: 0.14,
+      volatility_percentile: 0.45,
+      trend_strength: 0.72,
+      uncertainty: 0.22,
+      model_version: "regime-hmm-garch-v1",
+    },
+    supporting_signals: [
+      {
+        symbol: "SPUS",
+        as_of: "2026-12-25",
+        name: "sma_200",
+        value: 1.0,
+        direction: 1,
+        horizon_days: 21,
+        version: "v1",
+        source: "systematic",
+      },
+    ],
+    expected_distribution: {
+      horizon_days: 21,
+      paths: 2000,
+      prob_positive: 0.62,
+      expected_return: 0.015,
+      median_return: 0.012,
+      p05: -0.055,
+      p25: -0.015,
+      p75: 0.04,
+      p95: 0.085,
+      var_95: 0.055,
+      var_99: 0.08,
+      expected_shortfall_95: 0.07,
+      expected_shortfall_99: 0.095,
+      prob_breach_limit: 0.03,
+      loss_limit: 0.1,
+      volatility_forecast: 0.14,
+    },
+    confidence: 0.78,
+    uncertainty: 0.22,
+    portfolio_impact: {
+      instrument: "SPUS",
+      current_weight: 0.05,
+      proposed_weight: 0.1,
+      delta_weight: 0.05,
+      gross_before: 0.45,
+      gross_after: 0.5,
+      vol_before: 0.11,
+      vol_after: 0.118,
+      delta_vol: 0.008,
+      var_99_1d_before: 0.018,
+      var_99_1d_after: 0.019,
+      single_name_breaches: {},
+      sector_breaches: {},
+    },
+    proposed_weight: 0.1,
+    transaction_cost_bps: 6.5,
+    transaction_cost_drag: 0.00065,
+    risk_assessment: {
+      approved: true,
+      halted: false,
+      active_breakers: [],
+      gross_after: 0.5,
+      max_gross: 1.0,
+      breaches: [],
+      reasons: [],
+    },
+    shariah_assessment: {
+      symbol: "SPUS",
+      standard: "AAOIFI_21",
+      allowed: true,
+      status: "compliant",
+      as_of: "2026-12-20",
+      source: "compliance_verdicts:manual",
+      rationale: "Passed AAOIFI Standard 21 thresholds.",
+    },
+    action: "authorize",
+    authorized: true,
+    explanation: "All independent risk and Shariah governance gates passed.",
+    evidence_refs: ["decision:spus:2026-12-25", "verdict:AAOIFI_21:SPUS"],
+    data_reliability: {
+      symbol: "SPUS",
+      timeframe: "1Day",
+      score: 94,
+      tradable: true,
+      observations: 252,
+      duplicate_timestamps: 0,
+      missing_sessions: 0,
+      stale_sessions: 0,
+      anomalies: 0,
+      cross_source_mismatches: 0,
+      reasons: [],
+    },
+    ...overrides,
+  };
+}
+
+function renderWithProviders(node: React.ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{node}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("Intelligence Core UI contracts", () => {
+  it("maps decision actions to non-color-only metadata", () => {
+    expect(decisionActionMeta("authorize")).toMatchObject({
+      label: "Authorized",
+      intent: "success",
+    });
+    expect(decisionActionMeta("do_nothing")).toMatchObject({
+      label: "Hold / Do nothing",
+      intent: "warning",
+    });
+    expect(decisionActionMeta("reject")).toMatchObject({
+      label: "Rejected",
+      intent: "danger",
+    });
+  });
+
+  it("renders authorized TradeDecision with risk, Shariah, reliability, and ticket action", () => {
+    renderWithProviders(<DecisionDetail decision={makeDecision()} />);
+    expect(screen.getByText(/Authorized: SPUS/)).toBeInTheDocument();
+    expect(screen.getByText("94/100")).toBeInTheDocument();
+    expect(screen.getByText("Open in ticket")).toBeInTheDocument();
+    expect(screen.getByText("verdict:AAOIFI_21:SPUS")).toBeInTheDocument();
+  });
+
+  it("hides ticket handoff and surfaces failure reasons on rejected TradeDecision", () => {
+    renderWithProviders(
+      <DecisionDetail
+        decision={makeDecision({
+          action: "reject",
+          authorized: false,
+          risk_assessment: {
+            approved: false,
+            halted: false,
+            active_breakers: ["daily_loss"],
+            gross_after: 0.9,
+            max_gross: 1.0,
+            breaches: ["single_name"],
+            reasons: ["Single-name limit exceeded"],
+          },
+          shariah_assessment: {
+            symbol: "SPUS",
+            standard: "AAOIFI_21",
+            allowed: false,
+            status: "breached_freeze_buys",
+            as_of: "2026-12-20",
+            source: "compliance_verdicts:test",
+            rationale: "Debt ratio breached 30% threshold",
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/Rejected: SPUS/)).toBeInTheDocument();
+    expect(screen.queryByText("Open in ticket")).not.toBeInTheDocument();
+    expect(screen.getByText(/Active breakers: daily_loss/)).toBeInTheDocument();
+    expect(screen.getByText("Debt ratio breached 30% threshold")).toBeInTheDocument();
+  });
+
+  it("escalates active breakers, rejections, and non-compliant impacts in ActionInbox", () => {
+    const items = buildActionItems({
+      activeBreakers: 2,
+      recentRejections: 3,
+      nonCompliantImpacts: [{ symbol: "XYZ", action_required: "liquidate" }],
+    });
+    expect(items.find((i) => i.id === "active-breakers")?.severity).toBe("critical");
+    expect(items.find((i) => i.id === "shariah-impact-XYZ")?.severity).toBe("critical");
+    expect(items.find((i) => i.id === "recent-rejections")?.severity).toBe("warning");
+  });
+
+  it("keeps institutional M3 palette aligned across dark and light themes and registers invalidation paths", () => {
+    expect(THEME_PALETTE.light.accent).toBe("#0e5a6d");
+    expect(THEME_PALETTE.dark.accent).toBe("#7fd0e3");
+    expect(THEME_PALETTE.light.surface).toBe("#f8fafb");
+    expect(THEME_PALETTE.dark.surface).toBe("#101417");
+    expect(INTELLIGENCE_PATHS).toContain("/intelligence/command-center");
+    expect(INTELLIGENCE_PATHS).toContain("/intelligence/decisions");
+    expect(INTELLIGENCE_PATHS).toContain("/intelligence/graveyard");
+    expect(INTELLIGENCE_PATHS).toContain("/intelligence/portfolios");
+  });
+});

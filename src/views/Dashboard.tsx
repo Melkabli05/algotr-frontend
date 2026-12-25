@@ -22,6 +22,7 @@ import {
 } from "../components/cells";
 import { ActionInbox } from "../components/desk/ActionInbox";
 import { DeskBrief } from "../components/desk/DeskBrief";
+import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
 import type { Mark, Point } from "../components/EquityChart";
 import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
@@ -459,6 +460,7 @@ export function Dashboard() {
             dayPl={displayDayPl ?? null}
             lastEquity={data?.last_equity ?? displayEquity ?? null}
           />
+          <IntelligenceOverview compact />
           <section className="panel strip" aria-label="Portfolio summary">
             <Figure
               lead

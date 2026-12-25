@@ -23,6 +23,7 @@ import { useTicket } from "../shell/ticket";
 import { useStream } from "../stream/store";
 import { notifySuccess } from "../toaster";
 import { Figure } from "./Figure";
+import { EvaluateDecisionDialog } from "./intelligence/DecisionDetail";
 import { usePortfolioPnlStream } from "./portfolio/usePortfolioPnlStream";
 
 const OPEN_STATUSES = ["new", "accepted", "partially_filled", "held", "pending_new"];
@@ -73,6 +74,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
   const savedThesis = pair ? (theses[pair] ?? theses[norm]) : undefined;
   const [thesisDraft, setThesisDraft] = useState("");
   const [planDraft, setPlanDraft] = useState("");
+  const [evalOpen, setEvalOpen] = useState(false);
 
   useEffect(() => {
     if (!pair) {
@@ -105,6 +107,20 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
     "get",
     "/compliance/screen/{symbol}",
     { params: { path: { symbol: pair } } },
+    { enabled: isOpen && pair.length > 0, retry: false, staleTime: 60_000 },
+  );
+
+  const reliability = api.useQuery(
+    "get",
+    "/data-quality/reliability/{symbol}",
+    { params: { path: { symbol: pair } } },
+    { enabled: isOpen && pair.length > 0, retry: false, staleTime: 60_000 },
+  );
+
+  const verdicts = api.useQuery(
+    "get",
+    "/compliance/verdicts/{symbol}",
+    { params: { path: { symbol: pair }, query: { limit: 5 } } },
     { enabled: isOpen && pair.length > 0, retry: false, staleTime: 60_000 },
   );
 
@@ -191,6 +207,9 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
             <Button outlined icon="timeline-line-chart" onClick={handleOpenChart}>
               Full chart
             </Button>
+            <Button outlined icon="shield" onClick={() => setEvalOpen(true)}>
+              Evaluate
+            </Button>
           </div>
 
           <section className="panel strip" aria-label="Quote summary">
@@ -238,6 +257,57 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
               <p className="muted m-0">Checking Shariah screening…</p>
             ) : (
               <p className="muted m-0">Shariah screen unavailable while backend is offline.</p>
+            )}
+            {(verdicts.data ?? []).length > 0 ? (
+              <HTMLTable compact className="table-full num mt-1">
+                <thead>
+                  <tr>
+                    <th>As of</th>
+                    <th>Standard</th>
+                    <th>Status</th>
+                    <th>Allowed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(verdicts.data ?? []).map((v) => (
+                    <tr key={v.id}>
+                      <td>{v.as_of}</td>
+                      <td>{v.standard}</td>
+                      <td>{v.status.replaceAll("_", " ")}</td>
+                      <td className={v.allowed ? "gain" : "loss"}>{v.allowed ? "Yes" : "No"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </HTMLTable>
+            ) : null}
+          </section>
+
+          <section className="stack-xs" aria-label="Data reliability">
+            <h3 className="panel-title m-0">Data reliability</h3>
+            {reliability.data ? (
+              <div className="m3-sub-card stack-xs">
+                <div className="panel-head">
+                  <span className="num">
+                    <strong>{reliability.data.score.toFixed(0)}/100</strong>{" "}
+                    <span className="muted">({reliability.data.observations} obs)</span>
+                  </span>
+                  <Tag minimal round intent={reliability.data.tradable ? "success" : "danger"}>
+                    {reliability.data.tradable ? "Tradable" : "Blocked"}
+                  </Tag>
+                </div>
+                <span className="muted num">
+                  Missing {reliability.data.missing_sessions} · Stale{" "}
+                  {reliability.data.stale_sessions} · Dups {reliability.data.duplicate_timestamps} ·
+                  Anomalies {reliability.data.anomalies}
+                </span>
+                {reliability.data.reasons.length > 0 ? (
+                  <p className="muted m-0">{reliability.data.reasons.join(" · ")}</p>
+                ) : null}
+              </div>
+            ) : reliability.isLoading ? (
+              <p className="muted m-0">Scoring data reliability…</p>
+            ) : (
+              <p className="muted m-0">Data reliability score unavailable for {pair}.</p>
             )}
           </section>
 
@@ -352,6 +422,11 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
           </section>
         </div>
       ) : null}
+      <EvaluateDecisionDialog
+        isOpen={evalOpen}
+        onClose={() => setEvalOpen(false)}
+        initialSymbol={pair || "SPUS"}
+      />
     </Drawer>
   );
 }

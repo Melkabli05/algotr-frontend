@@ -20,6 +20,9 @@ export interface ActionInboxInput {
   driftCutStreams?: { name: string; until?: string | null }[];
   reconciliationDiffs?: { symbol?: string; kind?: string }[];
   systemErrors?: { name: string; detail?: string }[];
+  activeBreakers?: number;
+  recentRejections?: number;
+  nonCompliantImpacts?: { symbol: string; action_required: string }[];
 }
 
 const SEVERITY_RANK: Record<ActionSeverity, number> = {
@@ -143,6 +146,41 @@ export function buildActionItems(input: ActionInboxInput): DeskActionItem[] {
       detail: firstError.detail || "Check trading node and market data feed status.",
       actionLabel: "Check System",
       route: "/system",
+    });
+  }
+
+  if ((input.activeBreakers ?? 0) > 0) {
+    const count = input.activeBreakers ?? 0;
+    items.push({
+      id: "active-breakers",
+      severity: "critical",
+      title: `${count} active risk breaker${count === 1 ? "" : "s"}`,
+      detail: "Autonomous risk supervisor has tripped one or more execution breakers.",
+      actionLabel: "Review Safety",
+      route: "/risk",
+    });
+  }
+
+  for (const impact of input.nonCompliantImpacts ?? []) {
+    items.push({
+      id: `shariah-impact-${impact.symbol}`,
+      severity: impact.action_required === "liquidate" ? "critical" : "warning",
+      title: `${impact.symbol} Shariah action: ${impact.action_required.replaceAll("_", " ")}`,
+      detail: "Bi-temporal compliance verdict flags this held position.",
+      actionLabel: `Inspect ${impact.symbol}`,
+      symbol: impact.symbol,
+    });
+  }
+
+  if ((input.recentRejections ?? 0) > 0) {
+    const count = input.recentRejections ?? 0;
+    items.push({
+      id: "recent-rejections",
+      severity: "warning",
+      title: `${count} recently rejected or denied command${count === 1 ? "" : "s"}`,
+      detail: "Inspect governance reasons in the Decision History or Audit Log.",
+      actionLabel: "Open Audit",
+      route: "/audit",
     });
   }
 

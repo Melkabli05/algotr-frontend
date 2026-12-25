@@ -1,14 +1,30 @@
-import { Button, Callout, HTMLSelect, InputGroup, Tag } from "@blueprintjs/core";
+import {
+  Button,
+  Callout,
+  HTMLSelect,
+  HTMLTable,
+  InputGroup,
+  Tab,
+  Tabs,
+  Tag,
+} from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
+import { useDecisionsQuery } from "../api/queries";
 import type { components } from "../api/schema";
-import { Explained } from "../components/Explained";
+import { Explained, Th } from "../components/Explained";
 import { Grid } from "../components/Grid";
+import {
+  DecisionDrawer,
+  decisionActionMeta,
+  type TradeDecision,
+} from "../components/intelligence/DecisionDetail";
 import { Loadable } from "../components/Loadable";
 import { download } from "../csv";
-import { time } from "../format";
+import { percent, time } from "../format";
 import { page } from "../glossary";
+import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
 import { notifySuccess } from "../toaster";
 
@@ -31,7 +47,10 @@ const COLUMNS: ColDef<Entry>[] = [
 
 export function Audit() {
   const dark = useDark();
+  const [tab, setTab] = usePref<"chain" | "decisions">("audit-tab", "chain");
   const trail = api.useQuery("get", "/systematic/audit", { params: { query: { limit: 2000 } } });
+  const decisions = useDecisionsQuery(100);
+  const [selectedDecision, setSelectedDecision] = useState<TradeDecision | null>(null);
   const [kind, setKind] = useState("all");
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<Entry>();
@@ -52,11 +71,10 @@ export function Audit() {
     [entries, kind, needle],
   );
   const check = trail.data?.verification;
-  return (
+  const decisionRows = decisions.data ?? [];
+
+  const chainPanel = (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("Audit log")}>Audit log</Explained>
-      </h1>
       {check ? (
         <Callout intent={check.valid ? "success" : "danger"} compact>
           {check.valid
@@ -159,6 +177,83 @@ export function Audit() {
           <pre className="payload">{JSON.stringify(chosen.payload, null, 2)}</pre>
         </section>
       ) : null}
+    </div>
+  );
+
+  const decisionsPanel = (
+    <section className="panel stack-sm">
+      <Loadable
+        query={decisions}
+        rows={5}
+        isEmpty={decisionRows.length === 0}
+        empty="No persisted trade decisions yet."
+        emptyIcon="shield"
+      >
+        <HTMLTable compact striped interactive className="table-full num">
+          <thead>
+            <tr>
+              <Th>As of</Th>
+              <Th>Instrument</Th>
+              <Th>Strategy</Th>
+              <Th>Action</Th>
+              <Th className="right">Weight</Th>
+              <Th className="right">Conf.</Th>
+              <Th className="right">Uncert.</Th>
+              <Th>Governance</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {decisionRows.map((d) => {
+              const meta = decisionActionMeta(d.action);
+              return (
+                <tr key={d.id} onClick={() => setSelectedDecision(d)} style={{ cursor: "pointer" }}>
+                  <td>{d.as_of}</td>
+                  <td>
+                    <strong>{d.instrument}</strong>
+                  </td>
+                  <td>{d.strategy}</td>
+                  <td>
+                    <Tag minimal round intent={meta.intent} icon={meta.icon}>
+                      {meta.label}
+                    </Tag>
+                  </td>
+                  <td className="right">{percent(d.proposed_weight, 1)}</td>
+                  <td className="right">{percent(d.confidence, 0)}</td>
+                  <td className="right">{percent(d.uncertainty, 0)}</td>
+                  <td>
+                    <div className="m3-badge-row">
+                      <Tag minimal intent={d.risk_assessment.approved ? "success" : "danger"}>
+                        Risk {d.risk_assessment.approved ? "OK" : "Block"}
+                      </Tag>
+                      <Tag minimal intent={d.shariah_assessment.allowed ? "success" : "danger"}>
+                        Shariah {d.shariah_assessment.allowed ? "OK" : "Block"}
+                      </Tag>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </HTMLTable>
+      </Loadable>
+      <DecisionDrawer decision={selectedDecision} onClose={() => setSelectedDecision(null)} />
+    </section>
+  );
+
+  return (
+    <div className="stack">
+      <h1 className="panel-title m-0">
+        <Explained text={page("Audit log")}>Audit log</Explained>
+      </h1>
+      <Tabs
+        id="audit-tabs"
+        selectedTabId={tab}
+        onChange={(next) => setTab(next as "chain" | "decisions")}
+        renderActiveTabPanelOnly
+      >
+        <Tab id="chain" title="Hash-chained log" panel={chainPanel} />
+        <Tab id="decisions" title="Decision records" panel={decisionsPanel} />
+      </Tabs>
     </div>
   );
 }

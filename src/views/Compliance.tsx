@@ -1,4 +1,4 @@
-import { Button, Callout, HTMLTable, Tag } from "@blueprintjs/core";
+import { Button, Callout, HTMLTable, Tab, Tabs, Tag } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo } from "react";
@@ -7,6 +7,11 @@ import { invalidateCompliance } from "../api/invalidation";
 import { Explained, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
+import {
+  AaoifiAndAuditPanel,
+  MethodologyComparePanel,
+  PortfolioImpactPanel,
+} from "../components/intelligence/ShariahGovernancePanels";
 import { Loadable } from "../components/Loadable";
 import { download } from "../csv";
 import { money, percent } from "../format";
@@ -66,6 +71,10 @@ export function Compliance() {
     },
   });
   const [onlyHeld, setOnlyHeld] = usePref("compliance-only-held", false);
+  const [tab, setTab] = usePref<"screening" | "compare" | "purification">(
+    "compliance-tab",
+    "screening",
+  );
   const rows = useMemo<Screened[]>(() => {
     const ratio = (symbol: string) => {
       const found = ratios.data?.[symbol];
@@ -98,24 +107,9 @@ export function Compliance() {
   const washes = (realized.data?.rows ?? []).filter((row) => (row.disallowed ?? 0) > 0);
   const washesThisMonth = washes.filter((row) => row.closed.startsWith(month));
   const statement = purification.data;
-  return (
+  const screeningTab = (
     <div className="stack">
-      <h1 className="panel-title m-0">
-        <Explained text={page("Compliance")}>Compliance</Explained>
-      </h1>
-      <section className="panel strip">
-        <Figure lead label="Holdings compliant" value={value ? percent(compliant / value) : "—"} />
-        <Figure label="Wash sales this month" value={washesThisMonth.length} />
-        <Figure
-          label={statement?.year ? `To purify, ${statement.year}` : "To purify"}
-          value={money(statement ? Number(statement.owed) : null)}
-        />
-        <Figure
-          label="Pattern day trading"
-          value="Not applicable"
-          note="FINRA retired the rule on 4 June 2026"
-        />
-      </section>
+      <PortfolioImpactPanel />
       <section className="panel stack">
         <div className="panel-head">
           <h2 className="panel-title m-0 grow">Shariah screening</h2>
@@ -157,6 +151,11 @@ export function Compliance() {
           />
         </Loadable>
       </section>
+    </div>
+  );
+
+  const purificationTab = (
+    <div className="stack">
       <div className="grid-2">
         <section className="panel stack">
           <div className="panel-head">
@@ -304,6 +303,38 @@ export function Compliance() {
           </p>
         </section>
       </div>
+      <AaoifiAndAuditPanel />
+    </div>
+  );
+
+  return (
+    <div className="stack">
+      <h1 className="panel-title m-0">
+        <Explained text={page("Compliance")}>Compliance</Explained>
+      </h1>
+      <section className="panel strip">
+        <Figure lead label="Holdings compliant" value={value ? percent(compliant / value) : "—"} />
+        <Figure label="Wash sales this month" value={washesThisMonth.length} />
+        <Figure
+          label={statement?.year ? `To purify, ${statement.year}` : "To purify"}
+          value={money(statement ? Number(statement.owed) : null)}
+        />
+        <Figure
+          label="Pattern day trading"
+          value="Not applicable"
+          note="FINRA retired the rule on 4 June 2026"
+        />
+      </section>
+      <Tabs
+        id="compliance-tabs"
+        selectedTabId={tab}
+        onChange={(next) => setTab(next as "screening" | "compare" | "purification")}
+        renderActiveTabPanelOnly
+      >
+        <Tab id="screening" title="Screening & portfolio impact" panel={screeningTab} />
+        <Tab id="compare" title="Methodology & verdicts" panel={<MethodologyComparePanel />} />
+        <Tab id="purification" title="Purification & audit report" panel={purificationTab} />
+      </Tabs>
     </div>
   );
 }

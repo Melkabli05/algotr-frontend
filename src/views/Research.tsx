@@ -5,6 +5,14 @@ import { api, detail } from "../api/client";
 import type { components } from "../api/schema";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
+import {
+  DnaCapacityPanel,
+  GraveyardPanel,
+  LaboratoryPanel,
+  ReplayPanel,
+  ResearchFactoryPanel,
+  RoleAgentsPanel,
+} from "../components/intelligence/ResearchIntelligencePanels";
 import { Loadable } from "../components/Loadable";
 import { VolatilitySurface } from "../components/volatility/VolatilitySurface";
 import { day, percent, signedPercent, time } from "../format";
@@ -473,10 +481,22 @@ function VolatilityLab() {
   );
 }
 
-const TABS = ["lab", "agents", "finrl", "scanner", "volatility"] as const;
+const TABS = [
+  "factory",
+  "laboratory",
+  "dna",
+  "graveyard",
+  "replay",
+  "roles",
+  "lab",
+  "agents",
+  "finrl",
+  "scanner",
+  "volatility",
+] as const;
 
 export function Research() {
-  const [tab, setTab] = usePref<(typeof TABS)[number]>("research-tab", "lab");
+  const [tab, setTab] = usePref<(typeof TABS)[number]>("research-tab", "factory");
   return (
     <div className="stack">
       <h1 className="panel-title m-0">
@@ -488,8 +508,14 @@ export function Research() {
         onChange={(next) => setTab(next as (typeof TABS)[number])}
         renderActiveTabPanelOnly
       >
+        <Tab id="factory" title="Factory" panel={<ResearchFactoryPanel />} />
+        <Tab id="laboratory" title="Lab & Market" panel={<LaboratoryPanel />} />
+        <Tab id="dna" title="DNA & Capacity" panel={<DnaCapacityPanel />} />
+        <Tab id="graveyard" title="Graveyard" panel={<GraveyardPanel />} />
+        <Tab id="replay" title="Replay" panel={<ReplayPanel />} />
+        <Tab id="roles" title="AI Roles" panel={<RoleAgentsPanel />} />
         <Tab id="lab" title="Rule lab" panel={<RuleLab />} />
-        <Tab id="agents" title="Agents" panel={<Agents />} />
+        <Tab id="agents" title="RL Agents" panel={<Agents />} />
         <Tab id="finrl" title="FinRL" panel={<Finrl />} />
         <Tab id="scanner" title="Scanner" panel={<Scanner />} />
         <Tab id="volatility" title="Volatility" panel={<VolatilityLab />} />

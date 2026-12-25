@@ -1,12 +1,26 @@
-import { Button, Callout, Collapse, HTMLSelect, HTMLTable, Tag } from "@blueprintjs/core";
+import {
+  Button,
+  Callout,
+  Collapse,
+  HTMLSelect,
+  HTMLTable,
+  NumericInput,
+  Tag,
+} from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { api, detail } from "../api/client";
+import { useDecisionsQuery } from "../api/queries";
 import { Chart } from "../components/Chart";
 import { numClass } from "../components/cells";
 import { Explained, PanelTitle, Th } from "../components/Explained";
 import { Grid } from "../components/Grid";
+import {
+  DecisionDrawer,
+  decisionActionMeta,
+  type TradeDecision,
+} from "../components/intelligence/DecisionDetail";
 import { Loadable } from "../components/Loadable";
 import { percent, signedPercent, time } from "../format";
 import { page } from "../glossary";
@@ -375,6 +389,172 @@ export function Detail({
   );
 }
 
+function DecisionsAndCounterfactuals() {
+  const decisions = useDecisionsQuery(25);
+  const [selected, setSelected] = useState<TradeDecision | null>(null);
+  const [horizonDays, setHorizonDays] = useState(5);
+  const [delayDays, setDelayDays] = useState(1);
+
+  const counterfactual = api.useMutation("post", "/intelligence/counterfactual");
+  const rows = decisions.data ?? [];
+
+  return (
+    <div className="stack">
+      <section className="panel stack-sm">
+        <PanelTitle>Trade decisions</PanelTitle>
+        <Loadable
+          query={decisions}
+          rows={3}
+          isEmpty={rows.length === 0}
+          empty="No persisted trade decisions yet."
+        >
+          <HTMLTable compact striped interactive className="table-full num">
+            <thead>
+              <tr>
+                <Th>As of</Th>
+                <Th>Instrument</Th>
+                <Th>Strategy</Th>
+                <Th>Action</Th>
+                <Th className="right">Weight</Th>
+                <Th className="right">Conf.</Th>
+                <Th className="right">Uncert.</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((d) => {
+                const meta = decisionActionMeta(d.action);
+                return (
+                  <tr key={d.id} onClick={() => setSelected(d)} style={{ cursor: "pointer" }}>
+                    <td>{d.as_of}</td>
+                    <td>
+                      <strong>{d.instrument}</strong>
+                    </td>
+                    <td>{d.strategy}</td>
+                    <td>
+                      <Tag minimal round intent={meta.intent} icon={meta.icon}>
+                        {meta.label}
+                      </Tag>
+                    </td>
+                    <td className="right">{percent(d.proposed_weight, 1)}</td>
+                    <td className="right">{percent(d.confidence, 0)}</td>
+                    <td className="right">{percent(d.uncertainty, 0)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </HTMLTable>
+        </Loadable>
+      </section>
+
+      <section className="panel stack-sm">
+        <div className="panel-head">
+          <div className="row">
+            <h2 className="panel-title m-0">Counterfactual analysis</h2>
+            <Tag minimal round>
+              On-demand
+            </Tag>
+          </div>
+          <div className="inline-actions">
+            <NumericInput
+              style={{ width: 76 }}
+              min={1}
+              max={60}
+              value={horizonDays}
+              onValueChange={(v) => Number.isFinite(v) && setHorizonDays(v)}
+              aria-label="Horizon days"
+            />
+            <NumericInput
+              style={{ width: 68 }}
+              min={1}
+              max={10}
+              value={delayDays}
+              onValueChange={(v) => Number.isFinite(v) && setDelayDays(v)}
+              aria-label="Delay days"
+            />
+            <Button
+              small
+              intent="primary"
+              icon="play"
+              loading={counterfactual.isPending}
+              onClick={() =>
+                counterfactual.mutate({
+                  body: { horizon_days: horizonDays, delay_days: delayDays, limit: 20 },
+                })
+              }
+            >
+              Compare baselines
+            </Button>
+          </div>
+        </div>
+        {counterfactual.isError ? (
+          <Callout intent="danger" compact>
+            {detail(counterfactual.error)}
+          </Callout>
+        ) : null}
+        {counterfactual.data ? (
+          counterfactual.data.length === 0 ? (
+            <p className="muted m-0">
+              No persisted decisions available for counterfactual analysis.
+            </p>
+          ) : (
+            <HTMLTable compact striped className="table-full num">
+              <thead>
+                <tr>
+                  <Th>As of</Th>
+                  <Th>Instrument</Th>
+                  <Th>Action</Th>
+                  <Th className="right">Actual</Th>
+                  <Th className="right">Half size</Th>
+                  <Th className="right">Delayed</Th>
+                  <Th className="right">Regret vs 0</Th>
+                  <Th>Verdict</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {counterfactual.data.map((row) => (
+                  <tr key={row.decision_id}>
+                    <td>{row.as_of}</td>
+                    <td>{row.instrument}</td>
+                    <td>{row.action}</td>
+                    <td className="right">
+                      {row.actual_pnl_contribution == null
+                        ? "—"
+                        : signedPercent(row.actual_pnl_contribution, 2)}
+                    </td>
+                    <td className="right">
+                      {row.half_size_pnl_contribution == null
+                        ? "—"
+                        : signedPercent(row.half_size_pnl_contribution, 2)}
+                    </td>
+                    <td className="right">
+                      {row.delayed_pnl_contribution == null
+                        ? "—"
+                        : signedPercent(row.delayed_pnl_contribution, 2)}
+                    </td>
+                    <td className="right">
+                      {row.regret_vs_no_trade == null
+                        ? "—"
+                        : signedPercent(row.regret_vs_no_trade, 2)}
+                    </td>
+                    <td className="muted">{row.verdict}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </HTMLTable>
+          )
+        ) : (
+          <p className="muted m-0">
+            Compares persisted decisions against no-trade, half-size, and delayed-execution
+            baselines over {horizonDays} trading days.
+          </p>
+        )}
+      </section>
+
+      <DecisionDrawer decision={selected} onClose={() => setSelected(null)} />
+    </div>
+  );
+}
+
 export function Signals() {
   const dark = useDark();
   const ppo = api.useQuery("get", "/systematic/agents/{algorithm}/explanations", {
@@ -493,6 +673,7 @@ export function Signals() {
       </div>
       <h2 className="panel-title mt-2">Prediction outcomes</h2>
       <Outcomes />
+      <DecisionsAndCounterfactuals />
     </div>
   );
 }

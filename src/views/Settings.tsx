@@ -900,6 +900,10 @@ function Universes() {
 function Display() {
   const zone = useTimezone();
   const [theme, setTheme] = useThemeControl();
+  const [density, setDensity] = usePref<"compact" | "comfortable" | "expanded">(
+    "ui-density",
+    "comfortable",
+  );
   return (
     <section className="panel stack">
       <PanelTitle>Display</PanelTitle>
@@ -911,6 +915,18 @@ function Display() {
           options={[
             { value: "dark", label: "Dark" },
             { value: "light", label: "Light" },
+          ]}
+        />
+      </FormGroup>
+      <FormGroup label="Information density" inline>
+        <SegmentedControl
+          small
+          value={density}
+          onValueChange={(value) => setDensity(value as "compact" | "comfortable" | "expanded")}
+          options={[
+            { value: "compact", label: "Compact" },
+            { value: "comfortable", label: "Comfortable" },
+            { value: "expanded", label: "Expanded" },
           ]}
         />
       </FormGroup>

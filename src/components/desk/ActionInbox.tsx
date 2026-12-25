@@ -2,7 +2,12 @@ import { Button, Icon, Tag } from "@blueprintjs/core";
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
-import { useAutomationQuery, useSystemStatusQuery } from "../../api/queries";
+import {
+  useAutomationQuery,
+  useCommandCenterQuery,
+  useComplianceImpactQuery,
+  useSystemStatusQuery,
+} from "../../api/queries";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
 import { buildActionItems } from "./actionInboxModel";
 
@@ -21,6 +26,8 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
 
   const automation = useAutomationQuery();
   const status = useSystemStatusQuery();
+  const cc = useCommandCenterQuery("SPUS", 10);
+  const impact = useComplianceImpactQuery("AAOIFI_21");
   const limits = api.useQuery("get", "/orders/limits", undefined, { staleTime: 60_000 });
   const holdings = api.useQuery("get", "/compliance/holdings", undefined, { staleTime: 30_000 });
   const drift = api.useQuery("get", "/drift/status", undefined, {
@@ -53,6 +60,14 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
       .filter((check) => check.level === "error")
       .map((check) => ({ name: check.name, detail: check.detail }));
 
+    const failingSet = new Set(failingHoldings.map((h) => h.symbol));
+    const nonCompliantImpacts = (impact.data ?? [])
+      .filter((item) => item.action_required !== "none" && !failingSet.has(item.symbol))
+      .map((item) => ({
+        symbol: item.symbol,
+        action_required: item.action_required,
+      }));
+
     return buildActionItems({
       killState: automation.data?.kill_state,
       haltedReason: automation.data?.halted,
@@ -63,6 +78,9 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
       driftCutStreams,
       reconciliationDiffs,
       systemErrors,
+      activeBreakers: cc.data?.active_breaker_count,
+      recentRejections: cc.data?.recent_rejection_count,
+      nonCompliantImpacts,
     });
   }, [
     automation.data?.kill_state,
@@ -74,6 +92,9 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
     drift.data?.streams,
     ledger.data?.differences,
     status.data?.checks,
+    cc.data?.active_breaker_count,
+    cc.data?.recent_rejection_count,
+    impact.data,
   ]);
 
   const backendOffline = automation.isError || status.isError || holdings.isError || ledger.isError;

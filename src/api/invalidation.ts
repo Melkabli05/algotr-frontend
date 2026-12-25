@@ -58,11 +58,24 @@ export const LEDGER_PATHS: readonly GetPath[] = [
 export const COMPLIANCE_PATHS: readonly GetPath[] = [
   "/compliance/holdings",
   "/compliance/universe",
+  "/compliance/impact",
+  "/compliance/audit-report",
   "/scanner/latest",
   "/scanner/crypto",
   "/ledger/purification",
   "/ledger/purification/ratios",
   "/activity",
+];
+
+export const INTELLIGENCE_PATHS: readonly GetPath[] = [
+  "/intelligence/command-center",
+  "/intelligence/decisions",
+  "/intelligence/evidence",
+  "/intelligence/graveyard",
+  "/intelligence/portfolios",
+  "/intelligence/regime",
+  "/intelligence/opportunities/snapshot",
+  "/intelligence/knowledge-graph/snapshot",
 ];
 
 export const SETTINGS_PATHS: readonly GetPath[] = [
@@ -155,4 +168,8 @@ export function invalidateCompliance(client: QueryClient): Promise<void> {
 
 export function invalidateSettings(client: QueryClient): Promise<void> {
   return invalidatePaths(client, SETTINGS_PATHS);
+}
+
+export function invalidateIntelligence(client: QueryClient): Promise<void> {
+  return invalidatePaths(client, INTELLIGENCE_PATHS);
 }

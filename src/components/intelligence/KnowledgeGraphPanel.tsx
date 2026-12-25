@@ -1,0 +1,204 @@
+import { Button, HTMLTable, Tag } from "@blueprintjs/core";
+import * as d3 from "d3";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../../api/client";
+import type { components } from "../../api/schema";
+import { themePalette } from "../../shell/palette";
+import { useDark } from "../../shell/theme";
+import { Th } from "../Explained";
+import { Loadable } from "../Loadable";
+
+type GraphNode = components["schemas"]["GraphNode"];
+
+interface SimNode extends d3.SimulationNodeDatum {
+  id: string;
+  label: string;
+  kind: GraphNode["kind"];
+}
+
+interface SimLink extends d3.SimulationLinkDatum<SimNode> {
+  kind: string;
+  weight: number;
+}
+
+/**
+ * Financial Knowledge Graph rendered from the canonical server-derived snapshot.
+ * Clicking any node computes its multi-hop blast radius across strategies, sectors, and status.
+ */
+export function KnowledgeGraphPanel() {
+  const dark = useDark();
+  const colors = themePalette(dark);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [blastFrom, setBlastFrom] = useState<string | null>(null);
+
+  const snapshot = api.useQuery(
+    "get",
+    "/intelligence/knowledge-graph/snapshot",
+    {
+      params: {
+        query: {
+          max_hops: 2,
+          ...(blastFrom ? { blast_from: blastFrom } : {}),
+        },
+      },
+    },
+    { staleTime: 60_000 },
+  );
+
+  const data = snapshot.data;
+
+  useEffect(() => {
+    const svgEl = svgRef.current;
+    if (!svgEl || !data) return;
+    const width = 760;
+    const height = 380;
+    const svg = d3.select(svgEl);
+    svg.selectAll("*").remove();
+    svg.attr("viewBox", `0 0 ${width} ${height}`);
+
+    const nodes: SimNode[] = data.graph.nodes.map((n) => ({
+      id: n.id,
+      label: n.label,
+      kind: n.kind,
+    }));
+    const nodeById = new Set(nodes.map((n) => n.id));
+    const links: SimLink[] = data.graph.edges
+      .filter((e) => nodeById.has(e.source) && nodeById.has(e.target))
+      .map((e) => ({
+        source: e.source,
+        target: e.target,
+        kind: e.kind,
+        weight: e.weight,
+      }));
+
+    const colorFor = (kind: GraphNode["kind"]) => {
+      if (kind === "strategy") return colors.accent;
+      if (kind === "instrument") return colors.gain;
+      if (kind === "sector") return colors.tertiary;
+      if (kind === "compliance_status") return colors.warn;
+      return colors.loss;
+    };
+
+    const sim = d3
+      .forceSimulation(nodes)
+      .force(
+        "link",
+        d3
+          .forceLink<SimNode, SimLink>(links)
+          .id((d) => d.id)
+          .distance(72),
+      )
+      .force("charge", d3.forceManyBody().strength(-220))
+      .force("center", d3.forceCenter(width / 2, height / 2))
+      .force("collision", d3.forceCollide(26));
+
+    const linkGroup = svg
+      .append("g")
+      .attr("stroke", colors.rule)
+      .attr("stroke-opacity", 0.7)
+      .selectAll("line")
+      .data(links)
+      .join("line")
+      .attr("stroke-width", (d) => Math.max(1, Math.min(3, Math.abs(d.weight) * 2.5)));
+
+    const nodeGroup = svg
+      .append("g")
+      .selectAll("g")
+      .data(nodes)
+      .join("g")
+      .style("cursor", "pointer")
+      .on("click", (_event, d) => setBlastFrom(d.id));
+
+    nodeGroup
+      .append("circle")
+      .attr("r", (d) => (d.id === blastFrom ? 13 : d.kind === "strategy" ? 11 : 8))
+      .attr("fill", (d) => colorFor(d.kind))
+      .attr("stroke", (d) => (d.id === blastFrom ? colors.ink : colors.surface))
+      .attr("stroke-width", (d) => (d.id === blastFrom ? 2.5 : 1.5));
+
+    nodeGroup
+      .append("text")
+      .text((d) => d.label)
+      .attr("x", 14)
+      .attr("y", 4)
+      .attr("fill", colors.ink)
+      .attr("font-size", 11)
+      .attr("font-family", "IBM Plex Mono, monospace");
+
+    sim.on("tick", () => {
+      linkGroup
+        .attr("x1", (d) => (d.source as SimNode).x ?? 0)
+        .attr("y1", (d) => (d.source as SimNode).y ?? 0)
+        .attr("x2", (d) => (d.target as SimNode).x ?? 0)
+        .attr("y2", (d) => (d.target as SimNode).y ?? 0);
+
+      nodeGroup.attr("transform", (d) => {
+        const x = Math.max(24, Math.min(width - 24, d.x ?? width / 2));
+        const y = Math.max(24, Math.min(height - 24, d.y ?? height / 2));
+        return `translate(${x},${y})`;
+      });
+    });
+
+    return () => {
+      sim.stop();
+    };
+  }, [data, colors, blastFrom]);
+
+  return (
+    <section className="panel stack-sm" aria-labelledby="kg-title">
+      <div className="panel-head">
+        <div className="row">
+          <h2 className="panel-title m-0" id="kg-title">
+            Exposure knowledge graph
+          </h2>
+          {data ? (
+            <Tag minimal round className="num">
+              {data.graph.node_count} nodes · {data.graph.edge_count} edges
+            </Tag>
+          ) : null}
+        </div>
+        {blastFrom ? (
+          <Button small minimal icon="cross" onClick={() => setBlastFrom(null)}>
+            Clear focus ({blastFrom})
+          </Button>
+        ) : null}
+      </div>
+      <p className="muted m-0">
+        Canonical server snapshot linking catalog strategies, instruments, sectors, and compliance
+        status. Click any node to compute its 2-hop blast radius.
+      </p>
+      <Loadable
+        query={snapshot}
+        rows={4}
+        isEmpty={!data || data.graph.node_count === 0}
+        empty="No graph nodes available"
+      >
+        <svg ref={svgRef} className="kg-canvas" role="img" aria-label="Financial knowledge graph" />
+      </Loadable>
+      {blastFrom && data && data.blast_radius.length > 0 ? (
+        <HTMLTable compact striped className="table-full num">
+          <thead>
+            <tr>
+              <Th>Exposed node</Th>
+              <Th>Kind</Th>
+              <Th className="right">Hops</Th>
+              <Th className="right">Weight</Th>
+              <Th>Path</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.blast_radius.slice(0, 12).map((item) => (
+              <tr key={`${item.target_id}-${item.hops}`}>
+                <td>{item.target_id}</td>
+                <td>{item.target_kind}</td>
+                <td className="right">{item.hops}</td>
+                <td className="right">{item.propagated_weight.toFixed(3)}</td>
+                <td className="muted">{item.path.join(" → ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </HTMLTable>
+      ) : null}
+    </section>
+  );
+}

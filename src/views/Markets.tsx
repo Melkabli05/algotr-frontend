@@ -10,6 +10,11 @@ import { dayMs, fillMarkers, traceCandles, traceMarkers } from "../components/ch
 import { Explained, PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
+import {
+  CrossMarketAndEventsPanel,
+  OpportunityScannerPanel,
+  RegimeAndReliabilityStrip,
+} from "../components/intelligence/MarketIntelligencePanels";
 import { Loadable } from "../components/Loadable";
 import { barStart } from "../components/liveBars";
 import { type Focus, PriceChart } from "../components/PriceChart";
@@ -342,6 +347,8 @@ export function Markets() {
       <h1 className="panel-title m-0">
         <Explained text={page("Markets")}>Markets</Explained>
       </h1>
+      <RegimeAndReliabilityStrip symbol={symbol} />
+      <OpportunityScannerPanel onPickSymbol={pick} />
       <div className="markets">
         <Watchlist chosen={symbol} onPick={pick} />
         <section className="panel stack">
@@ -446,6 +453,7 @@ export function Markets() {
         </section>
       </div>
       <VolatilitySurface symbol={symbol} spot={last} dark={dark} />
+      <CrossMarketAndEventsPanel activeSymbol={symbol} />
       <SymbolNews symbol={symbol} />
       <section className="panel stack">
         <div className="row">

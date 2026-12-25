@@ -82,3 +82,103 @@ export function useStreamSymbolsQuery(enabled = true) {
     staleTime: 300_000,
   });
 }
+
+export function useCommandCenterQuery(benchmark = "SPUS", limit = 10, enabled = true) {
+  return api.useQuery(
+    "get",
+    "/intelligence/command-center",
+    { params: { query: { benchmark, limit } } },
+    {
+      enabled,
+      staleTime: 20_000,
+      refetchInterval: 45_000,
+    },
+  );
+}
+
+export function useRegimeQuery(symbol = "SPUS", enabled = true) {
+  return api.useQuery(
+    "get",
+    "/intelligence/regime",
+    { params: { query: { symbol } } },
+    {
+      enabled: enabled && symbol.trim().length > 0,
+      staleTime: 60_000,
+      retry: false,
+    },
+  );
+}
+
+export function useDecisionsQuery(limit = 20, enabled = true) {
+  return api.useQuery(
+    "get",
+    "/intelligence/decisions",
+    { params: { query: { limit } } },
+    {
+      enabled,
+      staleTime: 15_000,
+      refetchInterval: 45_000,
+    },
+  );
+}
+
+export function useEvidenceQuery(limit = 10, enabled = true) {
+  return api.useQuery(
+    "get",
+    "/intelligence/evidence",
+    { params: { query: { limit } } },
+    {
+      enabled,
+      staleTime: 20_000,
+      refetchInterval: 45_000,
+    },
+  );
+}
+
+export function usePortfoliosQuery(enabled = true) {
+  return api.useQuery("get", "/intelligence/portfolios", undefined, {
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useGraveyardQuery(strategyName?: string, limit = 100, enabled = true) {
+  return api.useQuery(
+    "get",
+    "/intelligence/graveyard",
+    {
+      params: {
+        query: {
+          limit,
+          ...(strategyName ? { strategy_name: strategyName } : {}),
+        },
+      },
+    },
+    {
+      enabled,
+      staleTime: 30_000,
+    },
+  );
+}
+
+export function useComplianceImpactQuery(
+  standard: "AAOIFI_21" | "DJIM" | "SP_SHARIAH" | "MSCI_ISLAMIC" = "AAOIFI_21",
+  enabled = true,
+) {
+  return api.useQuery(
+    "get",
+    "/compliance/impact",
+    { params: { query: { standard } } },
+    {
+      enabled,
+      staleTime: 30_000,
+    },
+  );
+}
+
+export function useStrategyCatalogQuery(enabled = true) {
+  return api.useQuery("get", "/systematic/strategies", undefined, {
+    enabled,
+    staleTime: 300_000,
+  });
+}
