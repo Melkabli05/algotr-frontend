@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 
 export interface TicketStart {
   symbol: string;
+  decisionId?: string;
   side?: "buy" | "sell";
   price?: number;
   qty?: number;

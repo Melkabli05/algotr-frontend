@@ -21,12 +21,37 @@ jobs:
       - run: pnpm build
   api-contract:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: algotr
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: algotr_browser_e2e_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U algotr -d algotr_browser_e2e_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+psycopg://algotr:ci-only@localhost:5432/algotr_browser_e2e_test
+      ALPACA_API_KEY: test
+      ALPACA_API_SECRET: test
+      ALPACA_PAPER: "true"
+      AI_AGENTS: "false"
+      AUTO_FETCH_MODELS: "false"
+      NODE_MODE: validate
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           repository: Melkabli05/algotr-backend
-          ref: main
+          # Cross-repository alignment PR checks the corresponding backend PR.
+          # The main branch and every unrelated branch still verify backend main.
+          ref: ${{ (github.head_ref == 'feat/backend-research-alignment' || github.ref_name == 'feat/backend-research-alignment') && 'refs/pull/2/head' || 'main' }}
+          persist-credentials: false
           path: backend
       - uses: astral-sh/setup-uv@v6
         with:
@@ -46,3 +71,25 @@ jobs:
         working-directory: backend
       - run: pnpm exec openapi-typescript "$RUNNER_TEMP/openapi.json" -o src/api/schema.d.ts
       - run: git diff --exit-code -- src/api/schema.d.ts
+      - run: pnpm build
+      - name: Install pinned browser test tool
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --no-package-lock playwright@1.66.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Migrate isolated browser test database
+        run: uv run --locked alembic upgrade head
+        working-directory: backend
+      - name: Real HTTP and Chromium autonomous integration smoke
+        run: |
+          export ALGO_SMOKE_IDS="$RUNNER_TEMP/algotr-browser-ids.json"
+          export ALGO_SMOKE_AUDIT="$RUNNER_TEMP/algotr-browser-audit.jsonl"
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright"
+          (cd backend && uv run --locked python ../scripts/autonomous-smoke-api.py) > "$RUNNER_TEMP/algotr-browser.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/algotr-browser.log"' EXIT
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:8099/health; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8099/health
+          node scripts/autonomous-smoke.cjs

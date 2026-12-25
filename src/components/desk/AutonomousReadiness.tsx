@@ -1,59 +1,54 @@
-import { Callout } from "@blueprintjs/core";
+import { Callout, Tag } from "@blueprintjs/core";
 import { api } from "../../api/client";
-import { useAccountQuery, useAutomationQuery } from "../../api/queries";
 import { SectionCard } from "../SectionCard";
 
 export function AutonomousReadiness() {
   const readiness = api.useQuery("get", "/systematic/readiness", undefined, {
     refetchInterval: 60000,
   });
-  const account = useAccountQuery();
-  const automation = useAutomationQuery();
-  const a = account.isError ? undefined : account.data;
-  const s = automation.isError ? undefined : automation.data;
+  const data = readiness.isError ? undefined : readiness.data;
   return (
     <SectionCard
       title="Autonomous operations"
-      info="Configuration and reported blockers are not proof of trading authorization."
+      info="A consolidated evidence check, not trading authorization."
     >
-      <Callout compact intent={readiness.data?.state === "blocked" ? "danger" : "warning"}>
-        {readiness.isError
-          ? "Readiness unavailable"
-          : (readiness.data?.state ?? "Checking readiness")}
-        {readiness.data?.reasons?.map((reason) => (
-          <div key={reason}>{reason}</div>
-        ))}
+      <Callout compact intent={data?.state === "blocked" ? "danger" : "warning"}>
+        <strong>
+          {readiness.isError ? "Readiness unavailable" : (data?.state ?? "Checking readiness")}
+        </strong>
+        <div>Trading authorization: Not verified</div>
       </Callout>
-      <div className="m3-stat-grid">
-        <div>
-          <span className="muted">Account environment</span>
-          <div>{a ? (a.paper ? "Paper" : "Live") : "Unknown"}</div>
+      {data?.checked_at ? (
+        <span className="muted caption">Checked {new Date(data.checked_at).toLocaleString()}</span>
+      ) : null}
+      {data?.checks?.length ? (
+        <div className="stack-xs">
+          {data.checks.map((check) => (
+            <div className="m3-sub-card stack-xs" key={check.name}>
+              <div className="panel-head">
+                <strong>{check.name}</strong>
+                <Tag
+                  minimal
+                  intent={
+                    check.state === "blocked"
+                      ? "danger"
+                      : check.state === "degraded"
+                        ? "warning"
+                        : check.state === "clear"
+                          ? "success"
+                          : "none"
+                  }
+                >
+                  {check.state}
+                </Tag>
+              </div>
+              <span className="muted">{check.detail}</span>
+            </div>
+          ))}
         </div>
-        <div>
-          <span className="muted">Automation mode</span>
-          <div>{s?.config.mode ?? "Unknown"}</div>
-        </div>
-        <div>
-          <span className="muted">Broker restriction</span>
-          <div>{a ? (a.trading_blocked ? "Blocked" : "No block reported") : "Unknown"}</div>
-        </div>
-        <div>
-          <span className="muted">Automation halt</span>
-          <div>{s ? (s.halted ?? "No halt reported") : "Unknown"}</div>
-        </div>
-        <div>
-          <span className="muted">Kill state</span>
-          <div>{s?.kill_state ?? "Unknown"}</div>
-        </div>
-        <div>
-          <span className="muted">Trading authorization</span>
-          <div>
-            {a?.trading_blocked || s?.halted || s?.config.mode === "off"
-              ? "Blocked or disabled"
-              : "Not verified"}
-          </div>
-        </div>
-      </div>
+      ) : (
+        data?.reasons?.map((reason) => <div key={reason}>{reason}</div>)
+      )}
     </SectionCard>
   );
 }

@@ -31,6 +31,7 @@ import { normalizeSymbol } from "../../forms/validation";
 import { usePhone } from "../../shell/mobile";
 import { useTicket } from "../../shell/ticket";
 import { notifySuccess } from "../../toaster";
+import { LinkedCommand } from "../desk/ExecutionTrace";
 import { Th } from "../Explained";
 import { Figure } from "../Figure";
 import { StatusBadge } from "../StatusBadge";
@@ -154,6 +155,12 @@ export function DecisionDetail({
   const phone = usePhone();
   const account = useAccountQuery();
   const orders = useOpenOrdersQuery();
+  const trace = api.useQuery(
+    "get",
+    "/intelligence/decisions/{decision_id}/trace",
+    { params: { path: { decision_id: decision.id } } },
+    { enabled: !isPreview, refetchInterval: 30000 },
+  );
 
   const meta = decisionActionMeta(decision.action);
   const lifecycle = decisionLifecycleState(decision, { isPreview });
@@ -204,7 +211,11 @@ export function DecisionDetail({
               title="Opens the manual Order Ticket for review; does not auto-submit."
               onClick={() => {
                 onAfterTicket?.();
-                openTicket({ symbol: decision.instrument, side: "buy" });
+                openTicket({
+                  symbol: decision.instrument,
+                  side: "buy",
+                  ...(isPreview ? {} : { decisionId: decision.id, route: "direct" as const }),
+                });
               }}
             >
               Open in ticket
@@ -474,11 +485,26 @@ export function DecisionDetail({
           </div>
         ) : null}
 
+        {!isPreview ? (
+          <div className="m3-rail-divider stack-xs">
+            <h3 className="panel-title m-0">Linked execution evidence</h3>
+            {trace.isError ? (
+              <span className="muted">Linked evidence unavailable.</span>
+            ) : trace.isLoading ? (
+              <span className="muted">Loading linked execution…</span>
+            ) : !trace.data?.commands?.length ? (
+              <span className="muted">No explicitly linked commands recorded.</span>
+            ) : (
+              trace.data.commands.map((item) => (
+                <LinkedCommand key={item.command?.id ?? item.events[0]?.time} evidence={item} />
+              ))
+            )}
+          </div>
+        ) : null}
         <div className="m3-rail-divider stack-xs">
           <div className="panel-head">
             <h3 className="panel-title m-0">
-              Recent Broker Orders on {decision.instrument} (symbol-matched; backend does not link
-              order IDs to decision IDs)
+              Recent Broker Orders on {decision.instrument} (symbol-matched; not linked evidence)
             </h3>
           </div>
           {orders.isLoading ? (

@@ -191,6 +191,59 @@ function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: O
 
     const pathname = new URL(url, window.location.origin).pathname;
 
+    if (pathname === "/systematic/readiness") {
+      return reply({
+        state: "blocked",
+        reasons: ["Data missing"],
+        authorization_verified: false,
+        checked_at: "2026-12-25T14:35:00Z",
+        checks: [
+          { name: "Market data", state: "unknown", detail: "Missing completed bars" },
+          { name: "Reconciliation", state: "blocked", detail: "Ledger mismatch" },
+        ],
+      });
+    }
+    if (pathname === "/systematic/execution-trace") {
+      return reply([
+        {
+          id: 7,
+          time: "2026-12-25T14:35:00Z",
+          target_batch_id: null,
+          equity: 1000,
+          targets: [],
+          weights: {},
+          notes: [],
+          orders: [],
+          detail: "Dry run",
+          command_id: null,
+          command: null,
+          events: [],
+          node_orders: [],
+          fills: [],
+        },
+      ]);
+    }
+    if (pathname.startsWith("/intelligence/decisions/") && pathname.endsWith("/trace")) {
+      return reply({
+        decision_id: decisions[0]?.id,
+        commands: [
+          {
+            command: { id: "linked-command", status: "done" },
+            events: [{ id: 1, time: "2026-12-25T14:35:00Z", status: "pending" }],
+            node_orders: [],
+            fills: [
+              {
+                trade_id: "linked-fill",
+                instrument_id: "SPUS.ALPACA",
+                quantity: 1,
+                price: "42.50",
+                time: "2026-12-25T14:36:00Z",
+              },
+            ],
+          },
+        ],
+      });
+    }
     if (pathname === "/systematic/automation") {
       return reply({
         config: { mode: "paper", engine: "nautilus", max_drawdown: 0.1, paused: [] },
@@ -456,6 +509,10 @@ describe("IntelligenceOverview & CommandCenter", () => {
     expect(screen.getByText("Recent trade decisions")).toBeInTheDocument();
     expect(await screen.findByText("halal-etf-trend")).toBeInTheDocument();
 
+    expect(await screen.findByText("Ledger mismatch")).toBeInTheDocument();
+    expect(screen.getByText("Trading authorization: Not verified")).toBeInTheDocument();
+    expect(await screen.findByText(/Decision 7 ·/)).toBeInTheDocument();
+
     // Verify no order submission occurred automatically
     expect(requests.some((r) => r.method === "POST" && r.url.includes("/orders"))).toBe(false);
   });
@@ -617,16 +674,23 @@ describe("Decision lifecycle & DecisionDetail", () => {
     });
     expect(
       within(ordersSection).getByText(
-        /Recent Broker Orders on SPUS \(symbol-matched; backend does not link order IDs to decision IDs\)/i,
+        /Recent Broker Orders on SPUS \(symbol-matched; not linked evidence\)/i,
       ),
     ).toBeInTheDocument();
     expect(await within(ordersSection).findByText("$42.50")).toBeInTheDocument();
+    expect(await within(ordersSection).findByText("linked-command")).toBeInTheDocument();
+    expect(await within(ordersSection).findByText(/Fill SPUS.ALPACA/)).toBeInTheDocument();
     expect(within(ordersSection).queryByText("market")).not.toBeInTheDocument();
 
     // Desktop ticket handoff opens ticket without posting an order
     const ticketBtn = screen.getByRole("button", { name: "Open in ticket" });
     await user.click(ticketBtn);
-    expect(onTicket).toHaveBeenCalledWith({ symbol: "SPUS", side: "buy" });
+    expect(onTicket).toHaveBeenCalledWith({
+      symbol: "SPUS",
+      side: "buy",
+      decisionId: makeDecision().id,
+      route: "direct",
+    });
     expect(requests.some((r) => r.method === "POST")).toBe(false);
   });
 

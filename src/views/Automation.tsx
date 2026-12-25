@@ -751,6 +751,16 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
         cellClass: numClass,
       },
       {
+        field: "promoted_by",
+        headerName: "Promotion actor",
+        minWidth: 160,
+      },
+      {
+        field: "promotion_reason",
+        headerName: "Promotion evidence",
+        minWidth: 230,
+      },
+      {
         headerName: "Action",
         sortable: false,
         minWidth: 170,
@@ -782,6 +792,9 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
                 Roll back
               </Button>
             );
+          }
+          if (item.model_type === "rl_agent" && !item.promoted_at) {
+            return <span className="muted caption">Automated forward gate</span>;
           }
           return (
             <Button
