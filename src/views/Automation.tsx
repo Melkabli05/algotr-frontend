@@ -380,10 +380,10 @@ function Lifecycle({ setAsk }: { setAsk: (ask: Ask) => void }) {
                   intent="success"
                   onClick={() =>
                     setAsk({
-                      title: `Approve ${item.title} for live`,
+                      title: `Approve ${item.title} for production stage`,
                       action: "Approve",
                       intent: "success",
-                      note: "The canary passed every gate. Live trades its full allocation.",
+                      note: "The backend rechecks canary evidence and authorization. Production stage does not change the brokerage account environment.",
                       run: async (reason) => {
                         await approve.mutateAsync({
                           params: { path: { name: item.name } },
@@ -394,11 +394,16 @@ function Lifecycle({ setAsk }: { setAsk: (ask: Ask) => void }) {
                     })
                   }
                 >
-                  Approve live
+                  Approve production
                 </Button>
               ) : null}
-              <Button small outlined onClick={() => setTransitionTarget(item)}>
-                Change stage
+              <Button
+                small
+                outlined
+                disabled={item.stage === "retired"}
+                onClick={() => setTransitionTarget(item)}
+              >
+                Demote or retire
               </Button>
             </div>
           );

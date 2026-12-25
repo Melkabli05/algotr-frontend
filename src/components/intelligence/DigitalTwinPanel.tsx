@@ -468,7 +468,7 @@ export function DigitalTwinPanel() {
           {cost.data ? (
             <div className="m3-stat-grid">
               <Figure
-                label="Total cost"
+                label="Estimated cost (assumption-based)"
                 value={`${cost.data.total_cost_bps.toFixed(1)} bps`}
                 note={money(cost.data.total_cost_usd)}
               />

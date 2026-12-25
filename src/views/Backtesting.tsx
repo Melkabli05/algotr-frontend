@@ -288,7 +288,7 @@ function Form() {
               checked={event}
               disabled={phone}
               onChange={() => setEvent(!event)}
-              label="Verify best in Nautilus"
+              label="Compare best in Nautilus (approximate)"
               className="m-0"
             />
           ) : (
@@ -676,9 +676,9 @@ function Result({
           ))}
           {run.event ? (
             <p className="num m-0">
-              Nautilus: CAGR {percent(run.event.event.cagr)} against{" "}
+              Approximate Nautilus comparison: CAGR {percent(run.event.event.cagr)} against{" "}
               {percent(run.event.vector.cagr)} vectorised, gap {signedPercent(run.event.cagr_gap)} a
-              year
+              year. {run.event.execution_assumptions}. Not trading authorization.
             </p>
           ) : null}
         </SectionCard>
@@ -720,7 +720,7 @@ export function Backtesting() {
       <PageHeader
         title="Backtesting"
         glossaryKey="Backtesting"
-        info="Parameter sweeps, deflated Sharpe ratios, walk-forward folds, and optional Nautilus event-driven verification."
+        info="Parameter sweeps, deflated Sharpe ratios, walk-forward folds, and optional approximate Nautilus execution comparison."
         badges={
           <>
             <StatusBadge kind="dataNature" value="historical" label="Historical sweeps" compact />

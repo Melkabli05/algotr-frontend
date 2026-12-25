@@ -23,9 +23,42 @@ export function ResearchCatalogue() {
               <p>{model.description}</p>
               <Tag minimal>Research only</Tag>
               {model.latest ? (
-                <pre style={{ overflow: "auto", maxHeight: 320 }}>
-                  {JSON.stringify(model.latest, null, 2)}
-                </pre>
+                <div className="stack-xs">
+                  {typeof model.latest.error === "string" ? (
+                    <Callout intent="warning" compact>
+                      {model.latest.error}
+                    </Callout>
+                  ) : null}
+                  {typeof model.latest.metrics === "object" && model.latest.metrics !== null ? (
+                    <dl>
+                      {Object.entries(model.latest.metrics)
+                        .filter(
+                          ([, value]) =>
+                            typeof value === "number" ||
+                            typeof value === "string" ||
+                            value === null,
+                        )
+                        .map(([key, value]) => (
+                          <div className="row" key={key}>
+                            <dt className="grow">{statusLabel(key)}</dt>
+                            <dd className="num">
+                              {typeof value === "number"
+                                ? Number.isFinite(value)
+                                  ? value.toPrecision(4)
+                                  : "Unavailable"
+                                : (value ?? "Unavailable")}
+                            </dd>
+                          </div>
+                        ))}
+                    </dl>
+                  ) : null}
+                  <details>
+                    <summary>Evaluation provenance and audit evidence</summary>
+                    <pre style={{ overflow: "auto", maxHeight: 320 }}>
+                      {JSON.stringify(model.latest, null, 2)}
+                    </pre>
+                  </details>
+                </div>
               ) : (
                 <p className="muted">No evaluation evidence reported.</p>
               )}

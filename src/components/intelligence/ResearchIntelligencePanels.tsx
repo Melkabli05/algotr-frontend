@@ -272,7 +272,13 @@ export function ResearchFactoryPanel() {
             <>
               <StatusBadge
                 kind="risk"
-                value={data.approved ? "normal" : "critical"}
+                value={
+                  data.verdict === "approved"
+                    ? "normal"
+                    : data.verdict === "inconclusive"
+                      ? "elevated"
+                      : "critical"
+                }
                 label={data.verdict.toUpperCase()}
                 compact
               />
@@ -288,12 +294,16 @@ export function ResearchFactoryPanel() {
           }
         >
           <div className="m3-stat-grid">
+            <Figure label="Cumulative trials" value={data.trial_count} />
             <Figure label="OOS days" value={data.oos_days} />
             <Figure label="Net Sharpe" value={data.net_sharpe.toFixed(2)} />
             <Figure label="Net CAGR" value={signedPercent(data.net_cagr, 1)} />
             <Figure label="Max drawdown" value={percent(data.max_drawdown, 1)} />
             <Figure label="Deflated Sharpe" value={percent(data.deflated_sharpe, 0)} />
-            <Figure label="PBO" value={data.pbo == null ? "—" : percent(data.pbo, 0)} />
+            <Figure
+              label="PBO"
+              value={data.pbo == null ? "Insufficient evidence" : percent(data.pbo, 0)}
+            />
             <Figure label="Alpha (ann.)" value={signedPercent(data.benchmark_alpha_annual, 2)} />
             <Figure
               label="Beta / IR"
@@ -586,6 +596,13 @@ export function LaboratoryPanel() {
               Window {lab.data.common_start} to {lab.data.common_end} ({lab.data.sessions} sessions
               · {lab.data.fee_bps} bps) · Winner: {lab.data.winner ?? "none"}
             </span>
+            <div className="strip">
+              <Figure label="Cumulative trials" value={lab.data.trial_count} />
+              <Figure
+                label="PBO"
+                value={lab.data.pbo == null ? "Insufficient evidence" : percent(lab.data.pbo, 0)}
+              />
+            </div>
             <Grid
               rows={lab.data.competitors}
               columns={competitorCols}
@@ -639,6 +656,10 @@ export function LaboratoryPanel() {
                 <div className="strip">
                   <Figure label="Total capital" value={money(marketplace.data.total_capital_usd)} />
                   <Figure label="Cash reserve" value={money(marketplace.data.cash_reserve_usd)} />
+                  <Figure
+                    label="Allocation method"
+                    value={marketplace.data.allocation_method.replaceAll("_", " ")}
+                  />
                 </div>
                 <Grid
                   rows={snapshotRows}
@@ -933,6 +954,10 @@ export function LaboratoryPanel() {
                     value={money(customMarket.data.total_capital_usd)}
                   />
                   <Figure label="Cash reserve" value={money(customMarket.data.cash_reserve_usd)} />
+                  <Figure
+                    label="Allocation method"
+                    value={customMarket.data.allocation_method.replaceAll("_", " ")}
+                  />
                 </div>
                 <Grid
                   rows={customRows}

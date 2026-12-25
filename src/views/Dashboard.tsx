@@ -20,6 +20,7 @@ import {
   toneClass,
 } from "../components/cells";
 import { ActionInbox } from "../components/desk/ActionInbox";
+import { AutonomousReadiness } from "../components/desk/AutonomousReadiness";
 import { DeskBrief } from "../components/desk/DeskBrief";
 import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
 import { RiskStatusStrip } from "../components/desk/RiskStatusStrip";
@@ -318,6 +319,7 @@ export function Dashboard() {
 
   return (
     <div className="stack">
+      <AutonomousReadiness />
       <PageHeader
         title="Desk"
         glossaryKey="Dashboard"

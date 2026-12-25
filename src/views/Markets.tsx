@@ -308,7 +308,11 @@ function RegimeAndTailRiskPanel({ symbol }: { symbol: string }) {
                 />
                 <Figure
                   label="ES 99% / 99.5%"
-                  value={`${percent(tailRisk.data.evt.expected_shortfall_99, 2)} / ${percent(tailRisk.data.evt.expected_shortfall_995, 2)}`}
+                  value={
+                    tailRisk.data.evt.expected_shortfall_valid
+                      ? `${percent(tailRisk.data.evt.expected_shortfall_99, 2)} / ${percent(tailRisk.data.evt.expected_shortfall_995, 2)}`
+                      : "Not valid"
+                  }
                 />
                 <Figure
                   label="GPD shape ξ / scale β"
