@@ -15,7 +15,6 @@ import { money, percent, quantity, signedMoney, signedPercent, time } from "../f
 import { usePhone } from "../shell/mobile";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 type Compared = components["schemas"]["Compared"];
@@ -280,8 +279,7 @@ export function Reconciliation() {
       <PageHeader
         title="Reconciliation"
         glossaryKey="Reconciliation"
-        subtitle="Broker vs internal lot ledger comparison and cost-basis holdings."
-        breadcrumbs={breadcrumbsForPath("/reconciliation")}
+        info="Broker vs internal lot ledger comparison and cost-basis holdings."
         badges={
           <StatusBadge
             kind={badgeStatus.kind}
@@ -326,8 +324,8 @@ export function Reconciliation() {
       </Callout>
       <SectionCard
         id="reconciliation-comparison"
-        title="Broker vs internal ledger comparison"
-        subtitle="Select any row to inspect symbol details. Automatic checks run every 10 minutes and after each fill."
+        title="Broker vs internal ledger"
+        info="Automatic checks run every 10 minutes and after each fill. Correct now aligns the ledger to Alpaca with an audited adjusting lot or write-off."
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
       >
         <Loadable
@@ -347,16 +345,12 @@ export function Reconciliation() {
             ariaLabel="Broker vs internal ledger comparison"
           />
         </Loadable>
-        <p className="muted m-0">
-          Correct now aligns the ledger to Alpaca with an adjusting lot or write-off recorded in the
-          audit log.
-        </p>
       </SectionCard>
 
       <SectionCard
         id="ledger-positions"
-        title="Internal ledger positions"
-        subtitle="Lot-level open positions with cost basis, unrealized P&L, and realized P&L from GET /ledger/positions."
+        title="Ledger positions"
+        info="Lot-level open positions with cost basis, unrealized P&L, and realized P&L."
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
         actions={
           <HTMLSelect

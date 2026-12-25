@@ -45,7 +45,6 @@ import {
   useTimezone,
 } from "../shell/prefs";
 import { type Theme, useThemeControl } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 import { notifyInfo, notifySuccess, scheduleUndoable } from "../toaster";
 
@@ -1175,8 +1174,7 @@ export function Settings() {
       <PageHeader
         title="Settings"
         glossaryKey="Settings"
-        subtitle="Risk guardrails, autopilot configuration, alert channels, display density, reduced motion, and desk playbook."
-        breadcrumbs={breadcrumbsForPath("/settings")}
+        info="Risk guardrails, autopilot configuration, alert channels, display density, reduced motion, and desk playbook."
         badges={
           <>
             <StatusBadge

@@ -249,11 +249,7 @@ export function PortfolioPnlHeatmap({
   if (items.length === 0) {
     return (
       <ChartCard id="pnl-heatmap" title="Portfolio P&L heatmap" dataNature="historical">
-        <StateView
-          state="empty"
-          icon="heat-grid"
-          message="Sector and asset performance tiles will appear here once positions are open."
-        />
+        <StateView state="empty" icon="heat-grid" message="No open positions yet." />
       </ChartCard>
     );
   }
@@ -327,7 +323,7 @@ export function PortfolioPnlHeatmap({
           <span className="num muted">{posScaleLabel}</span>
         </div>
       }
-      footer={<span className="muted">Tile area = market value · Click any tile to inspect</span>}
+      footer={<span className="muted">Area = market value</span>}
     >
       <div className="stack-sm" data-testid="pnl-heatmap-panel">
         <div className="chart-kpi-inline">

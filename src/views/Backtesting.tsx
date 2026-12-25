@@ -27,7 +27,6 @@ import { validateBacktestBounds } from "../forms/validation";
 import { usePhone } from "../shell/mobile";
 import { themePalette } from "../shell/palette";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 type Run = components["schemas"]["BacktestRun"];
@@ -130,7 +129,7 @@ function Form() {
   return (
     <SectionCard
       title="New backtest"
-      subtitle="Persisted parameter sweep — every variant counts toward the deflated Sharpe trial count across all strategies"
+      info="Persisted parameter sweep — every variant counts toward the deflated Sharpe trial count across all strategies."
       badge={<StatusBadge kind="dataNature" value="simulated" compact />}
       actions={
         <div className="m3-quick-chips">
@@ -326,11 +325,6 @@ function Form() {
         <Callout intent="warning" compact role="alert">
           {validationError}
         </Callout>
-      ) : null}
-      {!chosen.momentum ? (
-        <p className="muted caption m-0">
-          Every variant counts toward the deflated Sharpe trial count across all strategies.
-        </p>
       ) : null}
       {submit.error ? <Callout intent="danger">{detail(submit.error)}</Callout> : null}
     </SectionCard>
@@ -600,7 +594,7 @@ function Result({
 
         <ChartCard
           title="Sharpe by parameters"
-          subtitle="Parameter sweep surface across lookback window and holdings count"
+          info="Parameter sweep surface across lookback window and holdings count."
           dataNature="historical"
           asOf={run.end ?? undefined}
         >
@@ -726,8 +720,7 @@ export function Backtesting() {
       <PageHeader
         title="Backtesting"
         glossaryKey="Backtesting"
-        subtitle="Parameter sweeps, deflated Sharpe ratios, walk-forward folds, and optional Nautilus event-driven verification."
-        breadcrumbs={breadcrumbsForPath("/backtesting")}
+        info="Parameter sweeps, deflated Sharpe ratios, walk-forward folds, and optional Nautilus event-driven verification."
         badges={
           <>
             <StatusBadge kind="dataNature" value="historical" label="Historical sweeps" compact />

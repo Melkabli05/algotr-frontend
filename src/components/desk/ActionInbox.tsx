@@ -149,7 +149,7 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
     return (
       <section className="action-inbox-clear" role="status" aria-label="Attention center status">
         <StatusBadge kind="risk" value="clear" label="All clear" compact />
-        <span>Shariah compliant, risk within limits, and no pending operator decisions.</span>
+        <span>Risk, Shariah, and reconciliation gates nominal.</span>
       </section>
     );
   }
@@ -160,7 +160,7 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
     <SectionCard
       id="action-inbox"
       title="Attention center"
-      subtitle="Prioritized risk, Shariah, drift, and execution items requiring operator awareness."
+      info="Prioritized risk, Shariah, drift, and execution items requiring operator awareness."
       tone={criticalCount > 0 ? "warn" : "default"}
       className="action-inbox"
       badge={

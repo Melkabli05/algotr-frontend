@@ -25,7 +25,6 @@ import { money, percent, time } from "../format";
 import { themePalette } from "../shell/palette";
 import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { Storyboard } from "./Storyboard";
 
 type Limit = components["schemas"]["Limit"];
@@ -249,8 +248,7 @@ function DecisionGovernanceLog() {
   return (
     <SectionCard
       id="risk-decisions"
-      title="Persisted trade decisions"
-      subtitle="Select any decision row (click or Enter/Space) to inspect full risk and Shariah gate details."
+      title="Trade decisions"
       badge={<StatusBadge kind="dataNature" value="historical" compact />}
     >
       <Loadable
@@ -473,7 +471,7 @@ export function Risk() {
         <SectionCard
           id="risk-limits"
           title="Limits"
-          subtitle="Deterministic pre-trade and portfolio risk thresholds."
+          info="Deterministic pre-trade and portfolio risk thresholds."
           badge={
             <StatusBadge
               kind="risk"
@@ -563,8 +561,7 @@ export function Risk() {
       <PageHeader
         title="Risk"
         glossaryKey="Risk"
-        subtitle="Portfolio value at risk, stress Digital Twin, exposure knowledge graph, policy mandates, and deterministic limits."
-        breadcrumbs={breadcrumbsForPath("/risk")}
+        info="Portfolio value at risk, stress Digital Twin, exposure knowledge graph, policy mandates, and deterministic limits."
         badges={
           <>
             <StatusBadge kind="risk" value={killState} compact />

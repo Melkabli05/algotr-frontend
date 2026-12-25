@@ -442,7 +442,6 @@ export function PortfolioPnlChart({
               <span className="figure-label">
                 {metric === "pl" ? "Unrealized P&L by position" : "Return on cost by position"}
               </span>
-              <span className="muted caption">Click any bar or ticker to inspect lots</span>
             </div>
           ) : null}
           <div ref={pnlChartWrapRef} data-testid="position-pnl-chart">

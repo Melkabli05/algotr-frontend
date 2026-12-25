@@ -15,7 +15,6 @@ import { usePhone } from "../shell/mobile";
 import { themePalette } from "../shell/palette";
 import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 import { Ladder } from "./Ladder";
 import { QuickOrder } from "./QuickOrder";
@@ -56,8 +55,8 @@ function BookWalkEstimator({ symbol }: { symbol: string }) {
   return (
     <SectionCard
       id="book-walk-impact"
-      title={`Book-walk slippage estimator · ${symbol}`}
-      subtitle="Walks live order book levels to estimate expected fill, slippage bps, and market-vs-limit execution advice."
+      title={`Slippage estimator · ${symbol}`}
+      info="Walks live order book levels to estimate expected fill, slippage bps, and market-vs-limit execution advice."
       badge={
         data ? (
           <StatusBadge
@@ -194,8 +193,7 @@ export function OrderBook() {
       <PageHeader
         title="Order book"
         glossaryKey="Order book"
-        subtitle="Live Level 2 depth, imbalance, order-flow pressure, interactive book-walk slippage, and keyboard-accessible ladder."
-        breadcrumbs={breadcrumbsForPath("/book")}
+        info="Live Level 2 depth, imbalance, order-flow pressure, interactive book-walk slippage, and keyboard-accessible ladder."
         badges={
           <>
             <StatusBadge
@@ -297,7 +295,7 @@ export function OrderBook() {
                 <SectionCard
                   id="book-ladder"
                   title="Ladder"
-                  subtitle={
+                  info={
                     phone
                       ? "Live bids and asks around mid."
                       : "Click a price/size, drag depth bars, or use keyboard Select buttons to build a ticket or TWAP; use Move to reprice working orders."

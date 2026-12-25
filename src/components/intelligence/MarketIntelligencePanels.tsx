@@ -435,16 +435,12 @@ export function OpportunityScannerPanel({ onPickSymbol }: { onPickSymbol: (sym: 
   return (
     <SectionCard
       id="market-opportunity-scanner"
-      title="Market opportunity scanner"
-      subtitle="Select an opportunity to open contextual evidence, data reliability, Shariah status, and decision inspection."
+      title="Opportunity scanner"
+      info="Ranked market opportunities with contextual evidence, data reliability, and Shariah status."
+      onDemand={scanMode === "custom"}
       badge={
         scanMode === "custom" ? (
-          <>
-            <StatusBadge kind="dataNature" value="hypothetical" compact />
-            <Tag minimal round>
-              Computed on demand — not persisted
-            </Tag>
-          </>
+          <StatusBadge kind="dataNature" value="hypothetical" compact />
         ) : (
           <>
             <StatusBadge kind="dataNature" value="historical" label="Canonical snapshot" compact />
@@ -569,7 +565,7 @@ export function OpportunityScannerPanel({ onPickSymbol }: { onPickSymbol: (sym: 
             <StateView
               state="empty"
               icon="lightbulb"
-              message="Enter eligible symbols and click Scan custom symbols for an on-demand anomaly scan (not persisted)."
+              message="Enter eligible symbols and run Scan custom symbols."
             />
           ) : customScan.isPending ? (
             <StateView state="loading" rows={3} title="Scanning custom symbol list" />
@@ -664,7 +660,7 @@ export function CrossMarketAndEventsPanel({ activeSymbol }: { activeSymbol: stri
       <ChartCard
         id="cross-market-intelligence"
         title="Cross-market intelligence"
-        subtitle="Computed on demand — not persisted"
+        onDemand
         dataNature="hypothetical"
       >
         <div className="row">
@@ -766,7 +762,7 @@ export function CrossMarketAndEventsPanel({ activeSymbol }: { activeSymbol: stri
       <SectionCard
         id="event-study-panel"
         title={`Event study · ${activeSymbol}`}
-        subtitle="Computed on demand — not persisted"
+        onDemand
         badge={
           <>
             <StatusBadge kind="dataNature" value="historical" compact />

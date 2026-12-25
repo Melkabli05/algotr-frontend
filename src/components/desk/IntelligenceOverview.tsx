@@ -35,15 +35,16 @@ import { StatusBadge } from "../StatusBadge";
 
 const OPEN_ORDER_STATUSES = new Set(["new", "accepted", "partially_filled", "held", "pending_new"]);
 
+type StageTone = "ok" | "warn" | "bad" | "muted" | "accent";
+
 interface PipelineStage {
   index: string;
   title: string;
   note: string;
   to: string;
   tone?: "warn" | "bad";
-  badgeKind: "connectivity" | "risk" | "mode" | "decision";
-  badgeValue: string;
-  badgeLabel: string;
+  statusTone: StageTone;
+  statusLabel: string;
   evaluating?: boolean;
 }
 
@@ -113,13 +114,12 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
       note: regime
         ? `${regime.dominant_regime} · ${regime.volatility_state} vol`
         : staleFeeds > 0
-          ? `${staleFeeds} stale feed${staleFeeds === 1 ? "" : "s"}`
+          ? `${staleFeeds} feed${staleFeeds === 1 ? "" : "s"} lagging`
           : "Regime standby",
       to: "/markets",
       tone: regime?.volatility_state === "stressed" || staleFeeds > 0 ? "warn" : undefined,
-      badgeKind: "connectivity",
-      badgeValue: staleFeeds > 0 ? "stale" : freshness.isError ? "offline" : "fresh",
-      badgeLabel: staleFeeds > 0 ? `${staleFeeds} stale` : freshness.isError ? "Offline" : "Fresh",
+      statusTone: staleFeeds > 0 ? "warn" : freshness.isError ? "muted" : "ok",
+      statusLabel: staleFeeds > 0 ? "Stale" : freshness.isError ? "Offline" : "Fresh",
       evaluating: cc.isFetching,
     },
     {
@@ -129,13 +129,12 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
         drifts > 0
           ? `${drifts} drift · ${unexplainedAgents} unexpl.`
           : unexplainedAgents > 0
-            ? `${unexplainedAgents} unexplained signal${unexplainedAgents === 1 ? "" : "s"}`
-            : `${agentRows.length} agent${agentRows.length === 1 ? "" : "s"} ready`,
+            ? `${unexplainedAgents} unexplained`
+            : `${agentRows.length} agent${agentRows.length === 1 ? "" : "s"}`,
       to: "/signals",
       tone: drifts > 0 || unexplainedAgents > 0 ? "warn" : undefined,
-      badgeKind: "risk",
-      badgeValue: drifts > 0 ? "warn" : "ok",
-      badgeLabel: drifts > 0 ? `${drifts} drift` : "Nominal",
+      statusTone: drifts > 0 || unexplainedAgents > 0 ? "warn" : "ok",
+      statusLabel: drifts > 0 ? "Drift" : unexplainedAgents > 0 ? "Watch" : "Nominal",
       evaluating: agentsBusy,
     },
     {
@@ -143,35 +142,46 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
       title: "Strategy Selection",
       note:
         degradedModels > 0
-          ? `${activeStrategies} active · ${degradedModels} degraded`
-          : `${activeStrategies} active${overview.data?.ensemble_active ? " + ensemble" : ""}`,
+          ? `${activeStrategies} active · ${degradedModels} deg.`
+          : `${activeStrategies} active${overview.data?.ensemble_active ? " + ens." : ""}`,
       to: "/strategies",
       tone: technicalModelFailures > 0 ? "bad" : degradedModels > 0 ? "warn" : undefined,
-      badgeKind: "risk",
-      badgeValue: technicalModelFailures > 0 ? "critical" : degradedModels > 0 ? "warn" : "ok",
-      badgeLabel: degradedModels > 0 ? `${degradedModels} degraded` : `${activeStrategies} active`,
+      statusTone:
+        technicalModelFailures > 0
+          ? "bad"
+          : degradedModels > 0
+            ? "warn"
+            : activeStrategies > 0
+              ? "ok"
+              : "muted",
+      statusLabel:
+        technicalModelFailures > 0
+          ? "Fault"
+          : degradedModels > 0
+            ? "Degraded"
+            : activeStrategies > 0
+              ? "Active"
+              : "Idle",
     },
     {
       index: "04",
       title: "Portfolio Construction",
-      note: `${mode === "off" ? "Manual" : mode} · ${activeMandates} mandate${activeMandates === 1 ? "" : "s"}`,
+      note: `${activeMandates} mandate${activeMandates === 1 ? "" : "s"}`,
       to: "/positions",
-      badgeKind: "mode",
-      badgeValue: mode,
-      badgeLabel: mode === "off" ? "Manual" : mode,
+      statusTone: mode === "off" ? "muted" : "accent",
+      statusLabel: mode === "off" ? "Manual" : mode,
     },
     {
       index: "05",
       title: "Risk & Shariah Governance",
       note:
         halted || activeBreakers > 0 || impactedHoldings > 0
-          ? `${activeBreakers} breaker · ${impactedHoldings} Shariah`
-          : "All gates clear",
+          ? `${activeBreakers} brk · ${impactedHoldings} Shariah`
+          : "0 brk · 0 flags",
       to: impactedHoldings > 0 ? "/compliance" : "/risk",
       tone: halted || activeBreakers > 0 || impactedHoldings > 0 ? "bad" : undefined,
-      badgeKind: "risk",
-      badgeValue: halted || activeBreakers > 0 || impactedHoldings > 0 ? "critical" : "clear",
-      badgeLabel: halted
+      statusTone: halted || activeBreakers > 0 || impactedHoldings > 0 ? "bad" : "ok",
+      statusLabel: halted
         ? "Halted"
         : activeBreakers > 0 || impactedHoldings > 0
           ? "Blocked"
@@ -180,17 +190,14 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
     {
       index: "06",
       title: "Execution Authorization",
-      note: `${snapshot?.recent_decision_count ?? 0} decisions · ${openOrdersCount} open`,
+      note:
+        rejections > 0
+          ? `${rejections} rej. · ${openOrdersCount} open`
+          : `${snapshot?.recent_decision_count ?? 0} dec. · ${openOrdersCount} open`,
       to: "/orders",
       tone: rejections > 0 ? "warn" : undefined,
-      badgeKind: "decision",
-      badgeValue: rejections > 0 ? "rejected" : openOrdersCount > 0 ? "submitted" : "authorized",
-      badgeLabel:
-        rejections > 0
-          ? `${rejections} rejected`
-          : openOrdersCount > 0
-            ? `${openOrdersCount} open`
-            : "Ready",
+      statusTone: rejections > 0 ? "warn" : openOrdersCount > 0 ? "accent" : "ok",
+      statusLabel: rejections > 0 ? "Rejected" : openOrdersCount > 0 ? "Working" : "Ready",
       evaluating: decisions.isFetching,
     },
     {
@@ -198,24 +205,23 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
       title: "Monitoring",
       note:
         sysErrors > 0 || reconDiffs > 0
-          ? `${sysErrors} sys err · ${reconDiffs} recon diff`
+          ? `${sysErrors} err · ${reconDiffs} diff`
           : sysWarnings > 0
-            ? `${sysWarnings} sys warn · recon OK`
+            ? `${sysWarnings} warn · recon OK`
             : reconOk === false
-              ? "Recon mismatch"
-              : "Health & ledger synced",
+              ? "Ledger mismatch"
+              : "Ledger synced",
       to: "/system",
       tone: sysErrors > 0 || reconOk === false ? "bad" : sysWarnings > 0 ? "warn" : undefined,
-      badgeKind: "connectivity",
-      badgeValue:
+      statusTone:
         sysErrors > 0 || reconOk === false
-          ? "degraded"
+          ? "bad"
           : systemStatus.isError
-            ? "offline"
+            ? "muted"
             : sysWarnings > 0
               ? "warn"
               : "ok",
-      badgeLabel:
+      statusLabel:
         sysErrors > 0 || reconOk === false
           ? "Attention"
           : systemStatus.isError
@@ -307,7 +313,7 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
       <SectionCard
         id="intel-overview"
         title="Intelligence pipeline"
-        subtitle="7-stage deterministic decision chain from market regime to continuous monitoring."
+        info="7-stage deterministic decision chain from market regime detection through risk, Shariah governance, execution, and continuous monitoring."
         badge={
           <div className="m3-badge-row">
             {regime ? (
@@ -395,15 +401,13 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
             >
               <div className="pipeline-stage-head">
                 <span className="pipeline-stage-index">{stage.index}</span>
-                <StatusBadge
-                  kind={stage.badgeKind}
-                  value={stage.badgeValue}
-                  label={stage.badgeLabel}
-                  compact
-                />
+                <span className={`pipeline-stage-status pipeline-stage-status-${stage.statusTone}`}>
+                  <span className="pipeline-stage-dot" aria-hidden="true" />
+                  <span>{stage.statusLabel}</span>
+                </span>
               </div>
               <span className="pipeline-stage-title">{stage.title}</span>
-              <span className="pipeline-stage-note" title={stage.note}>
+              <span className="pipeline-stage-note num" title={stage.note}>
                 {stage.note}
               </span>
             </Link>
@@ -414,7 +418,7 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
       <SectionCard
         id="recent-decisions"
         title="Recent trade decisions"
-        subtitle="Select any row (or press Enter) to inspect full regime, risk, Shariah, and evidence details."
+        info="Inspect any persisted decision for full regime, risk, Shariah, and evidence details."
         actions={
           <>
             <Button small minimal icon="play" onClick={() => setEvaluateOpen(true)}>
@@ -430,7 +434,7 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
           query={decisions}
           rows={3}
           isEmpty={rows.length === 0}
-          empty="No persisted trade decisions yet — use Evaluate decision to run a fail-closed check."
+          empty="No persisted decisions yet — run Evaluate decision for a fail-closed check."
           emptyIcon="shield"
           emptyAction={
             <Button small outlined icon="shield" onClick={() => setEvaluateOpen(true)}>

@@ -127,7 +127,7 @@ export function Shell() {
                 <span>Zone: {zone}</span>
                 {!phone ? <span>Ctrl+K Command palette · Esc×2 Kill switch</span> : null}
               </footer>
-              {!phone ? (
+              {!phone && pathname !== "/" && pathname !== "/orders" ? (
                 <aside aria-label="Quick order action">
                   <HotkeyTip combo="b">
                     <Button

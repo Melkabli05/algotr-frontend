@@ -1,6 +1,7 @@
 import { Icon, Menu, MenuItem, Tag } from "@blueprintjs/core";
 import type { IconName } from "@blueprintjs/icons";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { BrandMark } from "../components/BrandMark";
 import { page } from "../glossary";
 import { usePhone } from "./mobile";
 import { useRouteBadges } from "./useRouteBadges";
@@ -124,27 +125,12 @@ export function Sidebar({
   return (
     <nav className="shell-side" aria-label="Workspaces">
       <div className="drawer-brand">
-        <div className="drawer-identity">
+        <Link to="/" className="drawer-identity" aria-label="Algotr home">
           <span className="drawer-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-              <path
-                d="M4 16.5L9.5 11L13.5 14.5L20 7.5"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M15.5 7.5H20V12"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <BrandMark size={20} />
           </span>
           <span className="drawer-wordmark">algotr</span>
-        </div>
+        </Link>
         <button
           type="button"
           className="drawer-search-tile drawer-collapse-btn"

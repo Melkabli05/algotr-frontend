@@ -30,7 +30,6 @@ import { StatusBadge } from "../components/StatusBadge";
 import { money, percent, signedMoney, signedPercent, time, tone as toneOf } from "../format";
 import { useEffectiveReducedMotion } from "../shell/prefs";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 import { ConfidenceBadge, confidenceOf, useConfidence } from "./confidence";
 import { Recovery } from "./Recovery";
@@ -126,7 +125,7 @@ function SystemOverviewStrip() {
     <SectionCard
       id="cc-system-overview"
       title="System overview"
-      subtitle="Live operational posture across trading mode, data freshness, market regime, node telemetry, broker connectivity, risk breakers, and Shariah governance."
+      info="Live operational posture across trading mode, data freshness, market regime, node telemetry, broker connectivity, risk breakers, and Shariah governance."
     >
       <div className="m3-stat-grid">
         <div className="m3-sub-card stack-xs">
@@ -739,8 +738,7 @@ export function CommandCenter() {
       <PageHeader
         title="Command Center"
         glossaryKey="Command center"
-        subtitle="Autonomous intelligence pipeline, operational vitals, risk breakers, and Shariah supervision."
-        breadcrumbs={breadcrumbsForPath("/command-center")}
+        info="Autonomous intelligence pipeline, operational vitals, risk breakers, and Shariah supervision."
         badges={
           <>
             <StatusBadge

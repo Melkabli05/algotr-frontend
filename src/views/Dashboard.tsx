@@ -8,8 +8,6 @@ import {
   useAutomationQuery,
   useOpenOrdersQuery,
   usePositionsQuery,
-  useSystematicOverviewQuery,
-  useSystemStatusQuery,
 } from "../api/queries";
 import type { components } from "../api/schema";
 import {
@@ -24,8 +22,8 @@ import {
 import { ActionInbox } from "../components/desk/ActionInbox";
 import { DeskBrief } from "../components/desk/DeskBrief";
 import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
+import { RiskStatusStrip } from "../components/desk/RiskStatusStrip";
 import type { Mark, Point } from "../components/EquityChart";
-import { PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
@@ -38,13 +36,12 @@ import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlSt
 import { SectionCard } from "../components/SectionCard";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
-import { money, percent, signedMoney, signedPercent, time, tone } from "../format";
+import { money, signedMoney, signedPercent, time, tone } from "../format";
 import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 import { Recovery } from "./Recovery";
 
@@ -278,139 +275,6 @@ export function Feed() {
   );
 }
 
-function Meter({ label, value, limit }: { label: string; value: number; limit: number }) {
-  const used = limit ? Math.max(0, value) / limit : 0;
-  return (
-    <div>
-      <div className="panel-head">
-        <span>{label}</span>
-        <span className="num">
-          {percent(value)} of {percent(limit, 0)}
-        </span>
-      </div>
-      <meter
-        className="meter"
-        aria-label={label}
-        min={0}
-        max={1}
-        low={0.5}
-        high={0.9}
-        optimum={0}
-        value={Math.min(used, 1)}
-      />
-    </div>
-  );
-}
-
-function Rail({
-  equity,
-  invested,
-  dayPl,
-  lastEquity,
-}: {
-  equity: number;
-  invested: number;
-  dayPl: number;
-  lastEquity: number;
-}) {
-  const automation = useAutomationQuery();
-  const limits = api.useQuery("get", "/orders/limits", undefined, { staleTime: 60_000 });
-  const status = useSystemStatusQuery();
-  const overview = useSystematicOverviewQuery();
-  const state = automation.data?.kill_state;
-  const halted = automation.data?.halted;
-  const loss = lastEquity ? Math.max(0, -dayPl / lastEquity) : 0;
-  const running = (overview.data?.strategies ?? []).filter((item) => item.active);
-  const elevated = Boolean(halted) || (state != null && state !== "normal");
-  return (
-    <aside aria-label="Live status">
-      <section className={`panel stack${elevated ? " panel-warn" : ""}`}>
-        <div className="stack-xs">
-          <PanelTitle>Kill switch</PanelTitle>
-          <Loadable query={automation} rows={1}>
-            <div className="m3-badge-row">
-              <StatusBadge
-                kind="risk"
-                value={halted ? "halted" : (state ?? "unavailable")}
-                label={
-                  halted ? "Halted" : state ? state[0]?.toUpperCase() + state.slice(1) : "Offline"
-                }
-              />
-            </div>
-            {halted ? <p className="loss m-0">{halted}</p> : null}
-          </Loadable>
-        </div>
-
-        <div className="m3-rail-divider stack-sm">
-          <PanelTitle>Risk use</PanelTitle>
-          <Meter label="Daily loss" value={loss} limit={limits.data?.limits.daily_loss ?? 0.03} />
-          <Meter
-            label="Drawdown"
-            value={automation.data?.book.drawdown ?? 0}
-            limit={automation.data?.config.max_drawdown ?? 0.15}
-          />
-          <Meter label="Gross exposure" value={equity ? invested / equity : 0} limit={1} />
-        </div>
-
-        <div className="m3-rail-divider stack-xs">
-          <PanelTitle>Strategies</PanelTitle>
-          <Loadable
-            query={overview}
-            rows={2}
-            isEmpty={running.length === 0 && !overview.data?.ensemble_active}
-            empty="None running"
-            emptyIcon="layout-auto"
-          >
-            {running.map((item) => {
-              const passed = item.research?.checks.every((check) => check.passed) ?? false;
-              return (
-                <div key={item.spec.name} className="m3-badge-row">
-                  <StatusBadge
-                    kind="risk"
-                    value={passed ? "ok" : "warn"}
-                    label={passed ? "Pass" : "Review"}
-                    compact
-                  />
-                  <span>{item.spec.title}</span>
-                </div>
-              );
-            })}
-            {overview.data?.ensemble_active ? (
-              <div className="m3-badge-row">
-                <StatusBadge kind="connectivity" value="ok" label="Active" compact />
-                <span>Agent ensemble</span>
-              </div>
-            ) : null}
-          </Loadable>
-        </div>
-
-        <div className="m3-rail-divider stack-xs">
-          <PanelTitle>System</PanelTitle>
-          <Loadable
-            query={status}
-            rows={2}
-            isEmpty={(status.data?.checks ?? []).length === 0}
-            empty="No checks reported"
-            emptyIcon="pulse"
-          >
-            {(status.data?.checks ?? []).map((check) => (
-              <div key={check.name} title={check.detail} className="m3-badge-row">
-                <StatusBadge
-                  kind="connectivity"
-                  value={check.level === "ok" ? "ok" : check.level === "warn" ? "warn" : "offline"}
-                  label={check.name}
-                  compact
-                />
-                <span className="muted caption">{check.detail}</span>
-              </div>
-            ))}
-          </Loadable>
-        </div>
-      </section>
-    </aside>
-  );
-}
-
 export function Dashboard() {
   const dark = useDark();
   const phone = usePhone();
@@ -457,8 +321,7 @@ export function Dashboard() {
       <PageHeader
         title="Desk"
         glossaryKey="Dashboard"
-        subtitle="Portfolio posture, prioritized attention items, and live mark-to-market telemetry."
-        breadcrumbs={breadcrumbsForPath("/")}
+        info="Portfolio posture, prioritized attention items, and live mark-to-market telemetry."
         badges={
           <>
             <StatusBadge
@@ -511,13 +374,18 @@ export function Dashboard() {
                 note={signedPercent(displayDayPct)}
               />
               <Figure label="Today" value={signedMoney(displayDayPl)} tone={tone(displayDayPl)} />
-              <Figure label="Autopilot drawdown" value={percent(automation.data?.book.drawdown)} />
               <Figure label="Cash" value={money(displayCash)} />
               <Figure label="Buying power" value={money(displayBuyingPower)} />
               <Figure label="Positions" value={positions.isError ? "—" : rows.length} />
               <Figure label="Open orders" value={orders.isError ? "—" : open} />
             </section>
           )}
+          <RiskStatusStrip
+            equity={displayEquity ?? 0}
+            invested={invested}
+            dayPl={displayDayPl ?? 0}
+            lastEquity={data?.last_equity ?? displayEquity ?? 0}
+          />
           <Equity liveEquity={liveEquity} streamConnected={stream.connected} />
           <SectionCard
             id="holdings-overview"
@@ -624,12 +492,6 @@ export function Dashboard() {
           />
           <Feed />
         </div>
-        <Rail
-          equity={displayEquity ?? 0}
-          invested={invested}
-          dayPl={displayDayPl ?? 0}
-          lastEquity={data?.last_equity ?? displayEquity ?? 0}
-        />
       </div>
     </div>
   );

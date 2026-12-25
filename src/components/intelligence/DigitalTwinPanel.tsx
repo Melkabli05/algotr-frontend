@@ -1,12 +1,4 @@
-import {
-  Button,
-  Callout,
-  FormGroup,
-  HTMLTable,
-  InputGroup,
-  NumericInput,
-  Tag,
-} from "@blueprintjs/core";
+import { Button, Callout, FormGroup, HTMLTable, InputGroup, NumericInput } from "@blueprintjs/core";
 import { useEffect, useState } from "react";
 import { api, detail } from "../../api/client";
 import { usePositionsQuery } from "../../api/queries";
@@ -113,16 +105,10 @@ export function DigitalTwinPanel() {
     <div className="stack">
       <SectionCard
         id="digital-twin"
-        title="Portfolio Digital Twin & stress"
-        subtitle="Monte Carlo forward quantiles, PCA factor concentration, and correlation-breakdown shocks."
-        badge={
-          <div className="m3-badge-row">
-            <StatusBadge kind="dataNature" value="simulated" compact />
-            <Tag minimal round icon="info-sign">
-              Computed on demand — not persisted
-            </Tag>
-          </div>
-        }
+        title="Digital Twin & stress"
+        info="Monte Carlo forward quantiles, PCA factor concentration, and correlation-breakdown shocks."
+        onDemand
+        badge={<StatusBadge kind="dataNature" value="simulated" compact />}
       >
         <div className="settings-fields">
           <FormGroup
@@ -297,7 +283,7 @@ export function DigitalTwinPanel() {
             {twinData.factor_variance_shares.length > 0 ? (
               <ChartCard
                 title="PCA factor variance shares"
-                subtitle="Principal-component variance decomposition"
+                info="Principal-component variance decomposition."
                 dataNature="simulated"
               >
                 <Chart
@@ -366,15 +352,9 @@ export function DigitalTwinPanel() {
         <SectionCard
           id="evt-tail-risk"
           title="EVT tail risk & copula"
-          subtitle="Peaks-Over-Threshold Generalized Pareto & Student-t tail dependence."
-          badge={
-            <div className="m3-badge-row">
-              <StatusBadge kind="dataNature" value="forecast" compact />
-              <Tag minimal round icon="info-sign">
-                Computed on demand — not persisted
-              </Tag>
-            </div>
-          }
+          info="Peaks-Over-Threshold Generalized Pareto & Student-t tail dependence."
+          onDemand
+          badge={<StatusBadge kind="dataNature" value="forecast" compact />}
         >
           <div className="settings-fields">
             <FormGroup label="Symbol" labelFor="tail-sym" className="m-0">
@@ -432,15 +412,9 @@ export function DigitalTwinPanel() {
         <SectionCard
           id="execution-cost-model"
           title="Execution cost model"
-          subtitle="Square-root market impact and half-spread slippage estimator."
-          badge={
-            <div className="m3-badge-row">
-              <StatusBadge kind="dataNature" value="hypothetical" compact />
-              <Tag minimal round icon="info-sign">
-                Computed on demand — not persisted
-              </Tag>
-            </div>
-          }
+          info="Square-root market impact and half-spread slippage estimator."
+          onDemand
+          badge={<StatusBadge kind="dataNature" value="hypothetical" compact />}
         >
           <div className="settings-fields">
             <FormGroup label="Symbol" labelFor="cost-sym" className="m-0">
@@ -511,15 +485,13 @@ export function DigitalTwinPanel() {
 
       <SectionCard
         id="cash-flow-projection"
-        title="Cash-flow & reserve projection"
-        subtitle="Monte Carlo terminal wealth & depletion simulation."
+        title="Cash-flow & reserve"
+        info="Monte Carlo terminal wealth and depletion simulation."
+        onDemand
         badge={
           <div className="m3-badge-row">
             <StatusBadge kind="dataNature" value="forecast" compact />
             <StatusBadge kind="dataNature" value="simulated" compact />
-            <Tag minimal round icon="info-sign">
-              Computed on demand — not persisted
-            </Tag>
           </div>
         }
       >

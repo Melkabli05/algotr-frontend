@@ -53,7 +53,6 @@ import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { quoteStale } from "../stream/fresh";
 import { useStream } from "../stream/store";
 import { notifySuccess } from "../toaster";
@@ -595,8 +594,7 @@ export function Positions() {
       <PageHeader
         title="Positions"
         glossaryKey="Positions"
-        subtitle="Open holdings, live mark-to-market P&L, Shariah compliance posture, and lot-level cost basis."
-        breadcrumbs={breadcrumbsForPath("/positions")}
+        info="Open holdings, live mark-to-market P&L, Shariah compliance posture, and lot-level cost basis."
         badges={
           <>
             <StatusBadge
@@ -660,11 +658,7 @@ export function Positions() {
         />
       )}
 
-      <SectionCard
-        id="positions-table"
-        title="Open positions"
-        subtitle="Select a row (Enter/Space or click) to inspect tax lots, fills, Shariah verdict, and decision context."
-      >
+      <SectionCard id="positions-table" title="Open positions">
         {positions.isLoading && rows.length === 0 ? (
           <StateView state="loading" rows={4} title="Loading holdings table" />
         ) : positions.isError && rows.length === 0 ? (

@@ -81,7 +81,7 @@ export function ResearchOverviewPanel({
   return (
     <SectionCard
       title="Research health"
-      subtitle="Reproducible hypothesis → OOS validation → competition → replay"
+      info="Reproducible hypothesis → OOS validation → competition → replay."
       badge={<StatusBadge kind="dataNature" value="historical" compact />}
     >
       <div className="m3-stat-grid">
@@ -163,17 +163,16 @@ export function ResearchFactoryPanel() {
     <div className="stack">
       <SectionCard
         title="Strategy Research Factory"
-        subtitle={
-          archiveOnReject
-            ? "Chronological OOS validation · archives rejections to Graveyard"
-            : "Computed on demand — not persisted"
-        }
+        info="Chronological out-of-sample validation with optional archiving of rejected runs to the Graveyard."
+        onDemand={!archiveOnReject}
         badge={
           <>
             <StatusBadge kind="dataNature" value="historical" compact />
-            <Tag minimal round>
-              {archiveOnReject ? "Archives rejections" : "Not persisted"}
-            </Tag>
+            {archiveOnReject ? (
+              <Tag minimal round>
+                Archives rejections
+              </Tag>
+            ) : null}
           </>
         }
       >
@@ -541,7 +540,8 @@ export function LaboratoryPanel() {
     <div className="stack">
       <SectionCard
         title="Digital Market Laboratory"
-        subtitle="Computed on demand — not persisted · identical fee assumptions and dates"
+        info="Compares candidate strategies under identical fee assumptions and date windows."
+        onDemand
         badge={<StatusBadge kind="dataNature" value="simulated" compact />}
         actions={
           <div className="inline-actions">
@@ -614,8 +614,8 @@ export function LaboratoryPanel() {
 
       <div className="grid-2">
         <SectionCard
-          title="Capital allocation marketplace"
-          subtitle="Snapshot from stored strategy profiles"
+          title="Capital marketplace"
+          info="Allocation snapshot from stored strategy profiles."
           badge={<StatusBadge kind="dataNature" value="simulated" compact />}
           actions={
             <NumericInput
@@ -653,8 +653,8 @@ export function LaboratoryPanel() {
         </SectionCard>
 
         <SectionCard
-          title="Regime-conditioned selector"
-          subtitle="Computed on demand — not persisted"
+          title="Regime selector"
+          onDemand
           badge={<StatusBadge kind="dataNature" value="forecast" compact />}
           actions={
             <div className="inline-actions">
@@ -717,8 +717,9 @@ export function LaboratoryPanel() {
       </div>
 
       <SectionCard
-        title="Custom capital marketplace sensitivity"
-        subtitle="Computed on demand — not persisted · test custom strategy bids, uncertainty discounts, and concentration caps"
+        title="Marketplace sensitivity"
+        info="Test custom strategy bids, uncertainty discounts, and concentration caps."
+        onDemand
         badge={<StatusBadge kind="dataNature" value="simulated" compact />}
         actions={
           <Button
@@ -954,8 +955,7 @@ export function LaboratoryPanel() {
         </Collapse>
         {!customOpen ? (
           <p className="muted caption m-0">
-            Expand to simulate custom capital proposals against uncertainty penalties and share caps
-            via POST /intelligence/marketplace.
+            Expand to simulate custom capital proposals with uncertainty penalties and share caps.
           </p>
         ) : null}
       </SectionCard>
@@ -1092,8 +1092,9 @@ export function DnaCapacityPanel() {
   return (
     <div className="stack">
       <SectionCard
-        title="Strategy DNA & clone detection"
-        subtitle="Computed on demand — not persisted"
+        title="Strategy DNA"
+        info="Clone detection and correlation fingerprinting across strategies."
+        onDemand
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
         actions={
           <Button
@@ -1134,14 +1135,15 @@ export function DnaCapacityPanel() {
           </div>
         ) : (
           <p className="muted m-0">
-            Click Profile DNA to compare return signatures, turnover, beta, and behavioral overlap.
+            Run Profile DNA to compare return signatures, turnover, beta, and overlap.
           </p>
         )}
       </SectionCard>
 
       <ChartCard
         title="Strategy capacity envelope"
-        subtitle={`Estimated net Sharpe decay versus AUM for ${capStrategy}`}
+        subtitle={capStrategy}
+        info="Estimated net Sharpe decay versus AUM."
         dataNature="simulated"
         controls={
           <div className="inline-actions">
@@ -1209,8 +1211,9 @@ export function DnaCapacityPanel() {
       </ChartCard>
 
       <ChartCard
-        title="Custom capacity sensitivity calculator"
-        subtitle="Computed on demand — not persisted · model Sharpe decay for arbitrary turnover, spread, and market impact"
+        title="Capacity sensitivity"
+        info="Net Sharpe decay versus turnover, spread, and market impact."
+        onDemand
         dataNature="simulated"
         controls={
           <Button
@@ -1557,8 +1560,9 @@ export function ReplayPanel() {
 
   return (
     <SectionCard
-      title="Deterministic market replay"
-      subtitle="Computed on demand — not persisted · SHA-256 manifest"
+      title="Deterministic replay"
+      info="Verifiable market replay backed by a SHA-256 manifest."
+      onDemand
       badge={<StatusBadge kind="dataNature" value="simulated" compact />}
       actions={
         <div className="inline-actions">
@@ -1676,8 +1680,9 @@ export function RoleAgentsPanel() {
 
   return (
     <SectionCard
-      title="Permission-scoped AI roles"
-      subtitle="Computed on demand — not persisted · least-privilege boundary enforcement"
+      title="AI role boundaries"
+      info="Permission-scoped roles with least-privilege boundary enforcement."
+      onDemand
       badge={
         <Tag minimal round>
           Least privilege

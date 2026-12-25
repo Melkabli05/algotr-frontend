@@ -22,7 +22,6 @@ import { StatusBadge } from "../components/StatusBadge";
 import { day, percent, time } from "../format";
 import { normalizeSymbol } from "../forms/validation";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 
 type StrategyHealth = components["schemas"]["StrategyHealth"];
@@ -388,7 +387,7 @@ function OperationalReadiness() {
       <SectionCard
         id="system-readiness"
         title="Operational readiness"
-        subtitle="Is the autonomous system safe to run right now?"
+        info="Real-time safety gates across broker, market data, kill switch, and risk breakers."
         tone={safe ? "default" : "warn"}
         badge={
           <StatusBadge
@@ -502,8 +501,7 @@ export function System() {
       <PageHeader
         title="System"
         glossaryKey="System"
-        subtitle="Operational readiness, market feed diagnostics, strategy & model health, API latency, and scheduled jobs."
-        breadcrumbs={breadcrumbsForPath("/system")}
+        info="Operational readiness, market feed diagnostics, strategy & model health, API latency, and scheduled jobs."
         badges={
           <>
             <StatusBadge
@@ -519,8 +517,8 @@ export function System() {
       <OperationalReadiness />
       <SectionCard
         id="system-models-health"
-        title="Strategy & model health readiness"
-        subtitle="Nightly failure taxonomy from GET /models/health: technical failures are blocked, statistical degradations trade at their factor."
+        title="Strategy & model health"
+        info="Nightly failure checks: technical failures are blocked; statistical degradations trade at their degradation factor."
         badge={
           <div className="m3-badge-row">
             <StatusBadge kind="dataNature" value="historical" compact />

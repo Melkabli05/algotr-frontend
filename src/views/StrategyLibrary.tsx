@@ -31,7 +31,6 @@ import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
 import { SectionCard } from "../components/SectionCard";
-import { StatusBadge } from "../components/StatusBadge";
 import { useDebounced } from "../debounce";
 import { day, percent } from "../format";
 import { normalizeSymbol, slugifyStrategyName } from "../forms/validation";
@@ -71,8 +70,7 @@ function SchemaReferenceSection() {
         onClick={() => setOpen((v) => !v)}
       >
         <span>
-          <strong>JSON schema reference</strong>{" "}
-          <span className="muted caption">· /strategies/schema</span>
+          <strong>JSON schema reference</strong>
         </span>
         <Icon icon={open ? "chevron-up" : "chevron-down"} size={14} />
       </button>
@@ -647,13 +645,11 @@ function PreviewPanel({ found, stale }: { found: Preview; stale: boolean }) {
   return (
     <ChartCard
       className="mt-2"
-      title={`Backtest, ${day(result.start)} to ${day(result.end)}${stale ? " · draft changed since" : ""}`}
-      subtitle="Computed on demand — backtest counts toward deflated Sharpe trials"
+      title={`Backtest, ${day(result.start)} to ${day(result.end)}${stale ? " · draft changed" : ""}`}
+      info="Counts toward deflated Sharpe trials."
+      onDemand
       dataNature="historical"
       asOf={day(result.end)}
-      controls={
-        <StatusBadge kind="dataNature" value="simulated" label="On-demand preview" compact />
-      }
     >
       <div className="strip">
         <Figure

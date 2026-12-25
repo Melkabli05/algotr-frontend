@@ -147,7 +147,7 @@ export function PortfolioMandatesPanel() {
       <SectionCard
         id="portfolio-mandates"
         title="Portfolio mandates"
-        subtitle="Create / list / policy-check only"
+        info="Policy profiles for create, list, and pre-trade policy checks."
         badge={
           <Tag minimal round>
             Policy profiles
@@ -380,16 +380,10 @@ export function PortfolioMandatesPanel() {
       <div className="grid-2">
         <SectionCard
           id="sleeve-allocation"
-          title="Sleeve allocation optimizer"
-          subtitle="HRP, Equal Risk Contribution, and Inverse-Volatility sleeve weights."
-          badge={
-            <div className="m3-badge-row">
-              <StatusBadge kind="dataNature" value="hypothetical" compact />
-              <Tag minimal round icon="info-sign">
-                Computed on demand — not persisted
-              </Tag>
-            </div>
-          }
+          title="Sleeve allocation"
+          info="HRP, Equal Risk Contribution, and Inverse-Volatility sleeve weights."
+          onDemand
+          badge={<StatusBadge kind="dataNature" value="hypothetical" compact />}
         >
           <div className="row">
             <HTMLSelect
@@ -458,16 +452,10 @@ export function PortfolioMandatesPanel() {
 
         <SectionCard
           id="model-uncertainty"
-          title="Model uncertainty evaluator"
-          subtitle="Ensemble disagreement and out-of-distribution check."
-          badge={
-            <div className="m3-badge-row">
-              <StatusBadge kind="dataNature" value="hypothetical" compact />
-              <Tag minimal round icon="info-sign">
-                Computed on demand — not persisted
-              </Tag>
-            </div>
-          }
+          title="Model uncertainty"
+          info="Ensemble disagreement and out-of-distribution check."
+          onDemand
+          badge={<StatusBadge kind="dataNature" value="hypothetical" compact />}
         >
           <FormGroup
             label="Ensemble predictions (comma-separated)"

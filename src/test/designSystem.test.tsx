@@ -139,6 +139,55 @@ describe("Design system primitives", () => {
     expect(screen.getByText("Breakers armed")).toBeInTheDocument();
   });
 
+  it("renders SectionCard info button and compact onDemand indicator without verbose subtitles", () => {
+    render(
+      <SectionCard
+        id="sim-card"
+        title="Stress test"
+        info="Runs Monte Carlo shocks on current weights."
+        onDemand
+      >
+        <p>Simulation output</p>
+      </SectionCard>,
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: "About Stress test: Runs Monte Carlo shocks on current weights.",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "On-demand: computed on demand, not persisted" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Runs Monte Carlo shocks on current weights."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders ChartCard info button and onDemand indicator without static subtitles", () => {
+    render(
+      <ChartCard
+        id="cap-chart"
+        title="Capacity sensitivity"
+        info="Net Sharpe decay versus turnover, spread, and impact."
+        onDemand
+        dataNature="simulated"
+      >
+        <div>Chart canvas</div>
+      </ChartCard>,
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: "About Capacity sensitivity: Net Sharpe decay versus turnover, spread, and impact.",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "On-demand: computed on demand, not persisted" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Simulated")).toBeInTheDocument();
+  });
+
   it.each<{ nature: DataNature; label: string }>([
     { nature: "historical", label: "Historical" },
     { nature: "forecast", label: "Forecast" },

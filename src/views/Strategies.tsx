@@ -137,8 +137,7 @@ export function Strategies() {
       <PageHeader
         title="Strategies"
         glossaryKey="Strategies"
-        subtitle="Saved versions progress from research to shadow, canary, and live approval in Automation."
-        breadcrumbs={breadcrumbsForPath("/strategies")}
+        info="Saved versions progress from research to shadow, canary, and live approval in Automation."
         badges={
           <>
             <StatusBadge kind="mode" value={mode} compact />
@@ -289,7 +288,7 @@ function StrategyIntelligenceSummary({ name }: { name: string }) {
   return (
     <SectionCard
       title="Capacity, Graveyard & replay"
-      subtitle="Computed on demand — not persisted"
+      onDemand
       badge={<StatusBadge kind="dataNature" value="simulated" compact />}
       actions={
         <>
@@ -625,7 +624,7 @@ export function StrategyDetail() {
       {item.spec.signal === "sma" ? (
         <SectionCard
           title="Event-driven check"
-          subtitle="Computed on demand — not persisted"
+          onDemand
           badge={<StatusBadge kind="dataNature" value="simulated" compact />}
         >
           {!phone ? (

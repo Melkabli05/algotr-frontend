@@ -1,3 +1,4 @@
+import { Icon, Tooltip } from "@blueprintjs/core";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { explain, page } from "../glossary";
@@ -10,7 +11,10 @@ export interface BreadcrumbItem {
 
 export interface PageHeaderProps {
   title: string;
+  /** Keep subtitle strictly for live dynamic context; place static descriptions in `info`. */
   subtitle?: string;
+  /** Optional static overview shown via a subtle info icon tooltip instead of inline prose. */
+  info?: string;
   glossaryKey?: string;
   breadcrumbs?: BreadcrumbItem[];
   badges?: ReactNode;
@@ -20,12 +24,14 @@ export interface PageHeaderProps {
 export function PageHeader({
   title,
   subtitle,
+  info,
   glossaryKey,
   breadcrumbs,
   badges,
   actions,
 }: PageHeaderProps) {
   const glossaryText = glossaryKey ? (explain(glossaryKey) ?? page(glossaryKey)) : page(title);
+  const infoText = info ?? glossaryText;
 
   return (
     <header className="page-header stack-xs">
@@ -66,8 +72,25 @@ export function PageHeader({
         <div className="page-header-main stack-xs">
           <div className="page-header-title-row">
             <h1 className="page-header-title m-0">
-              {glossaryText ? <Explained text={glossaryText}>{title}</Explained> : title}
+              {!info && glossaryText ? <Explained text={glossaryText}>{title}</Explained> : title}
             </h1>
+            {info ? (
+              <Tooltip
+                content={<span className="tip">{infoText}</span>}
+                placement="auto"
+                hoverOpenDelay={180}
+                compact
+                openOnTargetFocus
+              >
+                <button
+                  type="button"
+                  className="section-info-btn"
+                  aria-label={infoText ? `About ${title}: ${infoText}` : `About ${title}`}
+                >
+                  <Icon icon="info-sign" size={13} aria-hidden="true" />
+                </button>
+              </Tooltip>
+            ) : null}
             {badges ? <div className="m3-badge-row">{badges}</div> : null}
           </div>
           {subtitle ? <p className="page-header-subtitle muted m-0">{subtitle}</p> : null}

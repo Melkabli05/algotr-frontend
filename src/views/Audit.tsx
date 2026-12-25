@@ -18,7 +18,6 @@ import { download } from "../csv";
 import { percent, time } from "../format";
 import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 type Entry = components["schemas"]["Entry"];
@@ -253,7 +252,6 @@ export function Audit() {
     <SectionCard
       id="audit-decisions"
       title="Decision records"
-      subtitle="Select any decision row (click or Enter/Space) to open the Decision Intelligence inspector."
       badge={<StatusBadge kind="dataNature" value="historical" compact />}
     >
       <Loadable
@@ -282,8 +280,7 @@ export function Audit() {
       <PageHeader
         title="Audit log"
         glossaryKey="Audit log"
-        subtitle="Tamper-evident hash-chained operational events and persisted TradeDecision audit trail."
-        breadcrumbs={breadcrumbsForPath("/audit")}
+        info="Tamper-evident hash-chained operational events and persisted TradeDecision audit trail."
         badges={
           check ? (
             <StatusBadge

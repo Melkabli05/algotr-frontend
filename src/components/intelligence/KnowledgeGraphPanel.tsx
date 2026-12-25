@@ -284,19 +284,15 @@ export function KnowledgeGraphPanel() {
   return (
     <SectionCard
       id="kg"
-      title="Exposure knowledge graph"
-      subtitle="Links strategies, instruments, sectors, and compliance states for multi-hop blast radius inspection."
+      title="Exposure graph"
+      info="Links strategies, instruments, sectors, and compliance states for multi-hop blast radius inspection."
+      onDemand={mode !== "snapshot"}
       badge={
         <div className="m3-badge-row">
           {mode === "snapshot" ? (
             <StatusBadge kind="dataNature" value="historical" label="Canonical snapshot" compact />
           ) : (
-            <>
-              <StatusBadge kind="dataNature" value="hypothetical" compact />
-              <Tag minimal round icon="info-sign">
-                Computed on demand — not persisted
-              </Tag>
-            </>
+            <StatusBadge kind="dataNature" value="hypothetical" compact />
           )}
           {data ? (
             <Tag minimal round className="num">

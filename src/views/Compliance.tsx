@@ -21,7 +21,6 @@ import { money, percent } from "../format";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 interface Screened {
@@ -139,7 +138,7 @@ export function Compliance() {
       <SectionCard
         id="compliance-screening"
         title="Shariah screening"
-        subtitle="Active holdings and screened universe eligibility."
+        info="Active holdings and screened universe eligibility."
         actions={
           <div className="inline-actions">
             <Button
@@ -344,8 +343,7 @@ export function Compliance() {
       <PageHeader
         title="Compliance"
         glossaryKey="Compliance"
-        subtitle="Bi-temporal Shariah screening, multi-standard methodology comparison, purification accounting, and wash-sale audit."
-        breadcrumbs={breadcrumbsForPath("/compliance")}
+        info="Bi-temporal Shariah screening, multi-standard methodology comparison, purification accounting, and wash-sale audit."
         badges={
           <>
             <StatusBadge

@@ -48,7 +48,6 @@ import { usePhone } from "../shell/mobile";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 import { notifyInfo, notifySuccess, scheduleUndoable } from "../toaster";
 import { LotPicks } from "./Ledger";
@@ -629,8 +628,7 @@ export function Orders() {
       <PageHeader
         title="Orders"
         glossaryKey="Orders"
-        subtitle="Open orders, execution history, parent algo & iceberg schedules, and pre-open queued buy review."
-        breadcrumbs={breadcrumbsForPath("/orders")}
+        info="Open orders, execution history, parent algo & iceberg schedules, and pre-open queued buy review."
         badges={
           <>
             <StatusBadge
@@ -681,11 +679,7 @@ export function Orders() {
           id="open"
           title={`Open (${working.length})`}
           panel={
-            <SectionCard
-              id="orders-open"
-              title="Working orders"
-              subtitle="Click or press Enter/Space on a row to inspect order lifecycle, parent slices, and symbol decision."
-            >
+            <SectionCard id="orders-open" title="Working orders">
               <Loadable
                 query={orders}
                 isEmpty={working.length === 0}
@@ -736,8 +730,8 @@ export function Orders() {
             <div className="stack">
               <SectionCard
                 id="orders-algo-parents"
-                title="Algorithm orders (TWAP / VWAP / Shortfall)"
-                subtitle="Native scheduled execution parents and child slice progress."
+                title="Algorithm orders"
+                info="Native scheduled TWAP, VWAP, and Implementation Shortfall parents with child slice progress."
               >
                 <Loadable
                   query={algos}
@@ -815,7 +809,7 @@ export function Orders() {
               <SectionCard
                 id="orders-icebergs"
                 title="Iceberg orders"
-                subtitle="Reserve-size staged limit orders managed by the execution desk."
+                info="Reserve-size staged limit orders managed by the execution desk."
               >
                 <Loadable
                   query={icebergs}
@@ -893,8 +887,8 @@ export function Orders() {
           panel={
             <SectionCard
               id="orders-preopen-review"
-              title="Pre-open queued buy review"
-              subtitle="Overnight news & Shariah re-check on queued buys prior to market open."
+              title="Pre-open review"
+              info="Overnight news and Shariah re-check on queued buys prior to market open."
               badge={
                 review.data ? (
                   <Tag minimal round className="num">

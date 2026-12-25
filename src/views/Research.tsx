@@ -26,7 +26,6 @@ import { day, percent, signedPercent, time } from "../format";
 import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 type Judgement = components["schemas"]["Judgement"];
@@ -227,8 +226,7 @@ function RuleLab() {
     <div className="stack">
       <div className="row">
         <p className="muted grow m-0">
-          Every variant of every rule family, judged on the same history. Each run adds its variants
-          to the trial count the deflated Sharpe uses.
+          Runs all rule-family variants on identical history (counts toward deflated Sharpe trials).
         </p>
         {!phone ? (
           <Button small icon="play" loading={run.isPending} onClick={() => run.mutate({})}>
@@ -384,8 +382,7 @@ function Finrl() {
     <div className="stack">
       <div className="row">
         <p className="muted grow m-0">
-          FinRL's agents in their own environment, judged by the same gates. Takes about 15 minutes;
-          nothing here changes what the autopilot trades.
+          Evaluates FinRL agents under the same gates (~15 min, read-only).
         </p>
         {!phone ? (
           <Button
@@ -872,8 +869,7 @@ export function Research() {
       <PageHeader
         title="Research"
         glossaryKey="Research"
-        subtitle="Research Factory OOS validation, Digital Market Laboratory, Strategy DNA, capacity envelopes, Graveyard, deterministic replay, role agents, and news veto efficacy."
-        breadcrumbs={breadcrumbsForPath("/research")}
+        info="Research Factory OOS validation, Digital Market Laboratory, Strategy DNA, capacity envelopes, Graveyard, deterministic replay, role agents, and news veto efficacy."
         badges={
           <>
             <StatusBadge kind="dataNature" value="historical" label="OOS & vetoes" compact />

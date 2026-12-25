@@ -28,7 +28,6 @@ import { validateReason } from "../forms/validation";
 import { explain } from "../glossary";
 import { usePhone } from "../shell/mobile";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 
 type StrategyState = components["schemas"]["StrategyState"];
@@ -421,7 +420,7 @@ function Lifecycle({ setAsk }: { setAsk: (ask: Ask) => void }) {
   return (
     <SectionCard
       title="Lifecycle"
-      subtitle="Persisted promotion stages and audited stage transitions"
+      info="Persisted promotion stages and audited stage transitions."
       actions={
         !phone ? (
           <Button
@@ -631,7 +630,7 @@ function Safety({ setAsk }: { setAsk: (ask: Ask) => void }) {
   return (
     <SectionCard
       title="Circuit breakers and kill switches"
-      subtitle={explain("circuit breakers")}
+      info={explain("circuit breakers")}
       tone={overview.data?.stopped ? "bad" : "default"}
     >
       <Loadable query={overview}>
@@ -837,7 +836,7 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
 
   return (
     <div className="stack">
-      <SectionCard title="Model registry" subtitle={explain("model registry")}>
+      <SectionCard title="Model registry" info={explain("model registry")}>
         <Loadable query={models} isEmpty={!models.data?.length} empty="No models registered yet">
           <Grid
             rows={models.data ?? []}
@@ -851,7 +850,7 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
 
       <SectionCard
         title="Model & strategy health"
-        subtitle="Nightly technical (blocked) vs statistical (degradation-factored) failure checks"
+        info="Nightly technical (blocked) vs statistical (degradation-factored) failure checks."
       >
         <Loadable
           query={health}
@@ -907,7 +906,7 @@ function DataQuality() {
   return (
     <SectionCard
       title="Data quality"
-      subtitle={explain("data quality")}
+      info={explain("data quality")}
       badge={
         report.data ? (
           <StatusBadge
@@ -952,8 +951,7 @@ export function Automation() {
       <PageHeader
         title="Automation"
         glossaryKey="automation"
-        subtitle="Manage lifecycle promotion gates, kill switches, circuit breakers, model rollbacks, and data quality integrity."
-        breadcrumbs={breadcrumbsForPath("/automation")}
+        info="Manage lifecycle promotion gates, kill switches, circuit breakers, model rollbacks, and data quality integrity."
         badges={
           <>
             <StatusBadge kind="mode" value={mode} compact />

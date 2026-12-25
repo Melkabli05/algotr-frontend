@@ -32,7 +32,6 @@ import { themePalette } from "../shell/palette";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
-import { breadcrumbsForPath } from "../shell/workspaces";
 
 type Trade = components["schemas"]["app__features__tca__service__Trade"];
 type Summary = components["schemas"]["Summary"];
@@ -409,8 +408,7 @@ export function Blotter() {
       <PageHeader
         title="Trade blotter"
         glossaryKey="Trade blotter"
-        subtitle="Realized transaction cost analysis (TCA), benchmark slippage, and execution fills."
-        breadcrumbs={breadcrumbsForPath("/blotter")}
+        info="Realized transaction cost analysis (TCA), benchmark slippage, and execution fills."
         badges={
           <>
             <StatusBadge kind="dataNature" value="historical" compact />
@@ -491,7 +489,7 @@ export function Blotter() {
       <ChartCard
         id="blotter-breakdown-chart"
         title="Execution cost breakdown"
-        subtitle="Positive basis points add execution cost; negative values beat the arrival/VWAP benchmark."
+        subtitle="+bps cost · −bps savings vs arrival/VWAP"
         dataNature="historical"
         controls={
           <Tabs
@@ -526,11 +524,7 @@ export function Blotter() {
 
       <TradeDrawer trade={chosen} onClose={() => setChosen(undefined)} />
 
-      <SectionCard
-        id="blotter-trades"
-        title="Every order"
-        subtitle="Select a row (click or Enter/Space) to inspect decision-to-fill price steps and child slices."
-      >
+      <SectionCard id="blotter-trades" title="Every order">
         <Loadable
           query={found}
           isEmpty={!data?.trades.length}
@@ -553,9 +547,6 @@ export function Blotter() {
             {note}
           </p>
         ))}
-        <p className="muted m-0">
-          Positive basis points add execution cost; negative values beat the benchmark.
-        </p>
       </SectionCard>
     </div>
   );

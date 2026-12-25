@@ -17,7 +17,7 @@ import { ChartCard } from "../components/ChartCard";
 import { RuleLine, TradesLine } from "../components/chart/OverlayLine";
 import { RuleTrades } from "../components/chart/RuleTrades";
 import { dayMs, fillMarkers, traceCandles, traceMarkers } from "../components/chart/sources";
-import { PanelTitle } from "../components/Explained";
+import { Explained } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { RegimeProbBar } from "../components/intelligence/DecisionDetail";
@@ -41,7 +41,6 @@ import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { useStream } from "../stream/store";
 
 type Candidate = components["schemas"]["Candidate"];
@@ -139,17 +138,19 @@ function Watchlist({ chosen, onPick }: { chosen: string; onPick: (symbol: string
   const { quotes } = useStream();
   const list = symbols.data ?? [];
   return (
-    <section className="panel" aria-label="Watchlist">
-      <PanelTitle>Watchlist</PanelTitle>
-      <Loadable
-        query={symbols}
-        rows={5}
-        isEmpty={list.length === 0}
-        empty="No watchlist symbols"
-        emptyIcon="eye-open"
-      >
-        <div className="watchlist-list">
-          {list.map((symbol) => {
+    <section className="watchlist-strip" aria-label="Watchlist">
+      <span className="watchlist-strip-label">
+        <Explained>Watchlist</Explained>
+      </span>
+      <div className="watchlist-list">
+        {symbols.isLoading ? (
+          <span className="muted caption">Loading…</span>
+        ) : symbols.isError ? (
+          <span className="muted caption">Watchlist unavailable</span>
+        ) : list.length === 0 ? (
+          <span className="muted caption">No watchlist symbols</span>
+        ) : (
+          list.map((symbol) => {
             const quote = quotes[symbol];
             const mid = quote ? (quote.bid_price + quote.ask_price) / 2 : null;
             const active = symbol === chosen;
@@ -161,13 +162,13 @@ function Watchlist({ chosen, onPick }: { chosen: string; onPick: (symbol: string
                 aria-pressed={active}
                 onClick={() => onPick(symbol)}
               >
-                <span>{symbol}</span>
-                <span className="num-right">{money(mid)}</span>
+                <span className="watchlist-sym">{symbol}</span>
+                <span className="watchlist-price">{money(mid)}</span>
               </button>
             );
-          })}
-        </div>
-      </Loadable>
+          })
+        )}
+      </div>
     </section>
   );
 }
@@ -207,8 +208,8 @@ function RegimeAndTailRiskPanel({ symbol }: { symbol: string }) {
   return (
     <SectionCard
       id="markets-regime-tail-risk"
-      title={`Regime & realized volatility / tail risk · ${symbol}`}
-      subtitle="Computed on demand — not persisted"
+      title={`Regime & tail risk · ${symbol}`}
+      onDemand
       badge={
         <>
           <StatusBadge kind="dataNature" value="forecast" compact />
@@ -290,9 +291,6 @@ function RegimeAndTailRiskPanel({ symbol }: { symbol: string }) {
             <strong style={{ fontSize: 12.5 }}>
               Extreme Value (POT/GPD) &amp; Student-t Tail Dependence
             </strong>
-            <Tag minimal round>
-              Computed on demand — not persisted
-            </Tag>
           </div>
           {tailRisk.isError ? (
             <Callout intent="danger" compact>
@@ -341,7 +339,7 @@ function RegimeAndTailRiskPanel({ symbol }: { symbol: string }) {
             <StateView
               state="empty"
               icon="lab-test"
-              message={`Click Compute tail risk to run EVT POT/GPD & Student-t copula dependence for ${symbol} vs ${benchmark}.`}
+              message={`Run Compute tail risk for ${symbol} vs ${benchmark} (EVT POT/GPD & Student-t).`}
             />
           )}
         </div>
@@ -562,8 +560,7 @@ export function Markets() {
       <PageHeader
         title="Markets"
         glossaryKey="Markets"
-        subtitle="Market explorer, opportunity scanner, HMM/GARCH regime & EVT tail risk, cross-market intelligence, and Shariah universe."
-        breadcrumbs={breadcrumbsForPath("/markets")}
+        info="Market explorer, opportunity scanner, HMM/GARCH regime & EVT tail risk, cross-market intelligence, and Shariah universe."
         badges={
           <>
             <StatusBadge

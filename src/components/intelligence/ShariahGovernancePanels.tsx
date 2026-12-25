@@ -7,7 +7,6 @@ import {
   HTMLTable,
   InputGroup,
   NumericInput,
-  Tag,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
@@ -144,7 +143,7 @@ export function PortfolioImpactPanel() {
     <SectionCard
       id="portfolio-shariah-impact"
       title="Portfolio Shariah impact"
-      subtitle="Assesses live held positions against bi-temporal Shariah verdicts and remediation actions."
+      info="Assesses live held positions against bi-temporal Shariah verdicts and remediation actions."
       actions={
         <HTMLSelect
           value={standard}
@@ -225,18 +224,16 @@ export function MethodologyComparePanel() {
     <div className="stack">
       <SectionCard
         id="shariah-comparator"
-        title="Multi-standard Shariah comparator & evaluator"
-        subtitle="Standards differ — review with qualified Shariah supervision."
+        title="Shariah comparator"
+        info="Compare screening results across standards. Standards differ — review with qualified Shariah supervision."
+        onDemand={!persist}
         badge={
           <div className="m3-badge-row">
             <StatusBadge kind="dataNature" value="hypothetical" compact />
-            <Tag minimal round icon="info-sign">
-              Computed on demand — not persisted
-            </Tag>
             <StatusBadge
               kind="dataNature"
               value={persist ? "live" : "hypothetical"}
-              label={persist ? "Evaluation: persist=true" : "Evaluation: preview only"}
+              label={persist ? "Persisting" : "Preview only"}
               compact
             />
           </div>
@@ -442,8 +439,8 @@ export function MethodologyComparePanel() {
 
       <SectionCard
         id="verdict-history"
-        title="Bi-temporal verdict history"
-        subtitle="Immutable persisted Shariah compliance verdicts by symbol."
+        title="Verdict history"
+        info="Immutable persisted bi-temporal Shariah compliance verdicts by symbol."
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
         actions={
           <InputGroup
@@ -506,16 +503,10 @@ export function AaoifiAndAuditPanel() {
     <div className="stack">
       <SectionCard
         id="aaoifi-purification"
-        title="AAOIFI Standard 21 per-share purification"
-        subtitle="On-demand impure income per-share purification estimator."
-        badge={
-          <div className="m3-badge-row">
-            <StatusBadge kind="dataNature" value="hypothetical" compact />
-            <Tag minimal round icon="info-sign">
-              Computed on demand — not persisted
-            </Tag>
-          </div>
-        }
+        title="AAOIFI purification"
+        info="AAOIFI Standard 21 impure income per-share purification estimator."
+        onDemand
+        badge={<StatusBadge kind="dataNature" value="hypothetical" compact />}
       >
         <div className="settings-fields">
           <FormGroup label="Symbol" labelFor="aa-sym" className="m-0">
@@ -630,7 +621,7 @@ export function AaoifiAndAuditPanel() {
       <SectionCard
         id="shariah-audit-report"
         title="Shariah audit report"
-        subtitle="Summary of persisted governance verdicts and compliance breakdown."
+        info="Summary of persisted governance verdicts and compliance breakdown."
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
         actions={
           <div className="inline-actions">

@@ -25,7 +25,6 @@ import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
 import { useDark } from "../shell/theme";
 import { useTicket } from "../shell/ticket";
-import { breadcrumbsForPath } from "../shell/workspaces";
 import { notifySuccess } from "../toaster";
 import { ConfidenceBadge, confidenceOf, useConfidence } from "./confidence";
 import { Outcomes } from "./Outcomes";
@@ -356,7 +355,7 @@ export function Detail({
         title={`SHAP attribution, ${percent(decision.base[symbol])} baseline to ${percent(signal.weight)}`}
         dataNature="historical"
         asOf={decision.decided}
-        subtitle="Feature contributions explaining the selected decision weight"
+        info="Feature contributions explaining the selected decision weight."
       >
         <Chart
           label={`SHAP waterfall for ${symbol}`}
@@ -419,9 +418,9 @@ export function Detail({
         </SectionCard>
 
         <ChartCard
-          title={`What the model relies on (${explanations.overall ? `${explanations.overall.days} training days` : "no sample yet"})`}
+          title={`Model feature reliance (${explanations.overall ? `${explanations.overall.days} training days` : "no sample"})`}
           dataNature="historical"
-          subtitle="Average absolute SHAP importance across training sessions"
+          info="Average absolute SHAP importance across training sessions."
         >
           <Chart
             label={`Average SHAP importance for ${symbol}`}
@@ -543,7 +542,6 @@ function DecisionsAndCounterfactuals() {
     <div className="stack">
       <SectionCard
         title="Trade decisions"
-        subtitle="Persisted decision records — select a row or press Enter/Inspect to open the Decision Intelligence drawer"
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
       >
         <Loadable
@@ -565,7 +563,7 @@ function DecisionsAndCounterfactuals() {
 
       <SectionCard
         title="Counterfactual analysis"
-        subtitle="Computed on demand — not persisted"
+        onDemand
         badge={<StatusBadge kind="dataNature" value="hypothetical" compact />}
         actions={
           <div className="inline-actions">
@@ -622,8 +620,7 @@ function DecisionsAndCounterfactuals() {
           )
         ) : (
           <p className="muted m-0">
-            Compares persisted decisions against no-trade, half-size, and delayed-execution
-            baselines over {horizonDays} trading days.
+            Run Compare baselines over {horizonDays} trading days (no-trade, half-size, delayed).
           </p>
         )}
       </SectionCard>
@@ -675,10 +672,9 @@ export function Signals() {
   return (
     <div className="stack">
       <PageHeader
-        title="Signals and explanations"
+        title="Signals"
         glossaryKey="Signals and explanations"
-        subtitle="Inspect RL agent target weights, SHAP feature attributions, realized next-day outcomes, and audited trade decisions."
-        breadcrumbs={breadcrumbsForPath("/signals")}
+        info="Inspect RL agent target weights, SHAP feature attributions, realized next-day outcomes, and audited trade decisions."
         badges={
           <>
             <StatusBadge kind="dataNature" value="forecast" label="Model signals" compact />
@@ -765,13 +761,10 @@ export function Signals() {
           />
         ) : (
           <SectionCard title="Decision detail">
-            <p className="muted m-0">
-              Select a decision to inspect its SHAP attribution and features.
-            </p>
+            <p className="muted m-0">No decision selected.</p>
           </SectionCard>
         )}
       </div>
-      <h2 className="panel-title mt-2 m-0">Prediction outcomes</h2>
       <Outcomes />
       <DecisionsAndCounterfactuals />
     </div>
